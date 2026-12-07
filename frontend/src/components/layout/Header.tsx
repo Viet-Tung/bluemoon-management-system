@@ -41,6 +41,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onChangePasswor
   const [searchError, setSearchError] = useState<string | null>(null);
   const [previewHit, setPreviewHit] = useState<SearchHit | null>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const omniboxNavSeqRef = useRef(0);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -197,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onChangePasswor
 
         {/* Center: Global Omnibox Search (US-23) */}
         {canSearch && (
-          <div ref={searchContainerRef} className="relative flex-1 max-w-md">
+          <div ref={searchContainerRef} className="relative flex-1 min-w-0 max-w-md">
             <div className="relative flex items-center">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
               <input
@@ -234,7 +235,7 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onChangePasswor
             </div>
 
             {searchOpen && searchQuery.trim() && (
-              <div className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-50 max-h-96 overflow-y-auto">
+              <div className="fixed inset-x-3 top-16 sm:inset-x-6 lg:absolute lg:inset-x-auto lg:left-0 lg:right-0 lg:top-auto lg:mt-2 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-50 max-h-96 overflow-y-auto">
                 <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between text-[11px] text-slate-500">
                   <span>Kết quả tìm kiếm nhanh</span>
                   {!searching && <span>{searchHits.length} kết quả</span>}
@@ -260,11 +261,11 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onChangePasswor
                           onClick={() => handleSelectHit(hit)}
                           className="w-full px-3.5 py-2.5 hover:bg-blue-50/60 transition flex items-center justify-between gap-3 text-left"
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex items-center gap-2.5 flex-1 min-w-0">
                             <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0">
                               <Icon className="w-4 h-4" />
                             </div>
-                            <div className="min-w-0">
+                            <div className="flex-1 min-w-0">
                               <p className="text-xs font-semibold text-slate-900 truncate">
                                 {hit.title}
                               </p>
@@ -391,8 +392,44 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onChangePasswor
                 </div>
               )}
             </div>
-            <div className="flex justify-end">
-              <Button variant="primary" size="sm" onClick={() => setPreviewHit(null)}>
+            <div className="flex justify-end gap-2">
+              {!canNavigateModules &&
+                hasRole('TREASURER') &&
+                (previewHit.entity_type === 'HOUSEHOLD' ||
+                  previewHit.entity_type === 'APARTMENT' ||
+                  previewHit.entity_type === 'RESIDENT') && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      let q = extractSearchKeyword(previewHit);
+                      if (
+                        previewHit.entity_type === 'RESIDENT' &&
+                        previewHit.subtitle &&
+                        !previewHit.subtitle.toLowerCase().includes('chủ hộ')
+                      ) {
+                        const hhMatch = /Hộ:\s*(.+?)(?:\s+-\s+|$)/.exec(previewHit.subtitle);
+                        if (hhMatch && hhMatch[1]) {
+                          q = hhMatch[1].trim();
+                        }
+                      }
+                      const hidParam = previewHit.household_id
+                        ? `&hid=${previewHit.household_id}`
+                        : '';
+                      setPreviewHit(null);
+                      navigate(`/cashier?q=${encodeURIComponent(q)}${hidParam}`, {
+                        state: { omniboxSyncId: ++omniboxNavSeqRef.current },
+                      });
+                    }}
+                  >
+                    Mở tại Quầy thu ngân
+                  </Button>
+                )}
+              <Button
+                variant={!canNavigateModules && hasRole('TREASURER') ? 'outline' : 'primary'}
+                size="sm"
+                onClick={() => setPreviewHit(null)}
+              >
                 Đóng
               </Button>
             </div>

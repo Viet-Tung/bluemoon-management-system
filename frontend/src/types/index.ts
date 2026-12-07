@@ -290,3 +290,261 @@ export interface SearchHit {
 export interface SearchResult {
   items: SearchHit[];
 }
+
+// ==========================================
+// SPRINT 3 DOMAIN TYPES
+// ==========================================
+
+export type ResidencyEventType =
+  | 'CHUYEN_DEN'
+  | 'CHUYEN_DI'
+  | 'SINH'
+  | 'QUA_DOI'
+  | 'TAM_TRU'
+  | 'TAM_VANG'
+  | 'TRO_VE';
+
+export type ResidencyEventCreateType =
+  | 'CHUYEN_DEN'
+  | 'CHUYEN_DI'
+  | 'SINH'
+  | 'QUA_DOI'
+  | 'TRO_VE';
+
+export interface ResidencyEvent {
+  id: number;
+  resident_id?: number | null;
+  temporary_residence_id?: number | null;
+  event_type: ResidencyEventType;
+  effective_date: string;
+  reason?: string | null;
+  created_by?: number | null;
+  created_at: string;
+}
+
+export type TemporaryStayStatus = 'ACTIVE' | 'EXPIRED' | 'ENDED';
+
+export interface TemporaryStay {
+  id: number;
+  household_id: number;
+  apartment_id: number;
+  household_code?: string | null;
+  apartment_code?: string | null;
+  full_name: string;
+  date_of_birth?: string | null;
+  gender?: Gender | string | null;
+  cccd: string;
+  phone?: string | null;
+  permanent_address: string;
+  start_date: string;
+  end_date: string;
+  status: TemporaryStayStatus;
+  note?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type TemporaryAbsenceStatus = 'ACTIVE' | 'ENDED' | 'RETURNED';
+
+export interface TemporaryAbsence {
+  id: number;
+  resident_id: number;
+  resident_name?: string | null;
+  household_id?: number | null;
+  household_code?: string | null;
+  start_date: string;
+  end_date: string;
+  destination?: string | null;
+  reason?: string | null;
+  status: TemporaryAbsenceStatus;
+  returned_date?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ExpiringStayType = 'TAM_TRU' | 'TAM_VANG';
+
+export interface ExpiringStay {
+  stay_type: ExpiringStayType;
+  record_id: number;
+  household_id: number;
+  household_code?: string | null;
+  full_name: string;
+  end_date: string;
+  days_left: number;
+}
+
+export interface PortalHousehold {
+  household: Household;
+  residents: Resident[];
+  // Optional extension proposed in ADR-005 (pending Backend confirmation)
+  vehicles?: Vehicle[];
+}
+
+export type ChangeRequestType = 'UPDATE_RESIDENT' | 'ADD_RESIDENT' | 'UPDATE_HOUSEHOLD';
+export type ChangeRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface ChangeRequest {
+  id: number;
+  household_id: number;
+  household_code?: string | null;
+  apartment_code?: string | null;
+  resident_id?: number | null;
+  requested_by: number;
+  request_type: ChangeRequestType;
+  proposed_data: Record<string, any>;
+  evidence_files?: string[];
+  status: ChangeRequestStatus;
+  reject_reason?: string | null;
+  reviewed_by?: number | null;
+  reviewed_at?: string | null;
+  created_at: string;
+}
+
+export type ServiceType = 'ELECTRIC' | 'WATER' | 'INTERNET' | 'OTHER';
+
+export interface ServiceProvider {
+  id: number;
+  name: string;
+  service_type: ServiceType;
+  contact?: string | null;
+  is_active: boolean;
+}
+
+export type ProviderSettlementStatus = 'PENDING' | 'RECONCILED';
+
+export interface ProviderSettlement {
+  id: number;
+  provider_id: number;
+  provider_name?: string | null;
+  billing_period_id: number;
+  billing_period_name?: string | null;
+  total_collected: number;
+  amount_remitted: number;
+  remitted_date?: string | null;
+  status: ProviderSettlementStatus;
+  note?: string | null;
+}
+
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER';
+export type PaymentStatus = 'VALID' | 'CANCELLED';
+
+export interface DebtItem {
+  invoice_id: number;
+  invoice_item_id: number;
+  billing_period_id: number;
+  period_month: string;
+  fee_type_id: number;
+  fee_name: string;
+  net_amount: number;
+  paid_amount: number;
+  outstanding: number;
+}
+
+export interface CashierHousehold {
+  household_id: number;
+  household_code: string;
+  apartment_code?: string | null;
+  head_name?: string | null;
+  head_phone?: string | null;
+  total_debt: number;
+  credit_balance: number;
+  unpaid_items: DebtItem[];
+}
+
+export interface PaymentAllocation {
+  invoice_item_id: number;
+  amount: number;
+}
+
+export interface Payment {
+  id: number;
+  receipt_no: string;
+  household_id: number;
+  household_code?: string | null;
+  apartment_code?: string | null;
+  head_name?: string | null;
+  paid_at: string;
+  amount: number;
+  allocated_amount: number;
+  credit_amount: number;
+  method: PaymentMethod;
+  reference_no?: string | null;
+  collected_by: number;
+  collector_name?: string | null;
+  status: PaymentStatus;
+  cancel_reason?: string | null;
+  cancelled_by?: number | null;
+  cancelled_at?: string | null;
+  print_count: number;
+  note?: string | null;
+  allocations?: PaymentAllocation[];
+  created_at: string;
+}
+
+export type CreditEntryType = 'OVERPAYMENT' | 'APPLIED' | 'REVERSAL' | 'ADJUSTMENT';
+
+export interface CreditEntry {
+  id: number;
+  entry_type: CreditEntryType;
+  amount: number;
+  payment_id?: number | null;
+  invoice_id?: number | null;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface HouseholdCredit {
+  household_id: number;
+  credit_balance: number;
+  entries?: CreditEntry[];
+}
+
+export interface DebtRow {
+  household_id: number;
+  household_code: string;
+  apartment_code?: string | null;
+  head_name?: string | null;
+  head_phone?: string | null;
+  total_debt: number;
+  unpaid_periods: number;
+}
+
+export interface DebtReport {
+  rows: DebtRow[];
+  total_debt: number;
+}
+
+export type DonationCampaignStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED';
+
+export interface DonationCampaign {
+  id: number;
+  code: string;
+  name: string;
+  description?: string | null;
+  start_date: string;
+  end_date?: string | null;
+  status: DonationCampaignStatus;
+  total_collected: number;
+  donation_count: number;
+  created_at: string;
+}
+
+export interface Donation {
+  id: number;
+  campaign_id: number;
+  campaign_name?: string | null;
+  household_id: number;
+  household_code?: string | null;
+  apartment_code?: string | null;
+  voucher_no: string;
+  amount: number;
+  donated_at: string;
+  method: PaymentMethod;
+  collected_by: number;
+  collector_name?: string | null;
+  status: PaymentStatus;
+  cancel_reason?: string | null;
+  note?: string | null;
+  created_at: string;
+}

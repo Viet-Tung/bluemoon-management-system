@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Users,
   Plus,
@@ -11,10 +12,19 @@ import {
   FileSpreadsheet,
   UserCheck,
   Building2,
+  History,
+  Printer,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiClient } from '../../api';
-import { Household, Resident } from '../../types';
+import {
+  Household,
+  ResidencyEvent,
+  ResidencyEventCreateType,
+  ResidencyEventType,
+  Resident,
+} from '../../types';
+import { getTodayISO } from '../../utils/format';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
@@ -22,6 +32,19 @@ import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ExcelImportModal } from '../../components/common/ExcelImportModal';
 import { useToast } from '../../context/ToastContext';
+
+const EVENT_TYPE_META: Record<
+  ResidencyEventType,
+  { label: string; variant: 'info' | 'warning' | 'danger' | 'success' | 'purple' | 'neutral' }
+> = {
+  CHUYEN_DEN: { label: 'Chuyển đến', variant: 'info' },
+  CHUYEN_DI: { label: 'Chuyển đi', variant: 'neutral' },
+  SINH: { label: 'Mới sinh', variant: 'success' },
+  QUA_DOI: { label: 'Qua đời', variant: 'danger' },
+  TAM_TRU: { label: 'Tạm trú', variant: 'purple' },
+  TAM_VANG: { label: 'Tạm vắng', variant: 'warning' },
+  TRO_VE: { label: 'Trở về', variant: 'success' },
+};
 
 const PAGE_SIZE = 20;
 
@@ -99,6 +122,16 @@ export const ResidentsPage: React.FC = () => {
   // Delete Resident Modal
   const [deleteTarget, setDeleteTarget] = useState<Resident | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
+
+  // Residency Events Modal (US-07, US-11)
+  const [eventsTarget, setEventsTarget] = useState<Resident | null>(null);
+  const [eventsList, setEventsList] = useState<ResidencyEvent[]>([]);
+  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [newEventType, setNewEventType] = useState<ResidencyEventCreateType>('CHUYEN_DI');
+  const [newEventDate, setNewEventDate] = useState(() => getTodayISO());
+  const [newEventReason, setNewEventReason] = useState('');
+  const [submittingEvent, setSubmittingEvent] = useState(false);
 
   const [hasAutoSelected, setHasAutoSelected] = useState(false);
 
@@ -326,6 +359,98 @@ export const ResidentsPage: React.FC = () => {
       loadHouseholds();
     } catch (err: any) {
       toastError(err.message);
+    }
+  };
+
+  const handleReloadEvents = async (residentId: number) => {
+    setLoadingEvents(true);
+    setEventsError(null);
+    try {
+      const [list, refreshedResident] = await Promise.all([
+        ApiClient.getResidentEvents(residentId),
+        ApiClient.getResident(residentId).catch(() => null),
+      ]);
+      const sorted = [...(list || [])].sort(
+        (a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id
+      );
+      setEventsList(sorted);
+      if (refreshedResident) {
+        setEventsTarget((curr) =>
+          curr && curr.id === residentId ? refreshedResident : curr
+        );
+      }
+    } catch (err: any) {
+      setEventsError(err.message || 'Không thể tải lịch sử biến động cư trú.');
+    } finally {
+      setLoadingEvents(false);
+    }
+  };
+
+  const handleOpenEventsModal = async (r: Resident) => {
+    setEventsTarget(r);
+    setEventsList([]);
+    setEventsError(null);
+    setNewEventType('CHUYEN_DI');
+    setNewEventDate(getTodayISO());
+    setNewEventReason('');
+    setLoadingEvents(true);
+    try {
+      const list = await ApiClient.getResidentEvents(r.id);
+      const sorted = [...(list || [])].sort(
+        (a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id
+      );
+      setEventsList(sorted);
+    } catch (err: any) {
+      setEventsError(err.message || 'Không thể tải lịch sử biến động cư trú.');
+    } finally {
+      setLoadingEvents(false);
+    }
+  };
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!eventsTarget || submittingEvent) return;
+    setSubmittingEvent(true);
+    try {
+      await ApiClient.createResidentEvent(eventsTarget.id, {
+        event_type: newEventType,
+        effective_date: newEventDate,
+        reason: newEventReason.trim() || undefined,
+      });
+
+      setNewEventReason('');
+
+      try {
+        const [list, refreshedResident] = await Promise.all([
+          ApiClient.getResidentEvents(eventsTarget.id),
+          ApiClient.getResident(eventsTarget.id).catch(() => null),
+        ]);
+        const sorted = [...(list || [])].sort(
+          (a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id
+        );
+        setEventsList(sorted);
+        setEventsError(null);
+        if (refreshedResident) {
+          setEventsTarget(refreshedResident);
+        }
+        loadResidents();
+        loadHouseholds();
+        success(
+          `Đã ghi nhận biến động cho "${(refreshedResident || eventsTarget).full_name}".`
+        );
+      } catch (refreshErr: any) {
+        const partialMsg = `Đã ghi nhận biến động cho "${eventsTarget.full_name}", nhưng chưa thể làm mới danh sách lịch sử (${
+          refreshErr?.message || 'lỗi kết nối'
+        }).`;
+        setEventsError(partialMsg);
+        toastError(partialMsg);
+        loadResidents();
+        loadHouseholds();
+      }
+    } catch (err: any) {
+      toastError(err.message || 'Không thể ghi nhận biến động cư trú.');
+    } finally {
+      setSubmittingEvent(false);
     }
   };
 
@@ -608,6 +733,13 @@ export const ResidentsPage: React.FC = () => {
                           title="Xem chi tiết"
                         >
                           <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEventsModal(r)}
+                          className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition"
+                          title="Lịch sử & ghi nhận biến động cư trú"
+                        >
+                          <History className="w-3.5 h-3.5" />
                         </button>
                         {isAdmin && !r.is_deleted && (
                           <>
@@ -959,6 +1091,183 @@ export const ResidentsPage: React.FC = () => {
           </form>
         </Modal>
       )}
+
+      {/* Modal: Biến động nhân khẩu (US-07, US-11) */}
+      {eventsTarget && (() => {
+        const eventsPrintSheet = (
+          <div className="printable-area bg-white p-4 border border-slate-200 rounded-xl space-y-4 text-xs print:border-0 print:rounded-none print:p-0">
+            <div className="border-b border-slate-200 pb-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                Chung cư BlueMoon • Hồ sơ biến động cư trú
+              </p>
+              <h4 className="text-base font-extrabold text-slate-900 mt-0.5">
+                {eventsTarget.full_name}
+              </h4>
+              <p className="text-slate-600 mt-0.5">
+                Hộ {selectedHousehold?.household_code || `#${eventsTarget.household_id}`}
+                {selectedHousehold?.apartment_code
+                  ? ` • Căn hộ ${selectedHousehold.apartment_code}`
+                  : ''}
+                {eventsTarget.cccd ? ` • CCCD: ${eventsTarget.cccd}` : ''}
+              </p>
+            </div>
+
+            <div className="border border-slate-200 rounded-xl overflow-hidden print:overflow-visible">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px]">
+                  <tr>
+                    <th className="py-2.5 px-3">Ngày hiệu lực</th>
+                    <th className="py-2.5 px-3">Loại biến động</th>
+                    <th className="py-2.5 px-3">Lý do / Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loadingEvents ? (
+                    <tr>
+                      <td colSpan={3} className="py-6 text-center text-slate-400">
+                        Đang tải lịch sử biến động...
+                      </td>
+                    </tr>
+                  ) : eventsList.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-6 text-center text-slate-400">
+                        Chưa có biến động cư trú nào được ghi nhận.
+                      </td>
+                    </tr>
+                  ) : (
+                    eventsList.map((ev) => {
+                      const meta = EVENT_TYPE_META[ev.event_type] || {
+                        label: ev.event_type,
+                        variant: 'neutral' as const,
+                      };
+                      return (
+                        <tr key={ev.id}>
+                          <td className="py-2.5 px-3 font-mono text-slate-700">
+                            {ev.effective_date}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <Badge variant={meta.variant} size="sm">
+                              {meta.label}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700">{ev.reason || '---'}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+
+        return (
+          <>
+            <Modal
+              isOpen={true}
+              onClose={() => setEventsTarget(null)}
+              size="lg"
+              title={`Biến động nhân khẩu — ${eventsTarget.full_name}`}
+              description="Theo dõi lịch sử chuyển đến, chuyển đi, mới sinh, qua đời, trở về và in phiếu tổng hợp."
+            >
+              <div className="space-y-4 text-xs">
+                {eventsError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-2">
+                    <span>{eventsError}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={loadingEvents}
+                      onClick={() => handleReloadEvents(eventsTarget.id)}
+                    >
+                      Tải lại
+                    </Button>
+                  </div>
+                )}
+
+                {isAdmin &&
+                  !eventsTarget.is_deleted &&
+                  (eventsTarget.residence_status === 'DA_QUA_DOI' ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                      Nhân khẩu này đang ở trạng thái <strong>Đã qua đời</strong> nên không thể
+                      ghi nhận thêm biến động cư trú mới.
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={handleCreateEvent}
+                      className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3"
+                    >
+                      <p className="font-bold text-slate-800">Ghi nhận biến động mới</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Loại biến động <span className="text-rose-500">*</span>
+                          </label>
+                          <select
+                            value={newEventType}
+                            onChange={(e) =>
+                              setNewEventType(e.target.value as ResidencyEventCreateType)
+                            }
+                            className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                          >
+                            <option value="CHUYEN_DI">Chuyển đi</option>
+                            <option value="CHUYEN_DEN">Chuyển đến</option>
+                            <option value="SINH">Mới sinh</option>
+                            <option value="QUA_DOI">Qua đời</option>
+                            <option value="TRO_VE">Trở về</option>
+                          </select>
+                        </div>
+                        <Input
+                          label="Ngày hiệu lực"
+                          type="date"
+                          value={newEventDate}
+                          onChange={(e) => setNewEventDate(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <Input
+                        label="Lý do / Ghi chú biến động"
+                        placeholder="Ví dụ: Chuyển nơi ở mới, khai sinh, trở về thường trú..."
+                        value={newEventReason}
+                        onChange={(e) => setNewEventReason(e.target.value)}
+                      />
+                      <div className="flex justify-end">
+                        <Button variant="primary" size="sm" type="submit" isLoading={submittingEvent}>
+                          Lưu biến động
+                        </Button>
+                      </div>
+                    </form>
+                  ))}
+
+                {eventsPrintSheet}
+
+                <div className="flex justify-end gap-2 no-print pt-2">
+                  <Button variant="outline" size="sm" onClick={() => setEventsTarget(null)}>
+                    Đóng
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={loadingEvents}
+                    onClick={() => window.print()}
+                    icon={<Printer className="w-3.5 h-3.5" />}
+                  >
+                    In lịch sử biến động
+                  </Button>
+                </div>
+              </div>
+            </Modal>
+
+            {createPortal(
+              <div className="print-portal-root" aria-hidden="true">
+                {eventsPrintSheet}
+              </div>,
+              document.body
+            )}
+          </>
+        );
+      })()}
 
       {/* Modal: Import Excel */}
       {isAdmin && (

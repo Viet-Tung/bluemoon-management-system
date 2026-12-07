@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   FileText,
   Plus,
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ApiClient } from '../../api';
-import { FeeType, FeeRate, FeeGroup, CalcMethod, FeeCycle } from '../../types';
+import { FeeType, FeeRate, FeeGroup, CalcMethod, FeeCycle, ServiceProvider } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
@@ -41,15 +41,20 @@ export const FeeCatalogPage: React.FC = () => {
   const [unitLabel, setUnitLabel] = useState('m²');
   const [vehicleType, setVehicleType] = useState<string>('MOTORBIKE');
   const [isPassThrough, setIsPassThrough] = useState(false);
+  const [providerId, setProviderId] = useState<string>('');
   const [cycle, setCycle] = useState<FeeCycle>('MONTHLY');
   const [dueDay, setDueDay] = useState<number>(15);
   const [description, setDescription] = useState('');
+
+  // Service providers (Sprint 3 US-39 optional link for pass-through fees)
+  const [providers, setProviders] = useState<ServiceProvider[]>([]);
 
   // Edit Fee Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [selectedFee, setSelectedFee] = useState<FeeType | null>(null);
   const [editName, setEditName] = useState('');
   const [editUnitLabel, setEditUnitLabel] = useState('');
+  const [editProviderId, setEditProviderId] = useState<string>('');
   const [editCycle, setEditCycle] = useState<FeeCycle>('MONTHLY');
   const [editDueDay, setEditDueDay] = useState<number>(15);
   const [editDescription, setEditDescription] = useState('');
@@ -89,6 +94,22 @@ export const FeeCatalogPage: React.FC = () => {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    let active = true;
+    ApiClient.fetchAllPages<ServiceProvider>((p, ps) =>
+      ApiClient.getServiceProviders({ page: p, page_size: ps })
+    )
+      .then((items) => {
+        if (active) setProviders(items);
+      })
+      .catch(() => {
+        // Non-blocking: Danh mục khoản thu vẫn hoạt động bình thường nếu dịch vụ nhà cung cấp chưa sẵn sàng
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleAddFee = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -104,6 +125,10 @@ export const FeeCatalogPage: React.FC = () => {
         description: description.trim() || undefined,
       };
 
+      if (isPassThrough && providerId) {
+        payload.provider_id = Number(providerId);
+      }
+
       if (calcMethod === 'PER_VEHICLE') {
         payload.vehicle_type = vehicleType;
       }
@@ -115,11 +140,18 @@ export const FeeCatalogPage: React.FC = () => {
       setName('');
       setDescription('');
       setIsPassThrough(false);
+      setProviderId('');
       loadData();
     } catch (err: any) {
       toastError(err.message);
     }
   };
+
+  const providerMap = useMemo(() => {
+    const m = new Map<number, ServiceProvider>();
+    providers.forEach((p) => m.set(p.id, p));
+    return m;
+  }, [providers]);
 
   const handleUpdateFee = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,6 +160,9 @@ export const FeeCatalogPage: React.FC = () => {
       await ApiClient.updateFeeType(selectedFee.id, {
         name: editName.trim(),
         unit_label: editUnitLabel.trim(),
+        ...(selectedFee.is_pass_through && editProviderId
+          ? { provider_id: Number(editProviderId) }
+          : {}),
         cycle: editCycle,
         due_day: Number(editDueDay),
         description: editDescription.trim(),
@@ -415,11 +450,14 @@ export const FeeCatalogPage: React.FC = () => {
                   <tr key={fee.id} className="hover:bg-slate-50">
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-700">{fee.code}</td>
                     <td className="py-3.5 px-4 font-semibold text-slate-900">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span>{fee.name}</span>
                         {fee.is_pass_through && (
                           <Badge variant="warning" size="sm">
                             Thu hộ
+                            {fee.provider_id
+                              ? ` • ${providerMap.get(fee.provider_id)?.name || `NCC #${fee.provider_id}`}`
+                              : ''}
                           </Badge>
                         )}
                       </div>
@@ -470,6 +508,7 @@ export const FeeCatalogPage: React.FC = () => {
                                 setSelectedFee(fee);
                                 setEditName(fee.name);
                                 setEditUnitLabel(fee.unit_label);
+                                setEditProviderId(fee.provider_id ? String(fee.provider_id) : '');
                                 setEditCycle(fee.cycle);
                                 setEditDueDay(fee.due_day || 15);
                                 setEditDescription(fee.description || '');
@@ -629,11 +668,34 @@ export const FeeCatalogPage: React.FC = () => {
             <input
               type="checkbox"
               checked={isPassThrough}
-              onChange={(e) => setIsPassThrough(e.target.checked)}
+              onChange={(e) => {
+                setIsPassThrough(e.target.checked);
+                if (!e.target.checked) setProviderId('');
+              }}
               className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
             />
             <span>Là khoản thu hộ / dịch vụ chuyển giao cho nhà cung cấp</span>
           </label>
+
+          {isPassThrough && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Nhà cung cấp thu hộ (tùy chọn)
+              </label>
+              <select
+                value={providerId}
+                onChange={(e) => setProviderId(e.target.value)}
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              >
+                <option value="">-- Chưa liên kết nhà cung cấp --</option>
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.service_type})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <Input
             label="Mô tả chi tiết khoản thu"
@@ -700,6 +762,33 @@ export const FeeCatalogPage: React.FC = () => {
               <option value="YEARLY">Hàng năm</option>
             </select>
           </div>
+
+          {selectedFee?.is_pass_through && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Nhà cung cấp thu hộ (tùy chọn)
+              </label>
+              <select
+                value={editProviderId}
+                onChange={(e) => setEditProviderId(e.target.value)}
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              >
+                {!selectedFee.provider_id && (
+                  <option value="">-- Chưa liên kết nhà cung cấp --</option>
+                )}
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.service_type})
+                  </option>
+                ))}
+              </select>
+              {selectedFee.provider_id && (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Khoản thu hộ đã gắn nhà cung cấp; có thể chuyển sang đơn vị khác nếu cần.
+                </p>
+              )}
+            </div>
+          )}
 
           <Input
             label="Mô tả chi tiết"
