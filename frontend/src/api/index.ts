@@ -3,20 +3,40 @@ import {
   AuditLog,
   BackupJob,
   BillingPeriod,
+  CashierHousehold,
+  ChangeRequest,
+  ChangeRequestType,
+  DebtReport,
   DiscountType,
+  Donation,
+  DonationCampaign,
+  ExpiringStay,
   FeeExemption,
   FeeRate,
   FeeType,
+  Gender,
   GenerateResult,
   Household,
   HouseholdCreated,
+  HouseholdCredit,
   ImportResult,
   Invoice,
   InvoiceDetail,
   Page,
+  Payment,
+  PaymentAllocation,
+  PaymentMethod,
+  PortalHousehold,
+  ProviderSettlement,
+  ResidencyEvent,
+  ResidencyEventCreateType,
   Resident,
   Role,
   SearchResult,
+  ServiceProvider,
+  ServiceType,
+  TemporaryAbsence,
+  TemporaryStay,
   User,
   UserWithTempPassword,
   UtilityReading,
@@ -80,14 +100,13 @@ export class ApiClient {
   }
 
   /**
-   * Core request method communicating with backend FastAPI server.
-   * Includes 8-second timeout via AbortController to avoid frozen UI.
+   * Core fetch wrapper with Bearer auth, AbortController timeout, and standardized error handling.
    */
-  private static async request<T>(
+  private static async executeFetch(
     endpoint: string,
     options: RequestInit = {},
     timeoutMs: number = 8000
-  ): Promise<T> {
+  ): Promise<Response> {
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: Record<string, string> = {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -135,11 +154,7 @@ export class ApiClient {
         );
       }
 
-      if (response.status === 204) {
-        return undefined as unknown as T;
-      }
-
-      return (await response.json()) as T;
+      return response;
     } catch (err: any) {
       clearTimeout(timeoutId);
 
@@ -162,6 +177,31 @@ export class ApiClient {
         503
       );
     }
+  }
+
+  private static async request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    timeoutMs: number = 8000
+  ): Promise<T> {
+    const response = await this.executeFetch(endpoint, options, timeoutMs);
+    if (response.status === 204) {
+      return undefined as unknown as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  private static async requestBlob(
+    endpoint: string,
+    options: RequestInit = {},
+    timeoutMs: number = 15000
+  ): Promise<{ blob: Blob; filename?: string }> {
+    const response = await this.executeFetch(endpoint, options, timeoutMs);
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const match = /filename\*?=(?:UTF-8''|")?([^";\n]+)/i.exec(disposition);
+    const filename = match ? decodeURIComponent(match[1].replace(/"/g, '').trim()) : undefined;
+    const blob = await response.blob();
+    return { blob, filename };
   }
 
   // ==========================================
@@ -455,6 +495,7 @@ export class ApiClient {
     payload: {
       name?: string;
       unit_label?: string;
+      provider_id?: number | null;
       cycle?: string;
       due_day?: number;
       description?: string;
@@ -864,6 +905,400 @@ export class ApiClient {
   static async triggerBackup(): Promise<BackupJob> {
     return this.request<BackupJob>('/system/backups', {
       method: 'POST',
+    });
+  }
+
+  // ==========================================
+  // SPRINT 3: RESIDENCY EVENTS & TEMPORARY STAYS (US-07, US-08, US-09, US-10, US-11)
+  // ==========================================
+
+  static async getResidentEvents(residentId: number): Promise<ResidencyEvent[]> {
+    return this.request<ResidencyEvent[]>(`/residents/${residentId}/events`);
+  }
+
+  static async createResidentEvent(
+    residentId: number,
+    payload: {
+      event_type: ResidencyEventCreateType;
+      effective_date: string;
+      reason?: string;
+    }
+  ): Promise<ResidencyEvent> {
+    return this.request<ResidencyEvent>(`/residents/${residentId}/events`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async getTemporaryStays(params?: {
+    page?: number;
+    page_size?: number;
+    status?: string;
+    household_id?: number;
+  }): Promise<Page<TemporaryStay>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.status) query.append('status', params.status);
+    if (params?.household_id) query.append('household_id', String(params.household_id));
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<TemporaryStay>>(`/temporary-stays${qs}`);
+  }
+
+  static async createTemporaryStay(payload: {
+    household_id: number;
+    apartment_id: number;
+    full_name: string;
+    date_of_birth?: string;
+    gender?: Gender | string;
+    cccd: string;
+    phone?: string;
+    permanent_address: string;
+    start_date: string;
+    end_date: string;
+    note?: string;
+  }): Promise<TemporaryStay> {
+    return this.request<TemporaryStay>('/temporary-stays', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async getExpiringStays(): Promise<ExpiringStay[]> {
+    return this.request<ExpiringStay[]>('/temporary-stays/expiring');
+  }
+
+  static async endTemporaryStay(id: number): Promise<TemporaryStay> {
+    return this.request<TemporaryStay>(`/temporary-stays/${id}/end`, {
+      method: 'POST',
+    });
+  }
+
+  static async getTemporaryAbsences(params?: {
+    page?: number;
+    page_size?: number;
+    status?: string;
+    resident_id?: number;
+  }): Promise<Page<TemporaryAbsence>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.status) query.append('status', params.status);
+    if (params?.resident_id) query.append('resident_id', String(params.resident_id));
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<TemporaryAbsence>>(`/temporary-absences${qs}`);
+  }
+
+  static async createTemporaryAbsence(payload: {
+    resident_id: number;
+    start_date: string;
+    end_date: string;
+    destination?: string;
+    reason?: string;
+  }): Promise<TemporaryAbsence> {
+    return this.request<TemporaryAbsence>('/temporary-absences', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async returnTemporaryAbsence(
+    id: number,
+    returned_date: string
+  ): Promise<TemporaryAbsence> {
+    return this.request<TemporaryAbsence>(`/temporary-absences/${id}/return`, {
+      method: 'POST',
+      body: JSON.stringify({ returned_date }),
+    });
+  }
+
+  // ==========================================
+  // SPRINT 3: PORTAL & CHANGE REQUESTS (US-33, US-34, US-40)
+  // ==========================================
+
+  static async getPortalHousehold(): Promise<PortalHousehold> {
+    return this.request<PortalHousehold>('/portal/household');
+  }
+
+  static async getPortalChangeRequests(params?: {
+    page?: number;
+    page_size?: number;
+  }): Promise<Page<ChangeRequest>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<ChangeRequest>>(`/portal/change-requests${qs}`);
+  }
+
+  static async createPortalChangeRequest(payload: {
+    request_type: ChangeRequestType;
+    resident_id?: number;
+    proposed_data: Record<string, any>;
+    evidence_files?: string[];
+  }): Promise<ChangeRequest> {
+    return this.request<ChangeRequest>('/portal/change-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async getPortalDonationCampaigns(params?: {
+    page?: number;
+    page_size?: number;
+  }): Promise<Page<DonationCampaign>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<DonationCampaign>>(`/portal/donation-campaigns${qs}`);
+  }
+
+  static async getChangeRequests(params?: {
+    page?: number;
+    page_size?: number;
+    status?: string;
+  }): Promise<Page<ChangeRequest>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.status) query.append('status', params.status);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<ChangeRequest>>(`/change-requests${qs}`);
+  }
+
+  static async approveChangeRequest(id: number): Promise<ChangeRequest> {
+    return this.request<ChangeRequest>(`/change-requests/${id}/approve`, {
+      method: 'PUT',
+    });
+  }
+
+  static async rejectChangeRequest(id: number, reject_reason: string): Promise<ChangeRequest> {
+    return this.request<ChangeRequest>(`/change-requests/${id}/reject`, {
+      method: 'PUT',
+      body: JSON.stringify({ reject_reason }),
+    });
+  }
+
+  // ==========================================
+  // SPRINT 3: SERVICE PROVIDERS & SETTLEMENTS (US-39)
+  // ==========================================
+
+  static async getServiceProviders(params?: {
+    page?: number;
+    page_size?: number;
+  }): Promise<Page<ServiceProvider>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<ServiceProvider>>(`/service-providers${qs}`);
+  }
+
+  static async createServiceProvider(payload: {
+    name: string;
+    service_type: ServiceType;
+    contact?: string;
+  }): Promise<ServiceProvider> {
+    return this.request<ServiceProvider>('/service-providers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async getProviderSettlements(params?: {
+    page?: number;
+    page_size?: number;
+    provider_id?: number;
+    billing_period_id?: number;
+    status?: string;
+  }): Promise<Page<ProviderSettlement>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.provider_id) query.append('provider_id', String(params.provider_id));
+    if (params?.billing_period_id) query.append('billing_period_id', String(params.billing_period_id));
+    if (params?.status) query.append('status', params.status);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<ProviderSettlement>>(`/provider-settlements${qs}`);
+  }
+
+  static async reconcileProviderSettlement(
+    id: number,
+    payload: {
+      amount_remitted: number;
+      remitted_date: string;
+      note?: string;
+    }
+  ): Promise<ProviderSettlement> {
+    return this.request<ProviderSettlement>(`/provider-settlements/${id}/reconcile`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // ==========================================
+  // SPRINT 3: CASHIER, PAYMENTS, CREDIT & DEBT (US-18, US-19, US-20, US-21, US-22)
+  // ==========================================
+
+  static async getHouseholdCredit(householdId: number): Promise<HouseholdCredit> {
+    return this.request<HouseholdCredit>(`/households/${householdId}/credit`);
+  }
+
+  static async cashierSearch(q: string): Promise<CashierHousehold[]> {
+    const query = new URLSearchParams();
+    query.append('q', q);
+    return this.request<CashierHousehold[]>(`/cashier/search?${query.toString()}`);
+  }
+
+  static async getPayments(params?: {
+    page?: number;
+    page_size?: number;
+    household_id?: number;
+    status?: string;
+    from?: string;
+    to?: string;
+  }): Promise<Page<Payment>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.household_id) query.append('household_id', String(params.household_id));
+    if (params?.status) query.append('status', params.status);
+    if (params?.from) query.append('from', params.from);
+    if (params?.to) query.append('to', params.to);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<Payment>>(`/payments${qs}`);
+  }
+
+  static async createPayment(
+    payload: {
+      household_id: number;
+      amount: number;
+      method: PaymentMethod;
+      reference_no?: string;
+      note?: string;
+      allocations?: PaymentAllocation[];
+    },
+    idempotencyKey: string
+  ): Promise<Payment> {
+    return this.request<Payment>('/payments', {
+      method: 'POST',
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async getPayment(id: number): Promise<Payment> {
+    return this.request<Payment>(`/payments/${id}`);
+  }
+
+  static async cancelPayment(id: number, cancel_reason: string): Promise<Payment> {
+    return this.request<Payment>(`/payments/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ cancel_reason }),
+    });
+  }
+
+  static async downloadPaymentReceipt(id: number): Promise<{ blob: Blob; filename?: string }> {
+    return this.requestBlob(`/payments/${id}/receipt`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/pdf',
+      },
+    });
+  }
+
+  static async getDebtReport(params?: { billing_period_id?: number }): Promise<DebtReport> {
+    const query = new URLSearchParams();
+    query.append('format', 'json');
+    if (params?.billing_period_id) {
+      query.append('billing_period_id', String(params.billing_period_id));
+    }
+    return this.request<DebtReport>(`/reports/debt?${query.toString()}`);
+  }
+
+  // ==========================================
+  // SPRINT 3: DONATION CAMPAIGNS & DONATIONS (US-40, US-41)
+  // ==========================================
+
+  static async getDonationCampaigns(params?: {
+    page?: number;
+    page_size?: number;
+    status?: string;
+  }): Promise<Page<DonationCampaign>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.status) query.append('status', params.status);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<DonationCampaign>>(`/donation-campaigns${qs}`);
+  }
+
+  static async createDonationCampaign(payload: {
+    code: string;
+    name: string;
+    description?: string;
+    start_date: string;
+    end_date?: string;
+  }): Promise<DonationCampaign> {
+    return this.request<DonationCampaign>('/donation-campaigns', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async closeDonationCampaign(id: number): Promise<DonationCampaign> {
+    return this.request<DonationCampaign>(`/donation-campaigns/${id}/close`, {
+      method: 'POST',
+    });
+  }
+
+  static async getDonations(params?: {
+    page?: number;
+    page_size?: number;
+    campaign_id?: number;
+    household_id?: number;
+    status?: string;
+  }): Promise<Page<Donation>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.campaign_id) query.append('campaign_id', String(params.campaign_id));
+    if (params?.household_id) query.append('household_id', String(params.household_id));
+    if (params?.status) query.append('status', params.status);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<Donation>>(`/donations${qs}`);
+  }
+
+  static async createDonation(payload: {
+    campaign_id: number;
+    household_id: number;
+    amount: number;
+    method: PaymentMethod;
+    note?: string;
+  }): Promise<Donation> {
+    return this.request<Donation>('/donations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async cancelDonation(id: number, cancel_reason: string): Promise<Donation> {
+    return this.request<Donation>(`/donations/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ cancel_reason }),
     });
   }
 }
