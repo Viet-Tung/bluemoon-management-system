@@ -11,6 +11,12 @@ import { VehiclesPage } from './pages/vehicles/VehiclesPage';
 import { FeeCatalogPage } from './pages/billing/FeeCatalogPage';
 import { FeeExemptionsPage } from './pages/billing/FeeExemptionsPage';
 import { BillingPage } from './pages/billing/BillingPage';
+import { TemporaryStaysPage } from './pages/residents/TemporaryStaysPage';
+import { ServiceProvidersPage } from './pages/billing/ServiceProvidersPage';
+import { CashierPage } from './pages/cashier/CashierPage';
+import { DonationsPage } from './pages/donations/DonationsPage';
+import { PortalPage } from './pages/portal/PortalPage';
+import { ChangeRequestsReviewPage } from './pages/admin/ChangeRequestsReviewPage';
 import { UsersManagementPage } from './pages/admin/UsersManagementPage';
 import { AuditLogsPage } from './pages/admin/AuditLogsPage';
 import { SystemBackupPage } from './pages/admin/SystemBackupPage';
@@ -110,8 +116,56 @@ export const AppContent: React.FC = () => {
             </RoleRoute>
           }
         />
+        <Route
+          path="temporary-stays"
+          element={
+            <RoleRoute roles={['ADMIN']}>
+              <TemporaryStaysPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="service-providers"
+          element={
+            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+              <ServiceProvidersPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="cashier"
+          element={
+            <RoleRoute roles={['TREASURER', 'ACCOUNTANT', 'ADMIN']}>
+              <CashierPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="donations"
+          element={
+            <RoleRoute roles={['ADMIN', 'ACCOUNTANT', 'TREASURER']}>
+              <DonationsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="portal"
+          element={
+            <RoleRoute roles={['RESIDENT']}>
+              <PortalPage />
+            </RoleRoute>
+          }
+        />
 
         {/* Admin Management */}
+        <Route
+          path="admin/change-requests"
+          element={
+            <RoleRoute roles={['ADMIN']}>
+              <ChangeRequestsReviewPage />
+            </RoleRoute>
+          }
+        />
         <Route
           path="admin/users"
           element={

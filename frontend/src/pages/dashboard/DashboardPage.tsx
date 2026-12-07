@@ -13,6 +13,10 @@ import {
   Car,
   Receipt,
   Search,
+  Wallet,
+  HeartHandshake,
+  CalendarClock,
+  FileCheck2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ApiClient } from '../../api';
@@ -171,29 +175,90 @@ export const DashboardPage: React.FC = () => {
                 <Receipt className="w-4 h-4" />
                 <span>Kỳ thu & Giấy báo phí</span>
               </Link>
+              <Link
+                to="/cashier"
+                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition backdrop-blur-xs"
+              >
+                <Wallet className="w-4 h-4" />
+                <span>Thu ngân & Công nợ</span>
+              </Link>
+              <Link
+                to="/donations"
+                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition backdrop-blur-xs"
+              >
+                <HeartHandshake className="w-4 h-4" />
+                <span>Quỹ đóng góp</span>
+              </Link>
+              {isAdmin && (
+                <>
+                  <Link
+                    to="/temporary-stays"
+                    className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition backdrop-blur-xs"
+                  >
+                    <CalendarClock className="w-4 h-4" />
+                    <span>Tạm trú / Tạm vắng</span>
+                  </Link>
+                  <Link
+                    to="/admin/change-requests"
+                    className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition backdrop-blur-xs"
+                  >
+                    <FileCheck2 className="w-4 h-4" />
+                    <span>Duyệt sửa hồ sơ</span>
+                  </Link>
+                </>
+              )}
             </div>
           )}
 
           {isTreasurer && (
-            <div className="mt-4 p-4 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 text-xs text-blue-100 flex items-start gap-3">
-              <Search className="w-5 h-5 text-blue-300 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold text-white">Không gian làm việc Thủ quỹ</p>
-                <p className="mt-0.5 text-blue-200">
-                  Bạn có thể sử dụng ô tìm kiếm nhanh trên thanh tiêu đề để tra cứu thông tin hộ gia đình, căn hộ, cư dân và biển số phương tiện.
-                </p>
+            <div className="mt-4 space-y-3">
+              <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 text-xs text-blue-100 flex items-start gap-3">
+                <Search className="w-5 h-5 text-blue-300 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-white">Không gian làm việc Thủ quỹ</p>
+                  <p className="mt-0.5 text-blue-200">
+                    Sử dụng Quầy thu ngân để ghi nhận thanh toán, in biên lai PDF hoặc sử dụng ô tìm kiếm nhanh trên thanh tiêu đề để tra cứu hộ gia đình.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <Link
+                  to="/cashier"
+                  className="inline-flex items-center gap-2 bg-emerald-500/90 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow-md shadow-emerald-500/20"
+                >
+                  <Wallet className="w-4 h-4" />
+                  <span>Mở Quầy thu ngân</span>
+                </Link>
+                <Link
+                  to="/donations"
+                  className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition backdrop-blur-xs"
+                >
+                  <HeartHandshake className="w-4 h-4" />
+                  <span>Quỹ đóng góp tự nguyện</span>
+                </Link>
               </div>
             </div>
           )}
 
           {isResident && (
-            <div className="mt-4 p-4 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 text-xs text-blue-100 flex items-start gap-3">
-              <Home className="w-5 h-5 text-blue-300 flex-shrink-0 mt-0.5" />
+            <div className="mt-4 space-y-3">
+              <div className="p-4 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 text-xs text-blue-100 flex items-start gap-3">
+                <Home className="w-5 h-5 text-blue-300 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-white">Cổng thông tin cư dân</p>
+                  <p className="mt-0.5 text-blue-200">
+                    Tra cứu thông tin hộ gia đình & nhân khẩu, gửi đề nghị điều chỉnh hồ sơ và theo dõi các đợt vận động quỹ tự nguyện.
+                  </p>
+                </div>
+              </div>
               <div>
-                <p className="font-bold text-white">Cổng thông tin cư dân</p>
-                <p className="mt-0.5 text-blue-200">
-                  Bạn đang đăng nhập với tài khoản cư dân. Hãy liên hệ Ban Quản Trị nếu bạn cần hỗ trợ thông tin hoặc thay đổi hồ sơ cư trú.
-                </p>
+                <Link
+                  to="/portal"
+                  className="inline-flex items-center gap-2 bg-blue-500 hover:bg-blue-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition shadow-md shadow-blue-500/20"
+                >
+                  <Home className="w-4 h-4" />
+                  <span>Vào Cổng thông tin cư dân</span>
+                </Link>
               </div>
             </div>
           )}

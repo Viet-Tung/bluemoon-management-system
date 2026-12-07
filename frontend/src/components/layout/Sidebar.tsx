@@ -11,6 +11,12 @@ import {
   ShieldCheck,
   Database,
   UserCog,
+  CalendarClock,
+  Handshake,
+  Wallet,
+  HeartHandshake,
+  Home,
+  FileCheck2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -32,6 +38,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           icon: LayoutDashboard,
           roles: ['ADMIN', 'ACCOUNTANT', 'TREASURER', 'RESIDENT'],
         },
+        {
+          name: 'Cổng thông tin cư dân',
+          path: '/portal',
+          icon: Home,
+          roles: ['RESIDENT'],
+        },
       ],
     },
     {
@@ -48,6 +60,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           path: '/residents',
           icon: Users,
           roles: ['ADMIN', 'ACCOUNTANT'],
+        },
+        {
+          name: 'Tạm trú & Tạm vắng',
+          path: '/temporary-stays',
+          icon: CalendarClock,
+          roles: ['ADMIN'],
         },
         {
           name: 'Phương tiện gửi xe',
@@ -78,11 +96,35 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           icon: Receipt,
           roles: ['ADMIN', 'ACCOUNTANT'],
         },
+        {
+          name: 'Nhà cung cấp thu hộ',
+          path: '/service-providers',
+          icon: Handshake,
+          roles: ['ADMIN', 'ACCOUNTANT'],
+        },
+        {
+          name: 'Quầy thu ngân & Công nợ',
+          path: '/cashier',
+          icon: Wallet,
+          roles: ['TREASURER', 'ACCOUNTANT', 'ADMIN'],
+        },
+        {
+          name: 'Quỹ đóng góp tự nguyện',
+          path: '/donations',
+          icon: HeartHandshake,
+          roles: ['ADMIN', 'ACCOUNTANT', 'TREASURER'],
+        },
       ],
     },
     {
       title: 'Quản trị hệ thống',
       items: [
+        {
+          name: 'Duyệt sửa hồ sơ cư dân',
+          path: '/admin/change-requests',
+          icon: FileCheck2,
+          roles: ['ADMIN'],
+        },
         {
           name: 'Tài khoản & Phân quyền',
           path: '/admin/users',
