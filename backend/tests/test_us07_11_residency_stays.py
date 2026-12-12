@@ -1,5 +1,5 @@
 """
-Test Suite for Sprint 3 - Wave 1 (US-07, US-08, US-09, US-10, US-11):
+Test Suite for Sprint 3 (US-07, US-08, US-09, US-10, US-11):
 Biến động cư trú, Tạm trú, Tạm vắng & Cảnh báo hết hạn <= 15 ngày.
 
 Specification & Standards:

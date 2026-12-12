@@ -16,6 +16,7 @@ from app.routers import (
     fee_types_router,
     households_router,
     import_data_router,
+    portal_router,
     residents_router,
     roles_router,
     search_router,
@@ -135,6 +136,8 @@ app.include_router(residents_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(residents_router, prefix="", include_in_schema=False)
 app.include_router(temporary_stays_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(temporary_stays_router, prefix="", include_in_schema=False)
+app.include_router(portal_router, prefix=f"{settings.API_V1_STR}")
+app.include_router(portal_router, prefix="", include_in_schema=False)
 app.include_router(import_data_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(import_data_router, prefix="", include_in_schema=False)
 app.include_router(fee_types_router, prefix=f"{settings.API_V1_STR}/fee-types")

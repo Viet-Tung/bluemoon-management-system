@@ -49,6 +49,15 @@ from app.schemas.household import (
     ResidentCreate,
 )
 from app.schemas.import_data import ImportResult
+from app.schemas.portal import (
+    ChangeRequest,
+    ChangeRequestCreate,
+    ChangeRequestPage,
+    ChangeRequestReject,
+    ChangeRequestStatus,
+    ChangeRequestType,
+    PortalHousehold,
+)
 from app.schemas.resident import (
     ResidentBase,
     ResidentPage,
@@ -161,6 +170,13 @@ __all__ = [
     "TemporaryAbsencePage",
     "ExpiringStay",
     "ImportResult",
+    "ChangeRequestType",
+    "ChangeRequestStatus",
+    "PortalHousehold",
+    "ChangeRequestCreate",
+    "ChangeRequestReject",
+    "ChangeRequest",
+    "ChangeRequestPage",
     "HouseholdCreate",
     "HouseholdUpdate",
     "HouseholdDeactivate",
