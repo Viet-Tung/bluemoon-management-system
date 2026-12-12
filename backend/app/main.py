@@ -18,6 +18,7 @@ from app.routers import (
     households_router,
     import_data_router,
     portal_router,
+    reports_router,
     residents_router,
     roles_router,
     search_router,
@@ -156,6 +157,8 @@ app.include_router(cashier_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(cashier_router, prefix="", include_in_schema=False)
 app.include_router(search_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(search_router, prefix="", include_in_schema=False)
+app.include_router(reports_router, prefix=f"{settings.API_V1_STR}")
+app.include_router(reports_router, prefix="", include_in_schema=False)
 app.include_router(system_router, prefix=f"{settings.API_V1_STR}/system")
 app.include_router(system_router, prefix="/system", include_in_schema=False)
 

@@ -1,17 +1,19 @@
 from datetime import date, datetime, timezone
 import re
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import get_db
 from app.core.rbac_middleware import AppAPIException, require_roles, sanitize_ip_address
+from app.models.payment import Payment
 from app.models.portal import ProfileChangeRequest
 from app.models.property import ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
+from app.routers.cashier import build_receipt_pdf_response, load_payment_for_receipt
 from app.routers.households import build_household_schema
 from app.routers.residents import calculate_age
 from app.schemas.portal import (
@@ -561,6 +563,76 @@ def create_change_request(
 
     loaded = _load_change_request_eager(db, change_req.id)
     return ChangeRequestSchema.model_validate(loaded)
+
+
+# =====================================================================
+# US-20: GET /portal/payments/{id}/receipt — Cư dân tải biên lai PDF của hộ mình
+# =====================================================================
+@router.get(
+    "/portal/payments/{id}/receipt",
+    status_code=status.HTTP_200_OK,
+    tags=["Portal"],
+    summary="Tải biên lai PDF của hộ mình",
+    description=(
+        "Cư dân tải biên lai thu tiền điện tử PDF thuộc hộ gia đình của chính mình (US-20). "
+        "Biên lai không thuộc hộ của token trả `404` và ghi Audit Log `ACCESS_DENIED` (AC-44.2). "
+        "Từ lần tải/in thứ 2 trở đi, biên lai tự động đóng dấu BẢN SAO (AC-20.2). Phân quyền: RESIDENT."
+    ),
+    operation_id="getPortalPaymentReceipt",
+    responses={
+        200: {
+            "description": "File PDF biên lai thu tiền của hộ gia đình",
+            "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+)
+def get_portal_payment_receipt(
+    id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("RESIDENT")),
+) -> Response:
+    household = _require_resident_household(db, current_user)
+
+    locked_payment = db.scalar(
+        select(Payment).where(Payment.id == id).with_for_update()
+    )
+    if not locked_payment:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message="Không tìm thấy biên lai thanh toán.",
+            details=[{"field": "id", "message": f"Biên lai với ID {id} không tồn tại."}],
+        )
+
+    if locked_payment.household_id != household.id:
+        _write_audit_log(
+            db=db,
+            request=request,
+            user_id=current_user.id,
+            action="ACCESS_DENIED",
+            entity_type="PAYMENT",
+            entity_id=id,
+            old_value=None,
+            new_value={
+                "attempted_payment_id": id,
+                "resident_household_id": household.id,
+            },
+            reason=f"Cư dân hộ #{household.id} cố gắng tải biên lai PDF #{id} thuộc hộ khác.",
+        )
+        db.commit()
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message="Không tìm thấy biên lai thanh toán.",
+            details=[{"field": "id", "message": f"Biên lai với ID {id} không tồn tại."}],
+        )
+
+    locked_payment.print_count = int(locked_payment.print_count or 0) + 1
+    db.commit()
+
+    loaded_payment = load_payment_for_receipt(db, locked_payment.id)
+    return build_receipt_pdf_response(loaded_payment or locked_payment)
 
 
 # =====================================================================

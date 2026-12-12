@@ -72,6 +72,11 @@ from app.schemas.portal import (
     ChangeRequestType,
     PortalHousehold,
 )
+from app.schemas.report import (
+    DebtReport,
+    DebtRow,
+    ReportFormat,
+)
 from app.schemas.resident import (
     ResidentBase,
     ResidentPage,
@@ -213,6 +218,9 @@ __all__ = [
     "ChangeRequestReject",
     "ChangeRequest",
     "ChangeRequestPage",
+    "ReportFormat",
+    "DebtRow",
+    "DebtReport",
     "HouseholdCreate",
     "HouseholdUpdate",
     "HouseholdDeactivate",

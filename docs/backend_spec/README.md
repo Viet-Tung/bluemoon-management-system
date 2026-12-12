@@ -22,6 +22,7 @@
 | `US-39` | `service_providers.py` | `test_us39_service_providers.py` | Done |
 | `US-17`, `US-37`, `US-38`, `US-47` | `billing.py` | `test_us17_billing_engine.py`, `test_us37_parking_fee.py`, `test_us38_utility_readings.py`, `test_us47_invoices.py` | Done |
 | `US-18`, `US-19`, `US-22` | `cashier.py` | `test_us18_19_22_cashier_payments.py` | Done |
+| `US-20`, `US-21` | `cashier.py`, `portal.py`, `reports.py` | `test_us20_21_receipt_debt.py` | Done |
 | Kiểm tra tổng hợp & Drift | Toàn bộ `/api/v1/*` | `test_contract_drift.py`, `test_advanced_testing_sprint1.py` | Done |
 
 ## 3. Lệnh vận hành nhanh
