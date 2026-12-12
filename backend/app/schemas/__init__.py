@@ -124,6 +124,16 @@ from app.schemas.search import (
     SearchHit,
     SearchResult,
 )
+from app.schemas.service_provider import (
+    ProviderSettlement,
+    ProviderSettlementPage,
+    ProviderSettlementReconcile,
+    ProviderSettlementStatus,
+    ServiceProvider,
+    ServiceProviderCreate,
+    ServiceProviderPage,
+    ServiceType,
+)
 
 __all__ = [
     "TokenPayload",
@@ -229,4 +239,12 @@ __all__ = [
     "SearchEntityType",
     "SearchHit",
     "SearchResult",
+    "ServiceType",
+    "ProviderSettlementStatus",
+    "ServiceProviderCreate",
+    "ServiceProvider",
+    "ServiceProviderPage",
+    "ProviderSettlementReconcile",
+    "ProviderSettlement",
+    "ProviderSettlementPage",
 ]

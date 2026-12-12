@@ -20,6 +20,7 @@ from app.routers import (
     residents_router,
     roles_router,
     search_router,
+    service_providers_router,
     system_router,
     temporary_stays_router,
     users_router,
@@ -138,6 +139,8 @@ app.include_router(temporary_stays_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(temporary_stays_router, prefix="", include_in_schema=False)
 app.include_router(portal_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(portal_router, prefix="", include_in_schema=False)
+app.include_router(service_providers_router, prefix=f"{settings.API_V1_STR}")
+app.include_router(service_providers_router, prefix="", include_in_schema=False)
 app.include_router(import_data_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(import_data_router, prefix="", include_in_schema=False)
 app.include_router(fee_types_router, prefix=f"{settings.API_V1_STR}/fee-types")

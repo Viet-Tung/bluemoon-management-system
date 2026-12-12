@@ -127,12 +127,12 @@ def create_fee_type(
 
     if req.provider_id is not None:
         provider = db.get(ServiceProvider, req.provider_id)
-        if not provider:
+        if not provider or not provider.is_active:
             raise AppAPIException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 code="VALIDATION_ERROR",
-                message=f"Nhà cung cấp dịch vụ ID {req.provider_id} không tồn tại.",
-                details=[{"field": "provider_id", "message": f"Không tìm thấy provider_id={req.provider_id}."}],
+                message=f"Nhà cung cấp dịch vụ ID {req.provider_id} không tồn tại hoặc đã ngừng hoạt động.",
+                details=[{"field": "provider_id", "message": f"Không tìm thấy nhà cung cấp hợp lệ provider_id={req.provider_id}."}],
             )
 
     new_fee = FeeType(
@@ -256,12 +256,12 @@ def update_fee_type(
         fee_type.unit_label = req.unit_label.strip()
     if req.provider_id is not None:
         provider = db.get(ServiceProvider, req.provider_id)
-        if not provider:
+        if not provider or not provider.is_active:
             raise AppAPIException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 code="VALIDATION_ERROR",
-                message=f"Nhà cung cấp dịch vụ ID {req.provider_id} không tồn tại.",
-                details=[{"field": "provider_id", "message": f"Không tìm thấy provider_id={req.provider_id}."}],
+                message=f"Nhà cung cấp dịch vụ ID {req.provider_id} không tồn tại hoặc đã ngừng hoạt động.",
+                details=[{"field": "provider_id", "message": f"Không tìm thấy nhà cung cấp hợp lệ provider_id={req.provider_id}."}],
             )
         fee_type.provider_id = req.provider_id
     if req.cycle is not None:
