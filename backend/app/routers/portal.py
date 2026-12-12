@@ -14,8 +14,10 @@ from app.models.property import ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
 from app.routers.cashier import build_receipt_pdf_response, load_payment_for_receipt
+from app.routers.donations import load_campaigns_page
 from app.routers.households import build_household_schema
 from app.routers.residents import calculate_age
+from app.schemas.donation import DonationCampaignPage
 from app.schemas.portal import (
     ChangeRequest as ChangeRequestSchema,
     ChangeRequestCreate,
@@ -633,6 +635,37 @@ def get_portal_payment_receipt(
 
     loaded_payment = load_payment_for_receipt(db, locked_payment.id)
     return build_receipt_pdf_response(loaded_payment or locked_payment)
+
+
+# =====================================================================
+# US-40: GET /portal/donation-campaigns — Cư dân xem tổng hợp đợt vận động (WL-026)
+# =====================================================================
+@router.get(
+    "/portal/donation-campaigns",
+    response_model=DonationCampaignPage,
+    status_code=status.HTTP_200_OK,
+    tags=["Portal"],
+    summary="Xem các đợt vận động (chỉ tổng hợp)",
+    description=(
+        "Cư dân xem danh sách các đợt vận động đóng góp tự nguyện kèm tổng số tiền đã vận động (US-40). "
+        "Tuyệt đối không trả danh tính hay số tiền đóng góp chi tiết của hộ khác (WL-026). Phân quyền: RESIDENT."
+    ),
+    operation_id="listPortalCampaigns",
+)
+def list_portal_campaigns(
+    page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
+    page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("RESIDENT")),
+) -> DonationCampaignPage:
+    _require_resident_household(db, current_user)
+    return load_campaigns_page(
+        db=db,
+        page=page,
+        page_size=page_size,
+        status_filter=None,
+        exclude_draft=True,
+    )
 
 
 # =====================================================================

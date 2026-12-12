@@ -13,6 +13,7 @@ from app.routers import (
     auth_router,
     billing_router,
     cashier_router,
+    donations_router,
     fee_exemptions_router,
     fee_types_router,
     households_router,
@@ -155,6 +156,8 @@ app.include_router(billing_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(billing_router, prefix="", include_in_schema=False)
 app.include_router(cashier_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(cashier_router, prefix="", include_in_schema=False)
+app.include_router(donations_router, prefix=f"{settings.API_V1_STR}")
+app.include_router(donations_router, prefix="", include_in_schema=False)
 app.include_router(search_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(search_router, prefix="", include_in_schema=False)
 app.include_router(reports_router, prefix=f"{settings.API_V1_STR}")

@@ -17,6 +17,17 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.schemas.common import Error, ErrorDetail, PageMeta
+from app.schemas.donation import (
+    Donation,
+    DonationCampaign,
+    DonationCampaignCreate,
+    DonationCampaignPage,
+    DonationCampaignStatus,
+    DonationCancel,
+    DonationCreate,
+    DonationPage,
+    DonationStatus,
+)
 from app.schemas.fee import (
     CalcMethod,
     DiscountType,
@@ -164,6 +175,15 @@ __all__ = [
     "Error",
     "ErrorDetail",
     "PageMeta",
+    "DonationCampaignStatus",
+    "DonationStatus",
+    "DonationCampaignCreate",
+    "DonationCampaign",
+    "DonationCampaignPage",
+    "DonationCreate",
+    "DonationCancel",
+    "Donation",
+    "DonationPage",
     "UserCreate",
     "UserUpdate",
     "UserWithTempPassword",
