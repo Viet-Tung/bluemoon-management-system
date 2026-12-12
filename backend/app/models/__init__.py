@@ -6,6 +6,7 @@ from app.models.residency import ResidencyEvent, TemporaryAbsence, TemporaryResi
 from app.models.fee import FeeExemption, FeeRate, FeeType, ProviderSettlement, ServiceProvider
 from app.models.vehicle import Vehicle
 from app.models.billing import BillingPeriod, HouseholdCreditLedger, Invoice, InvoiceItem, UtilityReading
+from app.models.payment import DocumentCounter, Payment, PaymentAllocation, generate_next_document_no
 
 __all__ = [
     "Base",
@@ -33,4 +34,8 @@ __all__ = [
     "Invoice",
     "InvoiceItem",
     "UtilityReading",
+    "DocumentCounter",
+    "Payment",
+    "PaymentAllocation",
+    "generate_next_document_no",
 ]
