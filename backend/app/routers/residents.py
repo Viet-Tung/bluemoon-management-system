@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Any, Optional
+from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.rbac_middleware import AppAPIException, require_roles, sanitize_ip_address
 from app.models.property import Household, Resident
+from app.models.residency import ResidencyEvent, TemporaryAbsence
 from app.models.user import AuditLog, User
+from app.schemas.residency import (
+    ResidencyEvent as ResidencyEventSchema,
+    ResidencyEventCreate,
+    ResidencyEventCreateType,
+)
 from app.schemas.resident import (
     ResidentCreate,
     ResidentPage,
@@ -508,3 +514,198 @@ def delete_resident(
     db.commit()
 
     return None
+
+
+# =====================================================================
+# US-11: GET /residents/{id}/events — Lịch sử biến động nhân khẩu
+# =====================================================================
+@router.get(
+    "/residents/{resident_id:int}/events",
+    response_model=List[ResidencyEventSchema],
+    status_code=status.HTTP_200_OK,
+    summary="Lịch sử biến động của nhân khẩu",
+    description="Tra cứu danh sách các biến động cư trú của một nhân khẩu (US-11). Phân quyền: ADMIN, ACCOUNTANT.",
+    operation_id="listResidencyEvents",
+)
+def list_residency_events(
+    resident_id: int,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+) -> List[ResidencyEventSchema]:
+    resident = db.scalar(
+        select(Resident).where(
+            Resident.id == resident_id,
+            Resident.is_deleted.is_(False),
+        )
+    )
+    if not resident:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message=f"Không tìm thấy thông tin nhân khẩu có ID {resident_id}.",
+        )
+
+    events = db.scalars(
+        select(ResidencyEvent)
+        .where(ResidencyEvent.resident_id == resident_id)
+        .order_by(ResidencyEvent.effective_date.desc(), ResidencyEvent.id.desc())
+    ).all()
+
+    return [ResidencyEventSchema.model_validate(ev) for ev in events]
+
+
+# =====================================================================
+# US-07: POST /residents/{id}/events — Ghi nhận biến động nhân khẩu
+# =====================================================================
+_EVENT_TO_RESIDENCE_STATUS = {
+    ResidencyEventCreateType.CHUYEN_DEN: "THUONG_TRU",
+    ResidencyEventCreateType.SINH: "THUONG_TRU",
+    ResidencyEventCreateType.TRO_VE: "THUONG_TRU",
+    ResidencyEventCreateType.CHUYEN_DI: "DA_CHUYEN_DI",
+    ResidencyEventCreateType.QUA_DOI: "DA_QUA_DOI",
+}
+
+
+@router.post(
+    "/residents/{resident_id:int}/events",
+    response_model=ResidencyEventSchema,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ghi nhận biến động nhân khẩu (đến, đi, sinh, mất, trở về)",
+    description=(
+        "Ghi nhận biến động cư trú cho nhân khẩu thường trú và cập nhật trạng thái cư trú tương ứng (US-07, AC-07.1). "
+        "Biến động TAM_TRU và TAM_VANG được sinh tự động qua các endpoint tạm trú, tạm vắng. Phân quyền: ADMIN."
+    ),
+    operation_id="createResidencyEvent",
+)
+def create_residency_event(
+    resident_id: int,
+    req: ResidencyEventCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("ADMIN")),
+) -> ResidencyEventSchema:
+    resident = db.scalar(
+        select(Resident).where(
+            Resident.id == resident_id,
+            Resident.is_deleted.is_(False),
+        )
+    )
+    if not resident:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message=f"Không tìm thấy thông tin nhân khẩu có ID {resident_id}.",
+        )
+
+    # Ngày hiệu lực biến động không được nhỏ hơn ngày sinh của nhân khẩu
+    if resident.date_of_birth and req.effective_date < resident.date_of_birth:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Ngày hiệu lực biến động không được nhỏ hơn ngày sinh của nhân khẩu.",
+            details=[
+                {
+                    "field": "effective_date",
+                    "message": f"Ngày hiệu lực phải >= ngày sinh ({resident.date_of_birth.isoformat()}).",
+                }
+            ],
+        )
+
+    old_val = {
+        "residence_status": resident.residence_status,
+        "status_effective_date": resident.status_effective_date.isoformat() if resident.status_effective_date else None,
+        "status_reason": resident.status_reason,
+        "is_head": resident.is_head,
+    }
+
+    new_status = _EVENT_TO_RESIDENCE_STATUS[req.event_type]
+
+    # Đóng các bản ghi tạm vắng đang ACTIVE để không tồn đọng trạng thái mâu thuẫn
+    active_absences = db.scalars(
+        select(TemporaryAbsence).where(
+            TemporaryAbsence.resident_id == resident.id,
+            TemporaryAbsence.status == "ACTIVE",
+        )
+    ).all()
+    if req.event_type == ResidencyEventCreateType.TRO_VE:
+        for absence in active_absences:
+            if req.effective_date < absence.start_date:
+                raise AppAPIException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    code="VALIDATION_ERROR",
+                    message="Ngày trở về không được nhỏ hơn ngày bắt đầu tạm vắng hiện tại.",
+                    details=[
+                        {
+                            "field": "effective_date",
+                            "message": f"Ngày hiệu lực phải >= {absence.start_date.isoformat()}.",
+                        }
+                    ],
+                )
+
+    # Nếu nhân khẩu chuyển về trạng thái THUONG_TRU nhưng hộ đã có chủ hộ hoạt động khác,
+    # hạ cờ is_head để đảm bảo ràng buộc ux_residents_one_head (AC-05.1).
+    if new_status == "THUONG_TRU" and resident.is_head:
+        other_active_head = db.scalar(
+            select(Resident).where(
+                Resident.household_id == resident.household_id,
+                Resident.id != resident.id,
+                Resident.is_head.is_(True),
+                Resident.is_deleted.is_(False),
+                Resident.residence_status.in_(("THUONG_TRU", "TAM_VANG")),
+            )
+        )
+        if other_active_head:
+            resident.is_head = False
+
+    for absence in active_absences:
+        if req.event_type == ResidencyEventCreateType.TRO_VE:
+            absence.status = "RETURNED"
+            absence.returned_date = req.effective_date
+        else:
+            absence.status = "ENDED"
+
+    # Cập nhật trạng thái cư trú của nhân khẩu (AC-07.1: không xóa vật lý)
+    resident.residence_status = new_status
+    resident.status_effective_date = req.effective_date
+    resident.status_reason = req.reason
+
+    event = ResidencyEvent(
+        resident_id=resident.id,
+        temporary_residence_id=None,
+        event_type=req.event_type.value,
+        effective_date=req.effective_date,
+        reason=req.reason,
+        created_by=current_user.id,
+    )
+    db.add(event)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="HEAD_ALREADY_EXISTS",
+            message="Xung đột ràng buộc chủ hộ đang hoạt động khi cập nhật biến động cư trú.",
+        ) from exc
+
+    _create_audit_log(
+        db=db,
+        request=request,
+        user_id=current_user.id,
+        action="CREATE_RESIDENCY_EVENT",
+        entity_id=resident.id,
+        old_value=old_val,
+        new_value={
+            "event_id": event.id,
+            "event_type": event.event_type,
+            "effective_date": event.effective_date.isoformat(),
+            "reason": event.reason,
+            "residence_status": resident.residence_status,
+            "is_head": resident.is_head,
+        },
+        reason=req.reason or f"Ghi nhận biến động {event.event_type} cho nhân khẩu '{resident.full_name}'.",
+    )
+    db.commit()
+    db.refresh(event)
+
+    return ResidencyEventSchema.model_validate(event)
