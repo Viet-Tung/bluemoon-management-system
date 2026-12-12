@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.models.billing import BillingPeriod, Invoice, InvoiceItem
 from app.models.property import ApartmentOccupancy, Household
 from app.schemas.report import DebtReport, DebtRow
+from app.services.credit_allocation import compute_item_credit_breakdowns
 from app.services.receipt_pdf import format_vnd, get_vietnamese_fonts
 
 _VN_TZ = timezone(timedelta(hours=7))
@@ -80,30 +81,40 @@ def build_debt_report(
         if period is None:
             return DebtReport(rows=[], total_debt=0), None
 
-    outstanding_expr = InvoiceItem.net_amount - InvoiceItem.paid_amount
-    agg_stmt = (
-        select(
-            Invoice.household_id.label("household_id"),
-            func.sum(outstanding_expr).label("total_debt"),
-            func.count(func.distinct(Invoice.billing_period_id)).label("unpaid_periods"),
-        )
-        .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
+    cand_stmt = (
+        select(Invoice.household_id)
+        .join(InvoiceItem, Invoice.id == InvoiceItem.invoice_id)
         .where(InvoiceItem.net_amount > InvoiceItem.paid_amount)
     )
     if billing_period_id is not None:
-        agg_stmt = agg_stmt.where(Invoice.billing_period_id == billing_period_id)
+        cand_stmt = cand_stmt.where(Invoice.billing_period_id == billing_period_id)
 
-    agg_stmt = (
-        agg_stmt.group_by(Invoice.household_id)
-        .having(func.sum(outstanding_expr) > 0)
-        .order_by(func.sum(outstanding_expr).desc(), Invoice.household_id.asc())
-    )
-
-    agg_rows = db.execute(agg_stmt).all()
-    if not agg_rows:
+    candidate_hh_ids = list(db.scalars(cand_stmt.distinct()).all())
+    if not candidate_hh_ids:
         return DebtReport(rows=[], total_debt=0), period
 
-    hh_ids = [row.household_id for row in agg_rows]
+    breakdowns = compute_item_credit_breakdowns(db, candidate_hh_ids)
+    debt_by_hh: Dict[int, Decimal] = {}
+    periods_by_hh: Dict[int, set] = {}
+    for bd in breakdowns.values():
+        if billing_period_id is not None and bd.billing_period_id != billing_period_id:
+            continue
+        if bd.effective_outstanding <= Decimal("0"):
+            continue
+        debt_by_hh[bd.household_id] = debt_by_hh.get(bd.household_id, Decimal("0")) + bd.effective_outstanding
+        if bd.billing_period_id is not None:
+            periods_by_hh.setdefault(bd.household_id, set()).add(bd.billing_period_id)
+
+    ranked_rows = [
+        (hh_id, _to_vnd_int(debt_dec), len(periods_by_hh.get(hh_id, set())))
+        for hh_id, debt_dec in debt_by_hh.items()
+        if _to_vnd_int(debt_dec) > 0
+    ]
+    if not ranked_rows:
+        return DebtReport(rows=[], total_debt=0), period
+
+    ranked_rows.sort(key=lambda item: (-item[1], item[0]))
+    hh_ids = [item[0] for item in ranked_rows]
     households = db.scalars(
         select(Household)
         .options(
@@ -116,12 +127,9 @@ def build_debt_report(
 
     rows: List[DebtRow] = []
     grand_total = 0
-    for agg in agg_rows:
-        hh = hh_map.get(agg.household_id)
+    for hh_id, debt_val, unpaid_periods in ranked_rows:
+        hh = hh_map.get(hh_id)
         if hh is None:
-            continue
-        debt_val = max(0, _to_vnd_int(agg.total_debt))
-        if debt_val <= 0:
             continue
         apt_code, head_name, head_phone = _extract_household_info(hh)
         rows.append(
@@ -132,7 +140,7 @@ def build_debt_report(
                 head_name=head_name,
                 head_phone=head_phone,
                 total_debt=debt_val,
-                unpaid_periods=int(agg.unpaid_periods or 0),
+                unpaid_periods=unpaid_periods,
             )
         )
         grand_total += debt_val
@@ -382,14 +390,15 @@ def export_debt_report_pdf(
             ]
         )
 
+    # Đặt nhãn ở cột 0 vì ReportLab SPAN (0, -1)-(5, -1) chỉ hiển thị ô góc trên-trái
     table_rows.append(
         [
-            Paragraph("", style_td),
-            Paragraph("", style_td),
-            Paragraph("", style_td),
-            Paragraph("", style_td),
-            Paragraph("", style_td),
             Paragraph("<b>TỔNG CỘNG</b>", style_td_br),
+            Paragraph("", style_td),
+            Paragraph("", style_td),
+            Paragraph("", style_td),
+            Paragraph("", style_td),
+            Paragraph("", style_td),
             Paragraph(f"<b>{format_vnd(report.total_debt)}</b>", style_td_br),
         ]
     )
