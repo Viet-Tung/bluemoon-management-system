@@ -6,7 +6,16 @@ from app.services.backup_service import (
     get_backup_schedule_info,
     run_scheduled_backup,
 )
+from app.services.debt_report import (
+    build_debt_report,
+    export_debt_report_pdf,
+    export_debt_report_xlsx,
+)
 from app.services.import_service import import_residents_excel
+from app.services.receipt_pdf import (
+    amount_to_vietnamese_words,
+    render_payment_receipt_pdf,
+)
 
 __all__ = [
     "get_backup_schedule_info",
@@ -14,4 +23,9 @@ __all__ = [
     "cleanup_old_backups",
     "run_scheduled_backup",
     "import_residents_excel",
+    "amount_to_vietnamese_words",
+    "render_payment_receipt_pdf",
+    "build_debt_report",
+    "export_debt_report_xlsx",
+    "export_debt_report_pdf",
 ]

@@ -8,6 +8,7 @@ from app.routers.fee_types import router as fee_types_router
 from app.routers.households import router as households_router
 from app.routers.import_data import router as import_data_router
 from app.routers.portal import router as portal_router
+from app.routers.reports import router as reports_router
 from app.routers.residents import router as residents_router
 from app.routers.roles import router as roles_router
 from app.routers.system import router as system_router
@@ -28,6 +29,7 @@ __all__ = [
     "households_router",
     "import_data_router",
     "portal_router",
+    "reports_router",
     "residents_router",
     "fee_types_router",
     "fee_exemptions_router",

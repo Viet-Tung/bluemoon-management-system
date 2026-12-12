@@ -23,6 +23,7 @@ from app.schemas.payment import (
     PaymentPage,
     PaymentStatus,
 )
+from app.services.receipt_pdf import render_payment_receipt_pdf
 
 router = APIRouter()
 
@@ -938,3 +939,83 @@ def cancel_payment(
 
     cancelled_payment = _load_payment_with_relations(db, payment.id)
     return _payment_to_schema(cancelled_payment or payment)
+
+
+def load_payment_for_receipt(db: Session, payment_id: int) -> Optional[Payment]:
+    """Tải đầy đủ dữ liệu biên lai (hộ, căn hộ, chủ hộ, người thu, phân bổ & kỳ thu) để kết xuất PDF không N+1."""
+    return db.scalar(
+        select(Payment)
+        .options(
+            joinedload(Payment.household)
+            .selectinload(Household.occupancies)
+            .joinedload(ApartmentOccupancy.apartment),
+            joinedload(Payment.household).selectinload(Household.residents),
+            joinedload(Payment.collector),
+            selectinload(Payment.allocations)
+            .joinedload(PaymentAllocation.invoice_item)
+            .joinedload(InvoiceItem.fee_type),
+            selectinload(Payment.allocations)
+            .joinedload(PaymentAllocation.invoice_item)
+            .joinedload(InvoiceItem.invoice)
+            .joinedload(Invoice.billing_period),
+        )
+        .where(Payment.id == payment_id)
+    )
+
+
+def build_receipt_pdf_response(payment: Payment) -> Response:
+    """Sinh HTTP Response chứa file PDF biên lai (DOC-02) kèm header Content-Disposition."""
+    pdf_bytes = render_payment_receipt_pdf(payment)
+    filename = f"bien-lai-{payment.receipt_no}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Receipt-Print-Count": str(payment.print_count),
+        },
+    )
+
+
+# =====================================================================
+# US-20: GET /payments/{id}/receipt — Xuất biên lai PDF (DOC-02)
+# =====================================================================
+@router.get(
+    "/payments/{id}/receipt",
+    status_code=status.HTTP_200_OK,
+    tags=["Cashier"],
+    summary="Xuất biên lai PDF",
+    description=(
+        "Xuất biên lai thu tiền điện tử định dạng PDF chuẩn tiếng Việt (DOC-02). "
+        "Từ lần in thứ 2 trở đi, biên lai tự động đóng dấu chìm BẢN SAO (AC-20.2). "
+        "Cư dân dùng `/portal/payments/{id}/receipt`. Phân quyền: TREASURER, ACCOUNTANT."
+    ),
+    operation_id="getPaymentReceipt",
+    responses={
+        200: {
+            "description": "File PDF biên lai thu tiền",
+            "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+)
+def get_payment_receipt(
+    id: int,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_roles("TREASURER", "ACCOUNTANT")),
+) -> Response:
+    locked_payment = db.scalar(
+        select(Payment).where(Payment.id == id).with_for_update()
+    )
+    if not locked_payment:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message="Không tìm thấy biên lai thanh toán.",
+            details=[{"field": "id", "message": f"Biên lai với ID {id} không tồn tại."}],
+        )
+
+    locked_payment.print_count = int(locked_payment.print_count or 0) + 1
+    db.commit()
+
+    loaded_payment = load_payment_for_receipt(db, locked_payment.id)
+    return build_receipt_pdf_response(loaded_payment or locked_payment)
