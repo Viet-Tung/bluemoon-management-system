@@ -3,7 +3,7 @@ from app.models.user import Role, User, AuditLog, BackupJob
 from app.models.property import Apartment, Household, ApartmentOccupancy, Resident
 from app.models.portal import ProfileChangeRequest
 from app.models.residency import ResidencyEvent, TemporaryAbsence, TemporaryResidence
-from app.models.fee import FeeExemption, FeeRate, FeeType, ServiceProvider
+from app.models.fee import FeeExemption, FeeRate, FeeType, ProviderSettlement, ServiceProvider
 from app.models.vehicle import Vehicle
 from app.models.billing import BillingPeriod, HouseholdCreditLedger, Invoice, InvoiceItem, UtilityReading
 
@@ -23,6 +23,7 @@ __all__ = [
     "TemporaryAbsence",
     "ResidencyEvent",
     "ServiceProvider",
+    "ProviderSettlement",
     "FeeType",
     "FeeRate",
     "FeeExemption",

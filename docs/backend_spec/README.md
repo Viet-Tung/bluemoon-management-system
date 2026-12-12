@@ -19,6 +19,7 @@
 | `US-33`, `US-34` | `portal.py` | `test_us33_34_resident_portal.py` | Done |
 | `US-12`, `US-13`, `US-14` | `fee_types.py` | `test_us12_fee_catalog.py`, `test_us13_deactivate_fee.py`, `test_us14_fee_rates.py` | Done |
 | `US-15`, `US-16`, `US-36` | `fee_exemptions.py`, `vehicles.py` | `test_us15_fee_exemptions.py`, `test_us36_vehicles.py` | Done |
+| `US-39` | `service_providers.py` | `test_us39_service_providers.py` | Done |
 | `US-17`, `US-37`, `US-38`, `US-47` | `billing.py` | `test_us17_billing_engine.py`, `test_us37_parking_fee.py`, `test_us38_utility_readings.py`, `test_us47_invoices.py` | Done |
 | Kiểm tra tổng hợp & Drift | Toàn bộ `/api/v1/*` | `test_contract_drift.py`, `test_advanced_testing_sprint1.py` | Done |
 

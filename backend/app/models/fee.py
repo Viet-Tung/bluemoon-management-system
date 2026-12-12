@@ -1,8 +1,10 @@
 from datetime import date, datetime
-from typing import List, Optional
+from decimal import Decimal
+from typing import TYPE_CHECKING, List, Optional
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -11,16 +13,28 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
 
+if TYPE_CHECKING:
+    from app.models.billing import BillingPeriod
+    from app.models.user import User
+
 
 class ServiceProvider(Base):
     """Bảng service_providers (US-39): Nhà cung cấp dịch vụ thu hộ (điện, nước, internet...)."""
     __tablename__ = "service_providers"
+
+    __table_args__ = (
+        CheckConstraint(
+            "service_type IN ('ELECTRIC', 'WATER', 'INTERNET', 'OTHER')",
+            name="chk_service_providers_type",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
@@ -30,7 +44,7 @@ class ServiceProvider(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     service_type: Mapped[str] = mapped_column(String(50), nullable=False)
     contact: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
 
 
 class FeeType(Base, TimestampMixin):
@@ -181,6 +195,98 @@ class FeeExemption(Base, TimestampMixin):
         nullable=False,
         index=True,
     )  # ACTIVE, REVOKED
+
+
+class ProviderSettlement(Base, TimestampMixin):
+    """Bảng provider_settlements (US-39): Đối soát thu hộ điện/nước/internet với nhà cung cấp theo kỳ."""
+    __tablename__ = "provider_settlements"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "provider_id",
+            "billing_period_id",
+            name="uq_provider_settlements_provider_period",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING', 'RECONCILED')",
+            name="chk_provider_settlements_status",
+        ),
+        CheckConstraint(
+            "total_collected >= 0",
+            name="chk_provider_settlements_total_nonneg",
+        ),
+        CheckConstraint(
+            "amount_remitted >= 0",
+            name="chk_provider_settlements_remitted_nonneg",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        primary_key=True,
+        autoincrement=True,
+    )
+    provider_id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        ForeignKey("service_providers.id"),
+        nullable=False,
+        index=True,
+    )
+    billing_period_id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        ForeignKey("billing_periods.id"),
+        nullable=False,
+        index=True,
+    )
+    total_collected: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2),
+        default=Decimal("0"),
+        server_default="0",
+        nullable=False,
+    )
+    amount_remitted: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2),
+        default=Decimal("0"),
+        server_default="0",
+        nullable=False,
+    )
+    remitted_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="PENDING",
+        server_default="PENDING",
+        nullable=False,
+        index=True,
+    )  # PENDING, RECONCILED
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by: Mapped[Optional[int]] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+
+    # Relationships
+    provider: Mapped["ServiceProvider"] = relationship(
+        "ServiceProvider",
+        foreign_keys=[provider_id],
+    )
+    billing_period: Mapped["BillingPeriod"] = relationship(
+        "BillingPeriod",
+        foreign_keys=[billing_period_id],
+    )
+    creator: Mapped[Optional["User"]] = relationship(
+        "User",
+        foreign_keys=[created_by],
+    )
+
+    @property
+    def provider_name(self) -> Optional[str]:
+        return self.provider.name if self.provider else None
+
+    @property
+    def billing_period_name(self) -> Optional[str]:
+        return self.billing_period.name if self.billing_period else None
+
 
 
 
