@@ -734,13 +734,15 @@ export const ResidentsPage: React.FC = () => {
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          onClick={() => handleOpenEventsModal(r)}
-                          className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition"
-                          title="Lịch sử & ghi nhận biến động cư trú"
-                        >
-                          <History className="w-3.5 h-3.5" />
-                        </button>
+                        {!r.is_deleted && (
+                          <button
+                            onClick={() => handleOpenEventsModal(r)}
+                            className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition"
+                            title="Lịch sử & ghi nhận biến động cư trú"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {isAdmin && !r.is_deleted && (
                           <>
                             <button

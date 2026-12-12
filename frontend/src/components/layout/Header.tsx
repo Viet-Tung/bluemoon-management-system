@@ -392,47 +392,51 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onChangePasswor
                 </div>
               )}
             </div>
-            <div className="flex justify-end gap-2">
-              {!canNavigateModules &&
+            {(() => {
+              const canOpenCashierFromPreview =
+                !canNavigateModules &&
                 hasRole('TREASURER') &&
                 (previewHit.entity_type === 'HOUSEHOLD' ||
-                  previewHit.entity_type === 'APARTMENT' ||
-                  previewHit.entity_type === 'RESIDENT') && (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      let q = extractSearchKeyword(previewHit);
-                      if (
-                        previewHit.entity_type === 'RESIDENT' &&
-                        previewHit.subtitle &&
-                        !previewHit.subtitle.toLowerCase().includes('chủ hộ')
-                      ) {
-                        const hhMatch = /Hộ:\s*(.+?)(?:\s+-\s+|$)/.exec(previewHit.subtitle);
-                        if (hhMatch && hhMatch[1]) {
-                          q = hhMatch[1].trim();
+                  ((previewHit.entity_type === 'APARTMENT' || previewHit.entity_type === 'RESIDENT') &&
+                    previewHit.household_id !== null &&
+                    previewHit.household_id !== undefined));
+
+              return (
+                <div className="flex justify-end gap-2">
+                  {canOpenCashierFromPreview && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        let q = extractSearchKeyword(previewHit);
+                        if (previewHit.entity_type === 'RESIDENT' && previewHit.subtitle) {
+                          const hhMatch = /Hộ:\s*(.+?)(?:\s+-\s+|$)/.exec(previewHit.subtitle);
+                          if (hhMatch && hhMatch[1]) {
+                            q = hhMatch[1].trim();
+                          }
                         }
-                      }
-                      const hidParam = previewHit.household_id
-                        ? `&hid=${previewHit.household_id}`
-                        : '';
-                      setPreviewHit(null);
-                      navigate(`/cashier?q=${encodeURIComponent(q)}${hidParam}`, {
-                        state: { omniboxSyncId: ++omniboxNavSeqRef.current },
-                      });
-                    }}
+                        const hidParam = previewHit.household_id
+                          ? `&hid=${previewHit.household_id}`
+                          : '';
+                        setPreviewHit(null);
+                        navigate(`/cashier?q=${encodeURIComponent(q)}${hidParam}`, {
+                          state: { omniboxSyncId: ++omniboxNavSeqRef.current },
+                        });
+                      }}
+                    >
+                      Mở tại Quầy thu ngân
+                    </Button>
+                  )}
+                  <Button
+                    variant={canOpenCashierFromPreview ? 'outline' : 'primary'}
+                    size="sm"
+                    onClick={() => setPreviewHit(null)}
                   >
-                    Mở tại Quầy thu ngân
+                    Đóng
                   </Button>
-                )}
-              <Button
-                variant={!canNavigateModules && hasRole('TREASURER') ? 'outline' : 'primary'}
-                size="sm"
-                onClick={() => setPreviewHit(null)}
-              >
-                Đóng
-              </Button>
-            </div>
+                </div>
+              );
+            })()}
           </div>
         </Modal>
       )}

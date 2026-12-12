@@ -258,6 +258,30 @@ export const CashierPage: React.FC = () => {
             return;
           }
         }
+        if (selectedHouseholdRef.current) {
+          const currSelected = selectedHouseholdRef.current;
+          const refreshedSelected = list.find(
+            (h) => h.household_id === currSelected.household_id
+          );
+          if (refreshedSelected) {
+            const serverChanged =
+              refreshedSelected.total_debt !== currSelected.total_debt ||
+              refreshedSelected.credit_balance !== currSelected.credit_balance ||
+              refreshedSelected.unpaid_items.length !== currSelected.unpaid_items.length;
+            setSelectedHousehold(refreshedSelected);
+            setDebtSyncError(null);
+            if (serverChanged) {
+              setSelectedAllocMap({});
+              setPayAmount(
+                refreshedSelected.total_debt > 0 ? String(refreshedSelected.total_debt) : ''
+              );
+              if (refreshedSelected.unpaid_items.length === 0) {
+                setAllocationMode('auto');
+              }
+            }
+            return;
+          }
+        }
         if (list.length === 1 && !selectedHouseholdRef.current) {
           selectHouseholdForPayment(list[0]);
         }
@@ -345,7 +369,7 @@ export const CashierPage: React.FC = () => {
       return;
     }
 
-    if (allocationMode === 'manual') {
+    if (allocationMode === 'manual' && selectedHousehold.unpaid_items.length > 0) {
       const keys = Object.keys(selectedAllocMap);
       if (keys.length === 0) {
         toastError('Vui lòng chọn ít nhất một khoản phí để gạch nợ hoặc chuyển sang tự động.');
@@ -385,7 +409,10 @@ export const CashierPage: React.FC = () => {
           reference_no:
             payMethod === 'BANK_TRANSFER' ? referenceNo.trim() : referenceNo.trim() || undefined,
           note: payNote.trim() || undefined,
-          allocations: allocationMode === 'manual' ? manualAllocList : undefined,
+          allocations:
+            allocationMode === 'manual' && selectedHousehold.unpaid_items.length > 0
+              ? manualAllocList
+              : undefined,
         },
         idempotencyKey
       );
@@ -423,6 +450,9 @@ export const CashierPage: React.FC = () => {
         setSelectedHousehold(updatedHh);
         setDebtSyncError(null);
         setPayAmount(updatedHh.total_debt > 0 ? String(updatedHh.total_debt) : '');
+        if (updatedHh.unpaid_items.length === 0) {
+          setAllocationMode('auto');
+        }
       } else {
         // Nếu cần, thử lấy chi tiết biên lai từ GET /payments/{id} để có đủ allocations (US-19)
         const effectivePayment =
@@ -490,6 +520,9 @@ export const CashierPage: React.FC = () => {
           );
           setDebtSyncError(null);
           setPayAmount(nextDebt > 0 ? String(nextDebt) : '');
+          if (nextUnpaid.length === 0) {
+            setAllocationMode('auto');
+          }
         } else {
           // Không tự suy đoán thứ tự gạch nợ FIFO hoặc hiển thị số tổng/chi tiết mâu thuẫn nhau
           setSelectedHousehold((prev) =>
@@ -536,6 +569,9 @@ export const CashierPage: React.FC = () => {
         setSelectedHousehold(updatedHh);
         setDebtSyncError(null);
         setPayAmount(updatedHh.total_debt > 0 ? String(updatedHh.total_debt) : '');
+        if (updatedHh.unpaid_items.length === 0) {
+          setAllocationMode('auto');
+        }
       } else {
         setDebtSyncError(
           `Máy chủ không trả lại hộ ${selectedHousehold.household_code} trong /cashier/search. Nếu hộ đã tất toán hết nợ, hãy kiểm tra tại tab Lịch sử Biên lai hoặc tìm lại hộ khác.`
@@ -654,13 +690,50 @@ export const CashierPage: React.FC = () => {
       toastError('Vui lòng nhập lý do hủy biên lai.');
       return;
     }
+    const targetToCancel = cancelTarget;
     setSubmittingCancel(true);
     try {
-      await ApiClient.cancelPayment(cancelTarget.id, cancelReason.trim());
-      success(`Đã hủy biên lai ${cancelTarget.receipt_no} và hoàn trả công nợ hộ.`);
+      await ApiClient.cancelPayment(targetToCancel.id, cancelReason.trim());
+      success(`Đã hủy biên lai ${targetToCancel.receipt_no} và hoàn trả công nợ hộ.`);
       setCancelTarget(null);
       setCancelReason('');
       loadPayments();
+
+      const activeHh = selectedHouseholdRef.current;
+      if (activeHh && activeHh.household_id === targetToCancel.household_id) {
+        const refreshKw =
+          debouncedSearch ||
+          activeHh.apartment_code ||
+          activeHh.household_code ||
+          activeHh.head_name ||
+          '';
+        if (refreshKw) {
+          try {
+            const refreshed = (await ApiClient.cashierSearch(refreshKw)) || [];
+            if (debouncedSearch) {
+              setSearchResults(refreshed);
+            }
+            const matched = refreshed.find((h) => h.household_id === activeHh.household_id);
+            if (matched) {
+              setSelectedHousehold(matched);
+              setDebtSyncError(null);
+              setSelectedAllocMap({});
+              if (matched.unpaid_items.length === 0) {
+                setAllocationMode('auto');
+              }
+              setPayAmount(matched.total_debt > 0 ? String(matched.total_debt) : '');
+            } else {
+              setDebtSyncError(
+                `Đã hủy biên lai ${targetToCancel.receipt_no}, nhưng chưa đồng bộ được công nợ mới của hộ. Vui lòng bấm "Làm mới công nợ".`
+              );
+            }
+          } catch {
+            setDebtSyncError(
+              `Đã hủy biên lai ${targetToCancel.receipt_no}, nhưng chưa đồng bộ được công nợ mới của hộ. Vui lòng bấm "Làm mới công nợ".`
+            );
+          }
+        }
+      }
     } catch (err: any) {
       toastError(err.message);
     } finally {
@@ -1525,7 +1598,7 @@ export const CashierPage: React.FC = () => {
                               {p.status === 'VALID' ? 'Hợp lệ' : 'Đã hủy'}
                             </Badge>
                             <span className="text-[10px] text-slate-400">
-                              Đã in: {p.print_count} lần{p.print_count >= 1 ? ' (Bản sao)' : ''}
+                              Đã in: {p.print_count} lần{p.print_count > 1 ? ' (Bản sao)' : ''}
                             </span>
                           </div>
                         </td>
@@ -1696,9 +1769,13 @@ export const CashierPage: React.FC = () => {
                               variant="outline"
                               onClick={() => {
                                 const q = row.apartment_code || row.household_code;
+                                preferredHidRef.current = row.household_id;
+                                setPreferredHid(row.household_id);
                                 setSearchTerm(q);
                                 setDebouncedSearch(q);
                                 setSelectedHousehold(null);
+                                setDebtSyncError(null);
+                                setSearchTriggerSeq((s) => s + 1);
                                 setActiveTab('counter');
                               }}
                             >
