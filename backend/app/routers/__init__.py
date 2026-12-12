@@ -16,6 +16,7 @@ from app.routers.users import router as users_router
 from app.routers.vehicles import router as vehicles_router
 from app.routers.billing import router as billing_router
 from app.routers.cashier import router as cashier_router
+from app.routers.donations import router as donations_router
 from app.routers.search import router as search_router
 from app.routers.service_providers import router as service_providers_router
 from app.routers.temporary_stays import router as temporary_stays_router
@@ -36,6 +37,7 @@ __all__ = [
     "vehicles_router",
     "billing_router",
     "cashier_router",
+    "donations_router",
     "search_router",
     "service_providers_router",
     "temporary_stays_router",

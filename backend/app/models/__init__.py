@@ -7,6 +7,7 @@ from app.models.fee import FeeExemption, FeeRate, FeeType, ProviderSettlement, S
 from app.models.vehicle import Vehicle
 from app.models.billing import BillingPeriod, HouseholdCreditLedger, Invoice, InvoiceItem, UtilityReading
 from app.models.payment import DocumentCounter, Payment, PaymentAllocation, generate_next_document_no
+from app.models.donation import Donation, DonationCampaign
 
 __all__ = [
     "Base",
@@ -38,4 +39,6 @@ __all__ = [
     "Payment",
     "PaymentAllocation",
     "generate_next_document_no",
+    "DonationCampaign",
+    "Donation",
 ]
