@@ -389,21 +389,28 @@ class TestResidencyEvents:
             ).status_code == 404
 
     def test_former_head_returning_clears_is_head_when_new_head_exists(self, client, db_session, env, admin_headers):
-        """Bảo vệ ràng buộc ux_residents_one_head khi cựu chủ hộ trở về sau khi hộ đã có chủ hộ mới."""
+        """Chặn chủ hộ đang hoạt động rời hộ trực tiếp (409) và hạ is_head nếu chủ hộ cũ trở về khi hộ đã có chủ hộ mới."""
         old_head = env["res_head"]
         member = env["res_member"]
 
-        # 1. Chủ hộ cũ chuyển đi
-        r1 = client.post(
+        # 1. Chủ hộ đang hoạt động không thể ghi nhận CHUYEN_DI khi chưa đổi chủ hộ -> 409 CANNOT_DELETE_HEAD
+        r_blocked = client.post(
             f"/api/v1/residents/{old_head.id}/events",
             json={"event_type": "CHUYEN_DI", "effective_date": "2026-06-01"},
             headers=admin_headers,
         )
-        assert r1.status_code == 201
+        assert r_blocked.status_code == 409
+        assert r_blocked.json()["code"] == "CANNOT_DELETE_HEAD"
 
-        # 2. Chỉ định thành viên làm chủ hộ mới
+        # 2. Giả lập trạng thái lịch sử cựu chủ hộ đã rời đi trước khi thành viên lên làm chủ hộ mới
+        old_head_obj = db_session.get(Resident, old_head.id)
+        old_head_obj.residence_status = "DA_CHUYEN_DI"
+        old_head_obj.is_head = False
         member_obj = db_session.get(Resident, member.id)
         member_obj.is_head = True
+        db_session.flush()
+        # Giả lập cờ cũ is_head=True trên bản ghi đã chuyển đi (trước khi có guard)
+        old_head_obj.is_head = True
         db_session.commit()
 
         # 3. Cựu chủ hộ trở về -> không bị lỗi 500/409, tự hạ is_head=False
@@ -890,3 +897,108 @@ class TestExpiringStaysAndAliases:
             assert r_root.status_code == 200
             assert r_v1.status_code == 200
             assert r_root.json() == r_v1.json()
+
+    def test_residency_event_guards_terminal_death_tro_ve_and_inactive_household(
+        self, client, db_session, env, admin_headers
+    ):
+        head = env["res_head"]
+        member = env["res_member"]
+
+        # Chủ hộ không được ghi nhận QUA_DOI trực tiếp -> 409 CANNOT_DELETE_HEAD
+        r_head_death = client.post(
+            f"/api/v1/residents/{head.id}/events",
+            json={"event_type": "QUA_DOI", "effective_date": "2026-12-01"},
+            headers=admin_headers,
+        )
+        assert r_head_death.status_code == 409 and r_head_death.json()["code"] == "CANNOT_DELETE_HEAD"
+
+        # Nhân khẩu đang THUONG_TRU không thể TRO_VE -> 409 INVALID_STATE_TRANSITION
+        r_bad_return = client.post(
+            f"/api/v1/residents/{member.id}/events",
+            json={"event_type": "TRO_VE", "effective_date": "2026-12-01"},
+            headers=admin_headers,
+        )
+        assert r_bad_return.status_code == 409 and r_bad_return.json()["code"] == "INVALID_STATE_TRANSITION"
+
+        # Ghi nhận QUA_DOI cho thành viên -> DA_QUA_DOI là trạng thái cuối
+        r_death = client.post(
+            f"/api/v1/residents/{member.id}/events",
+            json={"event_type": "QUA_DOI", "effective_date": "2026-12-01"},
+            headers=admin_headers,
+        )
+        assert r_death.status_code == 201 and r_death.json()["event_type"] == "QUA_DOI"
+
+        for next_evt in ("TRO_VE", "CHUYEN_DEN", "CHUYEN_DI"):
+            r_after = client.post(
+                f"/api/v1/residents/{member.id}/events",
+                json={"event_type": next_evt, "effective_date": "2026-12-05"},
+                headers=admin_headers,
+            )
+            assert r_after.status_code == 409 and r_after.json()["code"] == "INVALID_STATE_TRANSITION"
+
+        # Hộ ngừng hoạt động (INACTIVE) -> 409 HOUSEHOLD_INACTIVE
+        hh1 = db_session.get(Household, env["hh1"].id)
+        hh1.status = "INACTIVE"
+        db_session.commit()
+
+        r_inactive = client.post(
+            f"/api/v1/residents/{head.id}/events",
+            json={"event_type": "CHUYEN_DEN", "effective_date": "2026-12-10"},
+            headers=admin_headers,
+        )
+        assert r_inactive.status_code == 409 and r_inactive.json()["code"] == "HOUSEHOLD_INACTIVE"
+
+    def test_temporary_stay_rejects_other_household_apartment_and_clamps_end_effective_date(
+        self, client, db_session, env, admin_headers
+    ):
+        # Tạo hộ không gắn occupancy nhưng cố đăng ký tạm trú vào căn hộ đang có hh1 cư trú -> 400
+        hh_free = Household(household_code="HH-US08-FREE-CHK", status="ACTIVE", contact_phone="0909888777")
+        db_session.add(hh_free)
+        db_session.commit()
+
+        r_cross_apt = client.post(
+            "/api/v1/temporary-stays",
+            json={
+                "household_id": hh_free.id,
+                "apartment_id": env["apt1"].id,
+                "full_name": "Khách Nhầm Căn Hộ",
+                "cccd": "071199887766",
+                "permanent_address": "Hà Nội",
+                "start_date": "2026-12-01",
+                "end_date": "2026-12-30",
+            },
+            headers=admin_headers,
+        )
+        assert r_cross_apt.status_code == 400 and r_cross_apt.json()["code"] == "VALIDATION_ERROR"
+
+        # Kết thúc tạm trú có start_date ở tương lai -> effective_date >= start_date
+        future_start = date.today() + timedelta(days=5)
+        future_end = date.today() + timedelta(days=20)
+        r_stay = client.post(
+            "/api/v1/temporary-stays",
+            json={
+                "household_id": env["hh1"].id,
+                "apartment_id": env["apt1"].id,
+                "full_name": "Khách Tương Lai",
+                "cccd": "071199887755",
+                "permanent_address": "Hải Phòng",
+                "start_date": future_start.isoformat(),
+                "end_date": future_end.isoformat(),
+            },
+            headers=admin_headers,
+        )
+        assert r_stay.status_code == 201
+        stay_id = r_stay.json()["id"]
+
+        r_end = client.post(f"/api/v1/temporary-stays/{stay_id}/end", headers=admin_headers)
+        assert r_end.status_code == 200 and r_end.json()["status"] == "ENDED"
+
+        db_session.expire_all()
+        end_evt = db_session.scalar(
+            select(ResidencyEvent).where(
+                ResidencyEvent.temporary_residence_id == stay_id,
+                ResidencyEvent.event_type == "CHUYEN_DI",
+            )
+        )
+        assert end_evt is not None
+        assert end_evt.effective_date >= future_start

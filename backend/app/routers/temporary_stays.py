@@ -181,6 +181,21 @@ def create_temporary_stay(
             details=[{"field": "apartment_id", "message": "Căn hộ tạm trú không khớp với căn hộ hiện tại của hộ tiếp nhận."}],
         )
 
+    other_household_occupancy = db.scalar(
+        select(ApartmentOccupancy).where(
+            ApartmentOccupancy.apartment_id == apartment.id,
+            ApartmentOccupancy.household_id != household.id,
+            ApartmentOccupancy.end_date.is_(None),
+        )
+    )
+    if other_household_occupancy is not None:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message=f"Căn hộ '{apartment.code}' hiện đang có hộ gia đình khác cư trú, không thể đăng ký tạm trú cho hộ '{household.household_code}'.",
+            details=[{"field": "apartment_id", "message": "Căn hộ đã có hộ khác cư trú."}],
+        )
+
     if req.date_of_birth is not None and req.start_date < req.date_of_birth:
         raise AppAPIException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -354,11 +369,8 @@ def end_temporary_stay(
 ) -> TemporaryStaySchema:
     stay = db.scalar(
         select(TemporaryResidence)
-        .options(
-            joinedload(TemporaryResidence.household),
-            joinedload(TemporaryResidence.apartment),
-        )
         .where(TemporaryResidence.id == stay_id)
+        .with_for_update()
     )
     if not stay:
         raise AppAPIException(
@@ -382,7 +394,7 @@ def end_temporary_stay(
         resident_id=None,
         temporary_residence_id=stay.id,
         event_type="CHUYEN_DI",
-        effective_date=date.today(),
+        effective_date=max(date.today(), stay.start_date),
         reason=f"Kết thúc tạm trú cho '{stay.full_name}' (ID {stay.id})",
         created_by=current_user.id,
     )
@@ -629,8 +641,8 @@ def return_temporary_absence(
 ) -> TemporaryAbsenceSchema:
     absence = db.scalar(
         select(TemporaryAbsence)
-        .options(joinedload(TemporaryAbsence.resident).joinedload(Resident.household))
         .where(TemporaryAbsence.id == absence_id)
+        .with_for_update()
     )
     if not absence:
         raise AppAPIException(
@@ -659,20 +671,30 @@ def return_temporary_absence(
             ],
         )
 
+    resident = (
+        db.scalar(
+            select(Resident)
+            .where(Resident.id == absence.resident_id)
+            .with_for_update()
+        )
+        if absence.resident_id is not None
+        else None
+    )
+
     old_val = {
         "status": absence.status,
         "returned_date": absence.returned_date.isoformat() if absence.returned_date else None,
-        "resident_residence_status": absence.resident.residence_status if absence.resident else None,
+        "resident_residence_status": resident.residence_status if resident else None,
     }
 
     absence.status = TemporaryAbsenceStatus.RETURNED.value
     absence.returned_date = req.returned_date
 
     # Khôi phục trạng thái nhân khẩu về THUONG_TRU (AC-10.1)
-    if absence.resident and not absence.resident.is_deleted and absence.resident.residence_status == "TAM_VANG":
-        absence.resident.residence_status = "THUONG_TRU"
-        absence.resident.status_effective_date = req.returned_date
-        absence.resident.status_reason = "Cư dân báo về kết thúc tạm vắng"
+    if resident and not resident.is_deleted and resident.residence_status == "TAM_VANG":
+        resident.residence_status = "THUONG_TRU"
+        resident.status_effective_date = req.returned_date
+        resident.status_reason = "Cư dân báo về kết thúc tạm vắng"
 
     # Tự động sinh biến động TRO_VE
     event = ResidencyEvent(
@@ -696,7 +718,7 @@ def return_temporary_absence(
         new_value={
             "status": absence.status,
             "returned_date": absence.returned_date.isoformat(),
-            "resident_residence_status": absence.resident.residence_status if absence.resident else None,
+            "resident_residence_status": resident.residence_status if resident else None,
         },
         reason=f"Ghi nhận cư dân trở về ngày {req.returned_date.isoformat()} (tạm vắng ID {absence.id}).",
     )
