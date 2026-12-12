@@ -23,12 +23,16 @@ from app.schemas.payment import (
     PaymentPage,
     PaymentStatus,
 )
+from app.services.credit_allocation import compute_item_credit_breakdowns
 from app.services.receipt_pdf import render_payment_receipt_pdf
 
 router = APIRouter()
 
 _CASHIER_SEARCH_LIMIT = 20
 _ACTIVE_RESIDENT_STATUSES = ("THUONG_TRU", "TAM_VANG")
+_VN_TZ = timezone(timedelta(hours=7))
+_IDEMPOTENCY_MIN_LEN = 8
+_IDEMPOTENCY_MAX_LEN = 100
 
 
 def _escape_like_pattern(keyword: str) -> str:
@@ -122,7 +126,23 @@ def _recompute_invoice_status(invoice: Invoice) -> None:
         invoice.status = "UNPAID"
 
 
-def _payload_matches_existing_payment(existing: Payment, payload: PaymentCreate) -> bool:
+def _resolve_payment_allocation_mode(db: Session, payment_id: int) -> Optional[str]:
+    """Lấy chế độ phân bổ (AUTO/MANUAL) đã lưu khi tạo biên lai để đối chiếu retry chính xác."""
+    new_val = db.scalar(
+        select(AuditLog.new_value).where(
+            AuditLog.entity_type == "PAYMENT",
+            AuditLog.entity_id == str(payment_id),
+            AuditLog.action == "CREATE_PAYMENT",
+        )
+    )
+    if isinstance(new_val, dict):
+        mode = new_val.get("allocation_mode")
+        if mode in ("AUTO", "MANUAL"):
+            return mode
+    return None
+
+
+def _payload_matches_existing_payment(db: Session, existing: Payment, payload: PaymentCreate) -> bool:
     """
     Kiểm tra tính tương đương payload khi nhận lại request có cùng Idempotency-Key (US-19).
     Trả về True nếu cùng hộ, cùng số tiền, phương thức, mã tham chiếu, ghi chú và phân bổ gạch nợ.
@@ -138,15 +158,55 @@ def _payload_matches_existing_payment(existing: Payment, payload: PaymentCreate)
     if (existing.note or None) != (payload.note or None):
         return False
 
-    if payload.allocations:
-        req_allocs = sorted((a.invoice_item_id, a.amount) for a in payload.allocations)
-        existing_allocs = sorted(
-            (a.invoice_item_id, _to_vnd_int(a.amount)) for a in (existing.allocations or [])
-        )
-        if req_allocs != existing_allocs:
+    req_is_manual = bool(payload.allocations)
+    req_allocs = sorted((a.invoice_item_id, a.amount) for a in (payload.allocations or []))
+    existing_allocs = sorted(
+        (a.invoice_item_id, _to_vnd_int(a.amount)) for a in (existing.allocations or [])
+    )
+
+    existing_mode = _resolve_payment_allocation_mode(db, existing.id)
+    if existing_mode is not None:
+        req_mode = "MANUAL" if req_is_manual else "AUTO"
+        if req_mode != existing_mode:
+            return False
+        if req_mode == "MANUAL" and req_allocs != existing_allocs:
+            return False
+    else:
+        if req_is_manual:
+            if req_allocs != existing_allocs:
+                return False
+        elif existing_allocs:
             return False
 
     return True
+
+
+def _resolve_existing_idempotent_payment(
+    db: Session,
+    idempotency_key: Optional[str],
+    payload: PaymentCreate,
+    response: Response,
+) -> Optional[PaymentSchema]:
+    """Trả lại biên lai đã tồn tại nếu trùng Idempotency-Key + payload, hoặc ném 409 IDEMPOTENCY_KEY_REUSED."""
+    if idempotency_key is None:
+        return None
+    existing_payment = _load_payment_by_idempotency_key(db, idempotency_key)
+    if existing_payment is None:
+        return None
+    if _payload_matches_existing_payment(db, existing_payment, payload):
+        response.status_code = status.HTTP_200_OK
+        return _payment_to_schema(existing_payment)
+    raise AppAPIException(
+        status_code=status.HTTP_409_CONFLICT,
+        code="IDEMPOTENCY_KEY_REUSED",
+        message="Idempotency-Key đã được sử dụng cho một giao dịch thu tiền khác.",
+        details=[
+            {
+                "field": "Idempotency-Key",
+                "message": f"Khóa '{idempotency_key}' gắn với biên lai {existing_payment.receipt_no} có nội dung khác.",
+            }
+        ],
+    )
 
 
 def _extract_household_display_info(
@@ -276,11 +336,22 @@ def cashier_search(
         )
     ).all()
 
+    breakdowns = compute_item_credit_breakdowns(db, household_ids)
+
     unpaid_by_hh: Dict[int, List[DebtItem]] = {hh_id: [] for hh_id in household_ids}
     for row in unpaid_rows:
+        bd = breakdowns.get(row.invoice_item_id)
         net_val = _to_vnd_int(row.net_amount)
-        paid_val = _to_vnd_int(row.paid_amount)
-        outstanding_val = max(0, net_val - paid_val)
+        if bd is not None:
+            paid_val = _to_vnd_int(bd.effective_paid_amount)
+            outstanding_val = max(0, _to_vnd_int(bd.effective_outstanding))
+        else:
+            paid_val = _to_vnd_int(row.paid_amount)
+            outstanding_val = max(0, net_val - paid_val)
+
+        if outstanding_val <= 0:
+            continue
+
         item_obj: InvoiceItem = row.InvoiceItem
         unpaid_by_hh[row.household_id].append(
             DebtItem(
@@ -418,10 +489,10 @@ def list_payments(
     if status_filter is not None:
         filters.append(Payment.status == status_filter)
     if date_from is not None:
-        start_dt = datetime.combine(date_from, time.min, tzinfo=timezone.utc)
+        start_dt = datetime.combine(date_from, time.min, tzinfo=_VN_TZ).astimezone(timezone.utc)
         filters.append(Payment.paid_at >= start_dt)
     if date_to is not None:
-        end_dt = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        end_dt = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=_VN_TZ).astimezone(timezone.utc)
         filters.append(Payment.paid_at < end_dt)
 
     total = db.scalar(select(func.count(Payment.id)).where(*filters)) or 0
@@ -467,43 +538,32 @@ def create_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("TREASURER", "ACCOUNTANT")),
 ) -> PaymentSchema:
-    normalized_idem_key: Optional[str] = None
-    if idempotency_key is not None:
-        cleaned_key = idempotency_key.strip()
-        if not cleaned_key:
-            raise AppAPIException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code="VALIDATION_ERROR",
-                message="Header Idempotency-Key không được để trống.",
-                details=[{"field": "Idempotency-Key", "message": "Vui lòng truyền giá trị Idempotency-Key hợp lệ."}],
-            )
-        if len(cleaned_key) > 255:
-            raise AppAPIException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code="VALIDATION_ERROR",
-                message="Header Idempotency-Key vượt quá 255 ký tự.",
-                details=[{"field": "Idempotency-Key", "message": "Độ dài tối đa là 255 ký tự."}],
-            )
-        normalized_idem_key = cleaned_key
+    if idempotency_key is None or not idempotency_key.strip():
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Header Idempotency-Key là bắt buộc khi ghi nhận thu tiền.",
+            details=[{"field": "Idempotency-Key", "message": "Vui lòng truyền header Idempotency-Key (8-100 ký tự)."}],
+        )
+    cleaned_key = idempotency_key.strip()
+    if len(cleaned_key) < _IDEMPOTENCY_MIN_LEN or len(cleaned_key) > _IDEMPOTENCY_MAX_LEN:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message=f"Header Idempotency-Key phải có độ dài từ {_IDEMPOTENCY_MIN_LEN} đến {_IDEMPOTENCY_MAX_LEN} ký tự.",
+            details=[
+                {
+                    "field": "Idempotency-Key",
+                    "message": f"Độ dài hợp lệ từ {_IDEMPOTENCY_MIN_LEN} đến {_IDEMPOTENCY_MAX_LEN} ký tự.",
+                }
+            ],
+        )
+    normalized_idem_key = cleaned_key
 
     # 1. Kiểm tra Idempotency-Key trước khi tạo giao dịch mới
-    if normalized_idem_key is not None:
-        existing_payment = _load_payment_by_idempotency_key(db, normalized_idem_key)
-        if existing_payment is not None:
-            if _payload_matches_existing_payment(existing_payment, payload):
-                response.status_code = status.HTTP_200_OK
-                return _payment_to_schema(existing_payment)
-            raise AppAPIException(
-                status_code=status.HTTP_409_CONFLICT,
-                code="IDEMPOTENCY_KEY_REUSED",
-                message="Idempotency-Key đã được sử dụng cho một giao dịch thu tiền khác.",
-                details=[
-                    {
-                        "field": "Idempotency-Key",
-                        "message": f"Khóa '{normalized_idem_key}' gắn với biên lai {existing_payment.receipt_no} có nội dung khác.",
-                    }
-                ],
-            )
+    replayed = _resolve_existing_idempotent_payment(db, normalized_idem_key, payload, response)
+    if replayed is not None:
+        return replayed
 
     # 2. Kiểm tra hộ gia đình tồn tại
     household = db.get(Household, payload.household_id)
@@ -516,6 +576,7 @@ def create_payment(
         )
 
     # 3. Lập kế hoạch phân bổ gạch nợ (Thủ công hoặc Tự động FIFO theo kỳ cũ nhất)
+    # Khóa toàn bộ InvoiceItem của hộ đang giao dịch để tính đúng credit_applied và chống race condition đồng thời.
     alloc_plan: List[Tuple[InvoiceItem, Decimal]] = []
 
     if payload.allocations:
@@ -539,7 +600,7 @@ def create_payment(
             select(InvoiceItem)
             .options(joinedload(InvoiceItem.invoice))
             .where(InvoiceItem.id.in_(requested_ids))
-            .with_for_update()
+            .with_for_update(of=InvoiceItem)
         ).all()
         items_by_id: Dict[int, InvoiceItem] = {item.id: item for item in locked_items}
 
@@ -572,7 +633,20 @@ def create_payment(
                     ],
                 )
 
-            remaining_debt = Decimal(str(item.net_amount)) - Decimal(str(item.paid_amount))
+        # Kiểm tra lại Idempotency-Key sau khi giành khóa (chống race khi request song song vừa commit trước bước khóa)
+        replayed = _resolve_existing_idempotent_payment(db, normalized_idem_key, payload, response)
+        if replayed is not None:
+            return replayed
+
+        breakdowns = compute_item_credit_breakdowns(db, [payload.household_id])
+        for alloc_req in payload.allocations:
+            item = items_by_id[alloc_req.invoice_item_id]
+            bd = breakdowns.get(item.id)
+            remaining_debt = (
+                bd.effective_outstanding
+                if bd is not None
+                else max(Decimal("0"), Decimal(str(item.net_amount)) - Decimal(str(item.paid_amount)))
+            )
             alloc_dec = Decimal(alloc_req.amount)
             if alloc_dec > remaining_debt:
                 raise AppAPIException(
@@ -592,28 +666,38 @@ def create_payment(
 
             alloc_plan.append((item, alloc_dec))
     else:
-        # Chế độ tự động FIFO: ưu tiên kỳ cũ nhất trước (AC-19.5)
-        unpaid_items = db.scalars(
-            select(InvoiceItem)
+        # Chế độ tự động FIFO: ưu tiên kỳ cũ nhất trước (AC-19.5), có trừ phần credit_applied của hóa đơn
+        unpaid_rows = db.execute(
+            select(InvoiceItem, BillingPeriod.period_month)
             .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
-            .join(BillingPeriod, BillingPeriod.id == Invoice.billing_period_id)
+            .outerjoin(BillingPeriod, BillingPeriod.id == Invoice.billing_period_id)
             .where(
                 Invoice.household_id == payload.household_id,
                 InvoiceItem.net_amount > InvoiceItem.paid_amount,
             )
-            .order_by(
-                BillingPeriod.period_month.asc(),
-                Invoice.id.asc(),
-                InvoiceItem.id.asc(),
-            )
-            .with_for_update()
+            .with_for_update(of=InvoiceItem)
         ).all()
 
+        replayed = _resolve_existing_idempotent_payment(db, normalized_idem_key, payload, response)
+        if replayed is not None:
+            return replayed
+
+        fallback_date = date(1900, 1, 1)
+        unpaid_rows.sort(
+            key=lambda r: (r[1] or fallback_date, r[0].invoice_id, r[0].id)
+        )
+        breakdowns = compute_item_credit_breakdowns(db, [payload.household_id])
+
         remaining_cash = Decimal(payload.amount)
-        for item in unpaid_items:
+        for item, _pm in unpaid_rows:
             if remaining_cash <= Decimal("0"):
                 break
-            item_debt = Decimal(str(item.net_amount)) - Decimal(str(item.paid_amount))
+            bd = breakdowns.get(item.id)
+            item_debt = (
+                bd.effective_outstanding
+                if bd is not None
+                else max(Decimal("0"), Decimal(str(item.net_amount)) - Decimal(str(item.paid_amount)))
+            )
             if item_debt <= Decimal("0"):
                 continue
             take = min(remaining_cash, item_debt)
@@ -670,7 +754,7 @@ def create_payment(
                 select(Invoice)
                 .options(selectinload(Invoice.items))
                 .where(Invoice.id.in_(affected_invoice_ids))
-                .with_for_update()
+                .with_for_update(of=Invoice)
             ).all()
             for inv in affected_invoices:
                 _recompute_invoice_status(inv)
@@ -706,6 +790,7 @@ def create_payment(
                 "credit_amount": _to_vnd_int(credit_dec),
                 "method": payload.method.value,
                 "reference_no": payload.reference_no,
+                "allocation_mode": "MANUAL" if payload.allocations else "AUTO",
                 "allocations": [
                     {"invoice_item_id": item.id, "amount": _to_vnd_int(amt)}
                     for item, amt in alloc_plan
@@ -717,23 +802,9 @@ def create_payment(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        if normalized_idem_key is not None:
-            existing_payment = _load_payment_by_idempotency_key(db, normalized_idem_key)
-            if existing_payment is not None:
-                if _payload_matches_existing_payment(existing_payment, payload):
-                    response.status_code = status.HTTP_200_OK
-                    return _payment_to_schema(existing_payment)
-                raise AppAPIException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    code="IDEMPOTENCY_KEY_REUSED",
-                    message="Idempotency-Key đã được sử dụng cho một giao dịch thu tiền khác.",
-                    details=[
-                        {
-                            "field": "Idempotency-Key",
-                            "message": f"Khóa '{normalized_idem_key}' gắn với biên lai {existing_payment.receipt_no} có nội dung khác.",
-                        }
-                    ],
-                )
+        replayed = _resolve_existing_idempotent_payment(db, normalized_idem_key, payload, response)
+        if replayed is not None:
+            return replayed
         raise AppAPIException(
             status_code=status.HTTP_409_CONFLICT,
             code="CONFLICT",
@@ -833,7 +904,7 @@ def cancel_payment(
             select(InvoiceItem)
             .options(joinedload(InvoiceItem.invoice).joinedload(Invoice.billing_period))
             .where(InvoiceItem.id.in_(alloc_item_ids))
-            .with_for_update()
+            .with_for_update(of=InvoiceItem)
         ).all()
         locked_items_by_id = {item.id: item for item in locked_items}
 
@@ -859,6 +930,36 @@ def cancel_payment(
                     {
                         "field": "billing_period",
                         "message": f"Kỳ thu đã chốt (CLOSED): {', '.join(unique_closed)}.",
+                    }
+                ],
+            )
+
+    # Kiểm tra số dư có khả dụng trước khi hủy nếu biên lai có nộp thừa (chống âm sổ cái credit)
+    credit_dec = Decimal(str(payment.credit_amount))
+    if credit_dec > Decimal("0"):
+        db.scalar(select(Household).where(Household.id == payment.household_id).with_for_update())
+        available_credit = Decimal(
+            str(
+                db.scalar(
+                    select(func.coalesce(func.sum(HouseholdCreditLedger.amount), 0)).where(
+                        HouseholdCreditLedger.household_id == payment.household_id
+                    )
+                )
+                or 0
+            )
+        )
+        if available_credit < credit_dec:
+            raise AppAPIException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="CREDIT_ALREADY_APPLIED",
+                message="Không thể hủy biên lai vì số dư có từ biên lai này đã được khấu trừ vào kỳ thu khác.",
+                details=[
+                    {
+                        "field": "credit_amount",
+                        "message": (
+                            f"Số dư có khả dụng hiện tại ({_to_vnd_int(available_credit):,} đ) "
+                            f"nhỏ hơn phần cần hoàn trừ ({_to_vnd_int(credit_dec):,} đ)."
+                        ),
                     }
                 ],
             )
@@ -890,14 +991,13 @@ def cancel_payment(
             select(Invoice)
             .options(selectinload(Invoice.items))
             .where(Invoice.id.in_(affected_invoice_ids))
-            .with_for_update()
+            .with_for_update(of=Invoice)
         ).all()
         for inv in affected_invoices:
             _recompute_invoice_status(inv)
             inv.updated_at = now
 
     # Hoàn trừ số dư có (REVERSAL) nếu biên lai trước đó có phần nộp thừa
-    credit_dec = Decimal(str(payment.credit_amount))
     if credit_dec > Decimal("0"):
         db.add(
             HouseholdCreditLedger(
@@ -963,16 +1063,24 @@ def load_payment_for_receipt(db: Session, payment_id: int) -> Optional[Payment]:
     )
 
 
-def build_receipt_pdf_response(payment: Payment) -> Response:
+def build_receipt_pdf_response(
+    payment: Payment,
+    print_count_override: Optional[int] = None,
+) -> Response:
     """Sinh HTTP Response chứa file PDF biên lai (DOC-02) kèm header Content-Disposition."""
-    pdf_bytes = render_payment_receipt_pdf(payment)
+    effective_count = (
+        int(print_count_override)
+        if print_count_override is not None
+        else int(payment.print_count or 1)
+    )
+    pdf_bytes = render_payment_receipt_pdf(payment, print_count_override=effective_count)
     filename = f"bien-lai-{payment.receipt_no}.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
-            "X-Receipt-Print-Count": str(payment.print_count),
+            "X-Receipt-Print-Count": str(effective_count),
         },
     )
 
@@ -1014,8 +1122,15 @@ def get_payment_receipt(
             details=[{"field": "id", "message": f"Biên lai với ID {id} không tồn tại."}],
         )
 
-    locked_payment.print_count = int(locked_payment.print_count or 0) + 1
-    db.commit()
+    # Giữ khóa dòng FOR UPDATE xuyên suốt quá trình render PDF để bảo toàn snapshot print_count (BE-04)
+    next_print_count = int(locked_payment.print_count or 0) + 1
+    locked_payment.print_count = next_print_count
+    db.flush()
 
     loaded_payment = load_payment_for_receipt(db, locked_payment.id)
-    return build_receipt_pdf_response(loaded_payment or locked_payment)
+    pdf_response = build_receipt_pdf_response(
+        loaded_payment or locked_payment,
+        print_count_override=next_print_count,
+    )
+    db.commit()
+    return pdf_response

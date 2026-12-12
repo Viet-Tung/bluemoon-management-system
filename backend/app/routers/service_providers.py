@@ -19,6 +19,7 @@ from app.schemas.service_provider import (
     ServiceProviderCreate,
     ServiceProviderPage,
 )
+from app.services.credit_allocation import compute_item_credit_breakdowns
 
 router = APIRouter(tags=["Service providers"])
 
@@ -51,6 +52,69 @@ def _write_audit_log(
     )
 
 
+def compute_pass_through_collections(
+    db: Session,
+    provider_id: Optional[int] = None,
+    billing_period_id: Optional[int] = None,
+) -> dict[tuple[int, int], tuple[int, Decimal]]:
+    """
+    Tổng hợp số tiền thu hộ thực tế theo từng cặp `(provider_id, billing_period_id)`,
+    bao gồm cả phần nộp tiền mặt và phần được khấu trừ qua `Invoice.credit_applied` (US-39).
+    """
+    stmt = (
+        select(
+            FeeType.provider_id,
+            Invoice.billing_period_id,
+            Invoice.household_id,
+            InvoiceItem.id.label("item_id"),
+            InvoiceItem.paid_amount,
+        )
+        .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
+        .join(FeeType, FeeType.id == InvoiceItem.fee_type_id)
+        .where(
+            FeeType.is_pass_through.is_(True),
+            FeeType.provider_id.is_not(None),
+        )
+    )
+    if provider_id is not None:
+        stmt = stmt.where(FeeType.provider_id == provider_id)
+    if billing_period_id is not None:
+        stmt = stmt.where(Invoice.billing_period_id == billing_period_id)
+
+    item_rows = db.execute(stmt).all()
+    if not item_rows:
+        return {}
+
+    pass_through_hh_ids = {row.household_id for row in item_rows if row.household_id is not None}
+    hh_with_credit = set(
+        db.scalars(
+            select(Invoice.household_id)
+            .where(
+                Invoice.household_id.in_(pass_through_hh_ids),
+                Invoice.credit_applied > 0,
+            )
+            .distinct()
+        ).all()
+    )
+    breakdowns = compute_item_credit_breakdowns(db, hh_with_credit) if hh_with_credit else {}
+
+    collections: dict[tuple[int, int], tuple[int, Decimal]] = {}
+    for row in item_rows:
+        if row.provider_id is None or row.billing_period_id is None:
+            continue
+        bd = breakdowns.get(row.item_id) if row.household_id in hh_with_credit else None
+        collected_val = (
+            bd.effective_paid_amount
+            if bd is not None
+            else max(Decimal("0"), Decimal(str(row.paid_amount or 0)))
+        )
+        key = (row.provider_id, row.billing_period_id)
+        prev_cnt, prev_sum = collections.get(key, (0, Decimal("0")))
+        collections[key] = (prev_cnt + 1, prev_sum + collected_val)
+
+    return collections
+
+
 def sync_provider_settlements(
     db: Session,
     provider_id: Optional[int] = None,
@@ -62,30 +126,15 @@ def sync_provider_settlements(
     đã phát sinh trong invoice_items theo từng cặp (provider_id, billing_period_id) (US-39, AC-39.1).
 
     - Nếu cặp chưa có bản ghi đối soát -> khởi tạo mới ở trạng thái PENDING.
-    - Nếu bản ghi đang PENDING -> cập nhật total_collected theo tổng paid_amount mới nhất.
+    - Nếu bản ghi đang PENDING -> cập nhật total_collected theo tổng thực thu mới nhất.
     - Nếu bản ghi đã RECONCILED -> giữ nguyên snapshot đã chốt.
     """
-    agg_stmt = (
-        select(
-            FeeType.provider_id,
-            Invoice.billing_period_id,
-            func.coalesce(func.sum(InvoiceItem.paid_amount), 0).label("total_collected"),
-        )
-        .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
-        .join(FeeType, FeeType.id == InvoiceItem.fee_type_id)
-        .where(
-            FeeType.is_pass_through.is_(True),
-            FeeType.provider_id.is_not(None),
-        )
-        .group_by(FeeType.provider_id, Invoice.billing_period_id)
+    collections = compute_pass_through_collections(
+        db=db,
+        provider_id=provider_id,
+        billing_period_id=billing_period_id,
     )
-    if provider_id is not None:
-        agg_stmt = agg_stmt.where(FeeType.provider_id == provider_id)
-    if billing_period_id is not None:
-        agg_stmt = agg_stmt.where(Invoice.billing_period_id == billing_period_id)
-
-    agg_rows = db.execute(agg_stmt).all()
-    if not agg_rows:
+    if not collections:
         return
 
     existing_stmt = select(ProviderSettlement)
@@ -98,8 +147,8 @@ def sync_provider_settlements(
     existing_map = {(row.provider_id, row.billing_period_id): row for row in existing_rows}
 
     dirty = False
-    for p_id, bp_id, collected_raw in agg_rows:
-        collected = Decimal(str(collected_raw or 0)).quantize(Decimal("0.01"))
+    for (p_id, bp_id), (_item_cnt, collected_raw) in collections.items():
+        collected = collected_raw.quantize(Decimal("0.01"))
         existing = existing_map.get((p_id, bp_id))
         if existing is None:
             db.add(
@@ -327,21 +376,14 @@ def reconcile_provider_settlement(
 
     # Làm mới total_collected từ dữ liệu thu hộ mới nhất (nếu có phát sinh invoice_items thu hộ)
     # trước khi chốt cứng trạng thái RECONCILED.
-    latest_agg = db.execute(
-        select(
-            func.count(InvoiceItem.id),
-            func.coalesce(func.sum(InvoiceItem.paid_amount), 0),
-        )
-        .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
-        .join(FeeType, FeeType.id == InvoiceItem.fee_type_id)
-        .where(
-            FeeType.is_pass_through.is_(True),
-            FeeType.provider_id == settlement.provider_id,
-            Invoice.billing_period_id == settlement.billing_period_id,
-        )
-    ).first()
-    if latest_agg and latest_agg[0] > 0:
-        settlement.total_collected = Decimal(str(latest_agg[1] or 0)).quantize(Decimal("0.01"))
+    latest_collections = compute_pass_through_collections(
+        db=db,
+        provider_id=settlement.provider_id,
+        billing_period_id=settlement.billing_period_id,
+    )
+    latest_pair = latest_collections.get((settlement.provider_id, settlement.billing_period_id))
+    if latest_pair and latest_pair[0] > 0:
+        settlement.total_collected = latest_pair[1].quantize(Decimal("0.01"))
 
     old_val = {
         "total_collected": int(round(settlement.total_collected)),
