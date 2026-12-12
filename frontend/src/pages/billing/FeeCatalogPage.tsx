@@ -138,6 +138,12 @@ export const FeeCatalogPage: React.FC = () => {
       setAddModalOpen(false);
       setCode('');
       setName('');
+      setFeeGroup('MANAGEMENT');
+      setCalcMethod('PER_M2');
+      setUnitLabel('m²');
+      setVehicleType('MOTORBIKE');
+      setCycle('MONTHLY');
+      setDueDay(15);
       setDescription('');
       setIsPassThrough(false);
       setProviderId('');
@@ -146,6 +152,8 @@ export const FeeCatalogPage: React.FC = () => {
       toastError(err.message);
     }
   };
+
+  const activeProviders = useMemo(() => providers.filter((p) => p.is_active), [providers]);
 
   const providerMap = useMemo(() => {
     const m = new Map<number, ServiceProvider>();
@@ -160,8 +168,12 @@ export const FeeCatalogPage: React.FC = () => {
       await ApiClient.updateFeeType(selectedFee.id, {
         name: editName.trim(),
         unit_label: editUnitLabel.trim(),
-        ...(selectedFee.is_pass_through && editProviderId
-          ? { provider_id: Number(editProviderId) }
+        ...(selectedFee.is_pass_through
+          ? editProviderId
+            ? { provider_id: Number(editProviderId) }
+            : selectedFee.provider_id
+              ? { provider_id: null }
+              : {}
           : {}),
         cycle: editCycle,
         due_day: Number(editDueDay),
@@ -508,7 +520,14 @@ export const FeeCatalogPage: React.FC = () => {
                                 setSelectedFee(fee);
                                 setEditName(fee.name);
                                 setEditUnitLabel(fee.unit_label);
-                                setEditProviderId(fee.provider_id ? String(fee.provider_id) : '');
+                                const linkedProv = fee.provider_id
+                                  ? providerMap.get(fee.provider_id)
+                                  : undefined;
+                                setEditProviderId(
+                                  fee.provider_id && (!linkedProv || linkedProv.is_active)
+                                    ? String(fee.provider_id)
+                                    : ''
+                                );
                                 setEditCycle(fee.cycle);
                                 setEditDueDay(fee.due_day || 15);
                                 setEditDescription(fee.description || '');
@@ -688,7 +707,7 @@ export const FeeCatalogPage: React.FC = () => {
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
                 <option value="">-- Chưa liên kết nhà cung cấp --</option>
-                {providers.map((p) => (
+                {activeProviders.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.service_type})
                   </option>
@@ -773,20 +792,25 @@ export const FeeCatalogPage: React.FC = () => {
                 onChange={(e) => setEditProviderId(e.target.value)}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
-                {!selectedFee.provider_id && (
-                  <option value="">-- Chưa liên kết nhà cung cấp --</option>
-                )}
-                {providers.map((p) => (
+                <option value="">-- Chưa liên kết nhà cung cấp --</option>
+                {activeProviders.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.service_type})
                   </option>
                 ))}
               </select>
-              {selectedFee.provider_id && (
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Khoản thu hộ đã gắn nhà cung cấp; có thể chuyển sang đơn vị khác nếu cần.
-                </p>
-              )}
+              {selectedFee.provider_id &&
+                providerMap.get(selectedFee.provider_id)?.is_active === false && (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    Nhà cung cấp hiện tại ({providerMap.get(selectedFee.provider_id)?.name}) đã ngừng hoạt động. Vui lòng chọn nhà cung cấp đang hoạt động hoặc bỏ liên kết.
+                  </p>
+                )}
+              {selectedFee.provider_id &&
+                providerMap.get(selectedFee.provider_id)?.is_active !== false && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Khoản thu hộ đã gắn nhà cung cấp; có thể chuyển sang đơn vị khác hoặc chọn bỏ liên kết nếu cần.
+                  </p>
+                )}
             </div>
           )}
 

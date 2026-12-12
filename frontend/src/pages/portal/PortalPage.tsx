@@ -29,7 +29,7 @@ import {
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { Badge } from '../../components/common/Badge';
+import { Badge, BadgeVariant } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
 import {
@@ -52,6 +52,19 @@ const RESIDENCE_STATUS_LABELS: Record<string, string> = {
   TAM_VANG: 'Tạm vắng',
   DA_CHUYEN_DI: 'Đã chuyển đi',
   DA_QUA_DOI: 'Đã qua đời',
+};
+
+const RESIDENCE_STATUS_VARIANTS: Record<string, BadgeVariant> = {
+  THUONG_TRU: 'thuong_tru',
+  TAM_VANG: 'tam_vang',
+  DA_CHUYEN_DI: 'neutral',
+  DA_QUA_DOI: 'danger',
+};
+
+const VEHICLE_TYPE_LABELS: Record<string, string> = {
+  MOTORBIKE: 'Xe máy',
+  CAR: 'Ô tô',
+  BICYCLE: 'Xe đạp / Xe điện',
 };
 
 export const PortalPage: React.FC = () => {
@@ -276,11 +289,13 @@ export const PortalPage: React.FC = () => {
 
       const trimmedCccd = resCccd.trim();
       const age = calculateAgeFromDob(resDob);
+      const dobChanged = resDob !== (original.date_of_birth || '');
+      const cccdChanged = trimmedCccd !== (original.cccd || '');
       if (trimmedCccd && !/^[0-9]{9,12}$/.test(trimmedCccd)) {
         toastError('Số CCCD/CMND phải gồm từ 9 đến 12 chữ số.');
         return;
       }
-      if (age !== null && age >= 14 && !trimmedCccd) {
+      if ((dobChanged || cccdChanged) && age !== null && age >= 14 && !trimmedCccd) {
         toastError('Nhân khẩu từ 14 tuổi trở lên bắt buộc có số CCCD/CMND (9–12 chữ số).');
         return;
       }
@@ -353,15 +368,23 @@ export const PortalPage: React.FC = () => {
       return;
     }
 
+    const pendingEvidence = evidenceInput.trim();
+    const finalEvidenceFiles =
+      pendingEvidence && !evidenceFiles.includes(pendingEvidence)
+        ? [...evidenceFiles, pendingEvidence]
+        : evidenceFiles;
+
     setSubmittingRequest(true);
     try {
       await ApiClient.createPortalChangeRequest({
         request_type: reqType,
         resident_id: residentIdNum,
         proposed_data: proposedData,
-        evidence_files: evidenceFiles.length > 0 ? evidenceFiles : undefined,
+        evidence_files: finalEvidenceFiles.length > 0 ? finalEvidenceFiles : undefined,
       });
       success('Đã gửi đề nghị chỉnh sửa thông tin lên Ban Quản Trị.');
+      setEvidenceInput('');
+      setEvidenceFiles([]);
       setCreateOpen(false);
       if (activeTab !== 'requests') {
         setRequestsPage(1);
@@ -634,7 +657,7 @@ export const PortalPage: React.FC = () => {
                               <td className="py-3 px-4 text-center">
                                 <Badge
                                   variant={
-                                    r.residence_status === 'THUONG_TRU' ? 'thuong_tru' : 'tam_vang'
+                                    RESIDENCE_STATUS_VARIANTS[r.residence_status] || 'neutral'
                                   }
                                 >
                                   {RESIDENCE_STATUS_LABELS[r.residence_status] || r.residence_status}
@@ -681,7 +704,9 @@ export const PortalPage: React.FC = () => {
                               <td className="py-2.5 px-4 font-mono font-bold text-slate-800">
                                 {v.plate_number}
                               </td>
-                              <td className="py-2.5 px-4">{v.vehicle_type}</td>
+                              <td className="py-2.5 px-4">
+                                {VEHICLE_TYPE_LABELS[v.vehicle_type] || v.vehicle_type}
+                              </td>
                               <td className="py-2.5 px-4 text-slate-600">
                                 {[v.brand, v.color].filter(Boolean).join(' - ') || '---'}
                               </td>
