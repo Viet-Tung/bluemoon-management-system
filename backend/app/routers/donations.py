@@ -488,28 +488,35 @@ def create_donation(
         created_at=now,
     )
     db.add(donation)
-    db.flush()
-
-    _write_audit_log(
-        db=db,
-        request=request,
-        user_id=current_user.id,
-        action="CREATE_DONATION",
-        entity_type="DONATION",
-        entity_id=donation.id,
-        old_value=None,
-        new_value={
-            "voucher_no": voucher_no,
-            "campaign_id": campaign.id,
-            "campaign_code": campaign.code,
-            "household_id": household.id,
-            "amount": payload.amount,
-            "method": payload.method.value,
-            "note": payload.note,
-        },
-        reason=payload.note or f"Ghi nhận đóng góp tự nguyện đợt '{campaign.code}' cho hộ #{household.id}.",
-    )
-    db.commit()
+    try:
+        db.flush()
+        _write_audit_log(
+            db=db,
+            request=request,
+            user_id=current_user.id,
+            action="CREATE_DONATION",
+            entity_type="DONATION",
+            entity_id=donation.id,
+            old_value=None,
+            new_value={
+                "voucher_no": voucher_no,
+                "campaign_id": campaign.id,
+                "campaign_code": campaign.code,
+                "household_id": household.id,
+                "amount": payload.amount,
+                "method": payload.method.value,
+                "note": payload.note,
+            },
+            reason=payload.note or f"Ghi nhận đóng góp tự nguyện đợt '{campaign.code}' cho hộ #{household.id}.",
+        )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="CONFLICT",
+            message="Xung đột dữ liệu khi ghi nhận phiếu đóng góp, vui lòng thử lại.",
+        ) from exc
 
     loaded = _load_donation_with_relations(db, donation.id)
     return DonationSchema.model_validate(loaded or donation)

@@ -15,8 +15,10 @@
 | `US-30`, `US-31`, `US-32`, `US-45` | `users.py`, `roles.py`, `audit_logs.py`, `system.py` | `test_us30_users.py`, `test_us31_role_management.py`, `test_us32_audit_log.py`, `test_us45_system_backups.py` | Done |
 | `US-01`, `US-02`, `US-03` | `apartments.py`, `households.py` | `test_us01_apartments_households.py`, `test_us02_household_management.py`, `test_us03_apartment_transfer.py` | Done |
 | `US-04`, `US-05`, `US-06`, `US-23` | `import_data.py`, `residents.py`, `search.py` | `test_us04_import_excel.py`, `test_us05_residents.py`, `test_us23_omnibox_search.py` | Done |
-| `US-07`, `US-08`, `US-09`, `US-10`, `US-11` | `residents.py`, `temporary_stays.py` | `test_us07_11_residency_stays.py` | Done |
+| `US-07`, `US-08`, `US-09`, `US-10` | `residents.py`, `temporary_stays.py` | `test_us07_11_residency_stays.py` | Done |
+| `US-11` | `residents.py`, `temporary_stays.py` | `test_us07_11_residency_stays.py` | Partial (chờ `DOC-03` ở Tier-1 OpenAPI) |
 | `US-33`, `US-34` | `portal.py` | `test_us33_34_resident_portal.py` | Done |
+| `US-35` | `portal.py` | *(theo kế hoạch Sprint 4)* | Deferred (Sprint 4 — chờ bổ sung OpenAPI) |
 | `US-12`, `US-13`, `US-14` | `fee_types.py` | `test_us12_fee_catalog.py`, `test_us13_deactivate_fee.py`, `test_us14_fee_rates.py` | Done |
 | `US-15`, `US-16`, `US-36` | `fee_exemptions.py`, `vehicles.py` | `test_us15_fee_exemptions.py`, `test_us36_vehicles.py` | Done |
 | `US-39` | `service_providers.py` | `test_us39_service_providers.py` | Done |

@@ -690,3 +690,32 @@ class TestPortalDonationCampaignsPrivacyWL026:
 
         # Root alias without /api/v1
         assert client.get("/portal/donation-campaigns", headers=res_headers).status_code == 200
+
+    def test_create_donation_handles_integrity_error_cleanly(
+        self, client, donation_env, admin_headers, treasurer_headers, monkeypatch
+    ):
+        """BE-07: IntegrityError khi ghi phiếu đóng góp phải trả 409 CONFLICT thay vì 500."""
+        from sqlalchemy.exc import IntegrityError
+        from app.routers import donations as donations_router
+
+        camp = client.post(
+            "/api/v1/donation-campaigns",
+            json={"code": "DON4041-CONFLICT", "name": "Quỹ Kiểm Thử Conflict", "start_date": "2033-09-01"},
+            headers=admin_headers,
+        ).json()
+        donation_env["created_campaign_ids"].append(camp["id"])
+
+        orig_write_audit = donations_router._write_audit_log
+
+        def _raise_integrity(*args, **kwargs):
+            raise IntegrityError("INSERT INTO donations", {}, Exception("duplicate voucher_no"))
+
+        monkeypatch.setattr(donations_router, "_write_audit_log", _raise_integrity)
+        r_conflict = client.post(
+            "/api/v1/donations",
+            json={"campaign_id": camp["id"], "household_id": donation_env["hh1_id"], "amount": 100000, "method": "CASH"},
+            headers=treasurer_headers,
+        )
+        monkeypatch.setattr(donations_router, "_write_audit_log", orig_write_audit)
+        assert r_conflict.status_code == 409
+        assert r_conflict.json()["code"] == "CONFLICT"

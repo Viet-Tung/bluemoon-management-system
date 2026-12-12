@@ -46,7 +46,7 @@ def generate_next_document_no(
     width: int = 8,
 ) -> str:
     """
-    Sinh mã chứng từ tăng dần liên tục trong cùng transaction hiện tại (VD: BL00000001, QD00000001).
+    Sinh mã chứng từ tăng dần liên tục trong cùng transaction hiện tại (VD: BL00000001, QT00000001).
     Khóa dòng bằng SELECT ... FOR UPDATE trên PostgreSQL; rollback giao dịch sẽ trả lại số để không bị hổng số.
     """
     counter = db.scalar(
