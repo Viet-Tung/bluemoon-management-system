@@ -35,3 +35,8 @@
 - **Thay thế một phần:** `ADR-006` (phần giữ `sprint_1/` làm archive tại chỗ).
 - **Ngữ cảnh:** 15 file spec chi tiết Sprint 1 (~194 KB) trùng lặp với [openapi.yaml](../openapi.yaml) và gây nhiễu tìm kiếm cho cả dev lẫn AI sau các đợt sửa lỗi.
 - **Quyết định:** Xóa `docs/backend_spec/sprint_1/` khỏi working tree (lưu toàn vẹn trong Git history); thư mục `docs/backend_spec/` chỉ giữ lại [README.md](./README.md) và [DECISIONS.md](./DECISIONS.md).
+
+## ADR-008 — Bổ sung `vehicles` vào `GET /portal/household` & Chính sách chống IDOR/Mass-Assignment ở `US-34`
+- **Ngữ cảnh:** Đề xuất tại `ADR-005` và màn hình [PortalPage.tsx](../../frontend/src/pages/portal/PortalPage.tsx) cần hiển thị danh sách phương tiện đã đăng ký của hộ trên Cổng cư dân; đồng thời `POST /portal/change-requests` nhận `proposed_data` dạng JSONB tự do cần bảo vệ trước tấn công chỉnh sửa trái phép.
+- **Quyết định:** (1) `GET /portal/household` ([portal.py](../../backend/app/routers/portal.py)) trả thêm mảng `vehicles` (chỉ gồm phương tiện `ACTIVE` của hộ, tương thích ngược với `PortalHousehold`); (2) `POST /portal/change-requests` áp dụng allowlist theo từng `request_type`, chặn mass-assignment (`is_head`, `residence_status`, `household_code`, `status`), và ghi `AuditLog(action="ACCESS_DENIED")` kèm trả `404 NOT_FOUND` đồng nhất khi cư dân thử trỏ `resident_id` của hộ khác (`AC-44.2`).
+- **Hệ quả:** Khớp 100% UI Cổng cư dân Sprint 3 mà không mở lỗ hổng IDOR hay rò rỉ CCCD ở tầng `RESIDENT` (kiểm tra trùng CCCD chỉ thực hiện lúc `ADMIN` phê duyệt).
