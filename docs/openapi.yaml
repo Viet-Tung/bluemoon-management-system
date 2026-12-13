@@ -5072,6 +5072,7 @@ components:
         provider_id:
           type: integer
           format: int64
+          nullable: true
         cycle:
           type: string
           enum:
