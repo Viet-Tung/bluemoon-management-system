@@ -702,15 +702,15 @@ export const CashierPage: React.FC = () => {
       const activeHh = selectedHouseholdRef.current;
       if (activeHh && activeHh.household_id === targetToCancel.household_id) {
         const refreshKw =
-          debouncedSearch ||
           activeHh.apartment_code ||
           activeHh.household_code ||
+          debouncedSearch ||
           activeHh.head_name ||
           '';
         if (refreshKw) {
           try {
             const refreshed = (await ApiClient.cashierSearch(refreshKw)) || [];
-            if (debouncedSearch) {
+            if (debouncedSearch && refreshKw === debouncedSearch) {
               setSearchResults(refreshed);
             }
             const matched = refreshed.find((h) => h.household_id === activeHh.household_id);
