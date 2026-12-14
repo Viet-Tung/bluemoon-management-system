@@ -1,12 +1,19 @@
 # PRODUCT BACKLOG & SPRINT PLAN - DỰ ÁN CHUNG CƯ BLUEMOON
 
-**Tên dự án:** Xây dựng phần mềm quản lý và thu phí ở chung cư Blue Moon  
-**Đơn vị thực hiện:** Nhóm 18 - Trường Công nghệ Thông tin và Truyền thông, ĐHBK Hà Nội  
-**Quy mô kế hoạch:** 47 User Stories – 150 Story Points – 4 Sprints  
+## Phiên bản hiện tại
+`v2.0`
 
 ---
 
-## 1. DANH SÁCH THÀNH VIÊN & VAI TRÒ (MÔ HÌNH HỢP TÁC PEER-TO-PEER)
+## Nội dung
+
+**Tên dự án:** Xây dựng phần mềm quản lý và thu phí ở chung cư Blue Moon  
+**Đơn vị thực hiện:** Nhóm 18 - Trường Công nghệ Thông tin và Truyền thông, ĐHBK Hà Nội  
+**Quy mô kế hoạch:** 47 User Stories – 150 Story Points (tổng trọng số chi tiết 47 dòng US bên dưới = 148 SP) – Mô hình Lai 5 phân đoạn (`Sprint 1` → `Sprint 4`)  
+
+---
+
+### 1. DANH SÁCH THÀNH VIÊN & VAI TRÒ (MÔ HÌNH HỢP TÁC PEER-TO-PEER)
 
 Dự án áp dụng mô hình cộng tác **Peer-to-Peer (Bình đẳng / Không có nhóm trưởng)**: 5 thành viên làm việc ngang hàng, không phân cấp thứ bậc, cùng chia sẻ trách nhiệm và phối hợp chặt chẽ theo chuyên môn:
 
@@ -22,7 +29,7 @@ Dự án áp dụng mô hình cộng tác **Peer-to-Peer (Bình đẳng / Không
 
 ---
 
-## 2. TỔNG HỢP PRODUCT BACKLOG THEO 3 MODULE CHÍNH (CHUẨN PLAN.PDF - MỤC II.3)
+### 2. TỔNG HỢP PRODUCT BACKLOG THEO 3 MODULE CHÍNH (CHUẨN PLAN.PDF - MỤC II.3)
 
 ### MODULE 1: QUẢN LÝ NGƯỜI DÙNG & NỀN TẢNG HỆ THỐNG
 
@@ -92,30 +99,32 @@ Dự án áp dụng mô hình cộng tác **Peer-to-Peer (Bình đẳng / Không
 
 ---
 
-## 3. KẾ HOẠCH PHÂN BỔ 4 SPRINTS
+### 3. PHÂN BỔ 5 PHÂN ĐOẠN THEO MÔ HÌNH LAI WATERFALL–AGILE (TÁCH RIÊNG TỪNG SPRINT)
 
-* **Sprint 1 (Tuần 3 – Tuần 5 | 02/11/2026 – 15/11/2026): Kiến trúc CSDL, Bảo mật, Đăng nhập & Hồ sơ Căn hộ/Hộ gia đình**
-  * **Mục tiêu:** Khởi tạo CSDL & Docker, lập lịch sao lưu tự động, đảm bảo chuẩn ACID (`2.1.1`), hoàn thành phân hệ Đăng nhập/Mật khẩu (`2.1.2`), Hồ sơ Căn hộ/Hộ gia đình/Chuyển nhượng (`2.2.1`), khởi chạy phân quyền RBAC (`2.1.3`) và Danh mục khoản thu (`2.3.1`).
-  * **Hạng mục WBS:** `2.1.1`, `2.1.2`, `2.2.1` *(và khởi đầu `2.1.3`, `2.2.3`, `2.3.1`)*.
-  * **User Stories (12 US – 40 SP):** `US-44`, `US-45`, `US-46`, `US-28`, `US-29`, `US-01`, `US-02`, `US-03`, `US-30`, `US-31`, `US-12`, `US-13`.
+Chi tiết nhiệm vụ, cổng thiết kế/kiểm thử và nhật ký cập nhật từng phân đoạn được quản lý riêng theo từng tệp dưới `docs/sprints/` (mỗi tệp bám `SPRINT_BACKLOG_TEMPLATE.md` để tránh phình `Danh sách chỉnh sửa` ở file tổng này):
 
-* **Sprint 2 (Tuần 6 – Tuần 7 | 16/11/2026 – 30/11/2026): Phân quyền RBAC, Audit Log, Nhân khẩu, Phương tiện, Điện/Nước & Động cơ tính phí tự động**
-  * **Mục tiêu:** Hoàn tất RBAC (`2.1.3`), Nhật ký thao tác Audit Log (`2.1.4` - hoàn thành ngày 11/11 để sẵn sàng cho nghiệp vụ Hủy biên lai ở Sprint 3), Quản lý nhân khẩu (`2.2.3`), Import Excel (`2.2.2`), Đơn giá & Miễn giảm (`2.3.1`), Quản lý phương tiện & tính phí gửi xe (`2.3.7`), Nhập chỉ số & tính phí điện/nước (`2.3.8` - phần tính phí), Động cơ tạo kỳ thu & tính phí tự động (`2.3.2`) và Tìm kiếm đa tiêu chí $\le 1\text{s}$ (`2.4.1`).
-  * **Hạng mục WBS:** `2.1.3`, `2.1.4`, `2.2.2`, `2.2.3`, `2.3.1`, `2.3.2`, `2.3.7`, `2.3.8` (phần chỉ số), `2.4.1`.
-  * **User Stories (13 US – 41 SP):** `US-14`, `US-15`, `US-16`, `US-32`, `US-05`, `US-06`, `US-04`, `US-36`, `US-37`, `US-38`, `US-17`, `US-47`, `US-23`.
+| Phân đoạn | Phạm vi chính | Khối lượng US | Liên kết Sprint Backlog |
+| :--- | :--- | :---: | :--- |
+| **Sprint 1** | Bảo mật, Định danh RBAC, Căn hộ/Hộ gia đình, Danh mục khoản thu | `12 US` (`40 SP`) | [SPRINT_1.md](sprints/SPRINT_1.md) |
+| **Sprint 2** | Audit Log, Nhân khẩu/Tìm kiếm, Đơn giá/Miễn giảm, Xe, Điện nước, Động cơ tính phí | `13 US` (`42 SP`) | [SPRINT_2.md](sprints/SPRINT_2.md) |
+| **Sprint 3** | Biến động cư trú/Tạm trú, Quầy thu ngân/Biên lai/Hủy/Nợ, Thu hộ, Quỹ, Cổng cư dân đợt 1 | `14 US` (`44 SP`) | [SPRINT_3.md](sprints/SPRINT_3.md) |
+| **Sprint 3.5** *(Viable Product)* | Báo cáo tổng thu/nhân khẩu/quyết toán quỹ (`US-42`), Dashboard (`US-43`), Công nợ Portal (`US-35`), Công an `DOC-03` (`US-11`), Khớp E2E FE–BE | `8 US` (`22 SP`) | [SPRINT_3_5.md](sprints/SPRINT_3_5.md) |
+| **Sprint 4** *(Post-game)* | Kiểm thử tích hợp hệ thống (`SIT`), Toàn vẹn đồng thời (`ACID`), `Second UAT`, Hồi quy & Đóng gói nộp `Nhom_18/` | Toàn hệ thống | [SPRINT_4.md](sprints/SPRINT_4.md) |
 
-* **Sprint 3 (Tuần 8 – Tuần 9 | 30/11/2026 – 07/12/2026): Biến động cư trú, Quầy thu tiền, Thu hộ Điện/Nước/Internet, Quỹ tự nguyện, Biên lai & Cổng cư dân đợt 1**
-  * **Mục tiêu:** Hoàn thiện nghiệp vụ Biến động cư trú & Tạm trú/Tạm vắng (`2.2.4`), Kết xuất báo cáo Công an (`2.2.5`), Cổng cư dân tra cứu hộ & đề nghị chỉnh sửa (`2.2.6`), Quầy thu tiền & Gạch nợ tự động (`2.3.3`), Thu hộ & đối soát điện/nước/internet (`2.3.8` - phần thu hộ), Tạo đợt & ghi nhận Quỹ vận động tự nguyện (`2.3.6`), Quản lý công nợ & Hủy giao dịch có ghi Audit Log (`2.3.5`) và Biên lai điện tử (`2.3.4`), sẵn sàng cho **First UAT (`3.3`: 30/11 – 02/12/2026)**.
-  * **Hạng mục WBS:** `2.2.4`, `2.2.5`, `2.2.6`, `2.3.3`, `2.3.4`, `2.3.5`, `2.3.6` (phần thu quỹ), `2.3.8` (phần thu hộ & đối soát).
-  * **User Stories (15 US – 46 SP):** `US-07`, `US-08`, `US-09`, `US-10`, `US-11`, `US-33`, `US-34`, `US-18`, `US-19`, `US-39`, `US-20`, `US-21`, `US-22`, `US-40`, `US-41`.
+---
 
-* **Sprint 4 (Tuần 10 | 08/12/2026 – 14/12/2026) & Pha Kiểm thử/Triển khai (Tuần 10 – Tuần 13 | 30/11/2026 – 25/12/2026): Báo cáo tài chính, Quyết toán quỹ, Dashboard BQT, Cổng công nợ cư dân, SIT, ACID & UAT**
-  * **Mục tiêu phát triển (Hoàn tất 04/12):** Hoàn thiện Báo cáo & Thống kê tài chính bóc tách các khoản thu (`2.4.2`), Báo cáo quyết toán quỹ tự nguyện theo mẫu phường (`2.3.6` - phần báo cáo), Thống kê nhân khẩu & Dashboard điều hành BQT (`2.4.3`) và Cổng cư dân tra cứu công nợ & lịch sử đóng phí (`2.4.4`).
-  * **Mục tiêu Kiểm thử & Bàn giao (30/11 – 25/12):**
-    * Kiểm thử chấp nhận người dùng đợt 1 – **First UAT (`3.3`)**: `30/11 – 02/12/2026`.
-    * Kiểm thử tích hợp hệ thống – **SIT (`3.1`)**: `07/12 – 09/12/2026` *(chạy sau khi xong toàn bộ các module 2.1, 2.2, 2.3, 2.4)*.
-    * Kiểm thử hiệu năng & Toàn vẹn giao dịch – **ACID (`3.2`)**: `10/12 – 15/12/2026`.
-    * Kiểm thử chấp nhận người dùng đợt 2 – **Second UAT (`3.4`)**: `16/12 – 18/12/2026` *(chạy sau khi đạt SIT & ACID)*.
-    * Đóng gói (`4.1`), Tài liệu HDSD (`4.2`), Đào tạo (`4.3`), Chuyển đổi dữ liệu (`4.4`) & Nghiệm thu đóng dự án (`1.3.2`): Hoàn tất ngày **`25/12/2026`** (sớm hơn hạn chót `30/12/2026` đúng 3 ngày làm việc dự phòng).
-  * **Hạng mục WBS:** `2.3.6` (phần quyết toán), `2.4.2`, `2.4.3`, `2.4.4` + Nhánh `3.0` (`3.1..3.4`), Nhánh `4.0` (`4.1..4.4`) & Nhánh `1.3` (`1.3.1..1.3.2`).
-  * **User Stories (7 US – 19 SP):** `US-24`, `US-25`, `US-26`, `US-42`, `US-27`, `US-43`, `US-35`.
+## Danh sách chỉnh sửa
+
+### v1.0
+#### Nội dung cũ
+Chưa có (bản gốc tách từ `Plan.pdf`).
+#### Nội dung mới
+Gộp danh sách `47 US` theo 3 Module và kế hoạch phân bổ 4 Sprints ban đầu (`02/11/2026 – 25/12/2026`).
+
+### v2.0
+#### Nội dung cũ
+- Mục 3 gộp chi tiết mục tiêu/WBS/lịch cũ 4 Sprints vào cùng `PRODUCT_BACKLOG.md`.
+- `US-11` xếp cứng Sprint 3; `US-24..27`, `US-35`, `US-42`, `US-43` xếp Sprint 4.
+#### Nội dung mới
+- Bọc theo khung `DOCUMENT_TEMPLATE.md` (`Phiên bản hiện tại`, `Nội dung`, `Danh sách chỉnh sửa`).
+- Chuyển Mục 3 sang mô hình Lai Waterfall–Agile 5 phân đoạn (thêm cổng `Sprint 3.5` đạt Viable Product trước `Sprint 4` Post-game) và tách Sprint Backlog chi tiết ra `docs/sprints/SPRINT_1.md`..`SPRINT_4.md`.
