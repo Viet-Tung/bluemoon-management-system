@@ -784,3 +784,100 @@ class TestAdminChangeRequestReviewUS34:
         assert client.get("/change-requests", headers=admin_headers).json() == client.get(
             "/api/v1/change-requests", headers=admin_headers
         ).json()
+
+    def test_change_request_relationship_to_head_and_non_active_resident_guards(
+        self, client, db_session, portal_env
+    ):
+        res1_headers = portal_env["res1_headers"]
+        res1_head = portal_env["res1_head"]
+        res1_member = portal_env["res1_member"]
+
+        # 1. ADD_RESIDENT với relationship_to_head = CHỦ HỘ -> 400
+        r_add_head = client.post(
+            "/api/v1/portal/change-requests",
+            json={
+                "request_type": "ADD_RESIDENT",
+                "proposed_data": {
+                    "full_name": "Nhân Khẩu Mới",
+                    "date_of_birth": "1995-05-05",
+                    "gender": "NAM",
+                    "cccd": "099988877711",
+                    "relationship_to_head": "Chủ hộ",
+                },
+            },
+            headers=res1_headers,
+        )
+        assert r_add_head.status_code == 400 and r_add_head.json()["code"] == "VALIDATION_ERROR"
+
+        # 2. UPDATE_RESIDENT đặt thành viên thường thành CHỦ HỘ -> 400
+        r_mem_to_head = client.post(
+            "/api/v1/portal/change-requests",
+            json={
+                "request_type": "UPDATE_RESIDENT",
+                "resident_id": res1_member.id,
+                "proposed_data": {"relationship_to_head": "CHU HO"},
+            },
+            headers=res1_headers,
+        )
+        assert r_mem_to_head.status_code == 400 and r_mem_to_head.json()["code"] == "VALIDATION_ERROR"
+
+        # 3. UPDATE_RESIDENT bỏ quan hệ CHỦ HỘ của chủ hộ hiện tại -> 400
+        r_head_demote = client.post(
+            "/api/v1/portal/change-requests",
+            json={
+                "request_type": "UPDATE_RESIDENT",
+                "resident_id": res1_head.id,
+                "proposed_data": {"relationship_to_head": "Thành viên"},
+            },
+            headers=res1_headers,
+        )
+        assert r_head_demote.status_code == 400 and r_head_demote.json()["code"] == "VALIDATION_ERROR"
+
+        # 4. Gửi đề nghị sửa nhân khẩu đã DA_CHUYEN_DI -> 409 INVALID_STATE_TRANSITION
+        mem_obj = db_session.get(Resident, res1_member.id)
+        mem_obj.residence_status = "DA_CHUYEN_DI"
+        db_session.commit()
+
+        r_moved = client.post(
+            "/api/v1/portal/change-requests",
+            json={
+                "request_type": "UPDATE_RESIDENT",
+                "resident_id": res1_member.id,
+                "proposed_data": {"phone": "0901999888"},
+            },
+            headers=res1_headers,
+        )
+        assert r_moved.status_code == 409 and r_moved.json()["code"] == "INVALID_STATE_TRANSITION"
+
+    def test_approve_change_request_blocked_when_household_inactive_or_resident_deceased(
+        self, client, db_session, portal_env, admin_headers
+    ):
+        cr_hh = client.post(
+            "/api/v1/portal/change-requests",
+            json={"request_type": "UPDATE_HOUSEHOLD", "proposed_data": {"note": "Cập nhật khi INACTIVE"}},
+            headers=portal_env["res1_headers"],
+        ).json()
+        cr_res = client.post(
+            "/api/v1/portal/change-requests",
+            json={
+                "request_type": "UPDATE_RESIDENT",
+                "resident_id": portal_env["res1_member"].id,
+                "proposed_data": {"phone": "0905556667"},
+            },
+            headers=portal_env["res1_headers"],
+        ).json()
+
+        # Hộ thành INACTIVE trước khi Admin duyệt -> 409 HOUSEHOLD_INACTIVE
+        hh1 = db_session.get(Household, portal_env["hh1"].id)
+        hh1.status = "INACTIVE"
+        db_session.commit()
+        r_app_inactive = client.put(f"/api/v1/change-requests/{cr_hh['id']}/approve", headers=admin_headers)
+        assert r_app_inactive.status_code == 409 and r_app_inactive.json()["code"] == "HOUSEHOLD_INACTIVE"
+
+        # Khôi phục hộ ACTIVE nhưng nhân khẩu đã qua đời trước khi duyệt -> 409 INVALID_STATE_TRANSITION
+        hh1.status = "ACTIVE"
+        mem = db_session.get(Resident, portal_env["res1_member"].id)
+        mem.residence_status = "DA_QUA_DOI"
+        db_session.commit()
+        r_app_dead = client.put(f"/api/v1/change-requests/{cr_res['id']}/approve", headers=admin_headers)
+        assert r_app_dead.status_code == 409 and r_app_dead.json()["code"] == "INVALID_STATE_TRANSITION"

@@ -539,3 +539,34 @@ class TestProviderSettlements:
         assert client.get(f"/provider-settlements?billing_period_id={p1.id}", headers=admin_headers).json() == client.get(
             f"/api/v1/provider-settlements?billing_period_id={p1.id}", headers=admin_headers
         ).json()
+
+    def test_provider_settlements_includes_credit_applied_pass_through(
+        self, client, db_session, us39_env, accountant_headers
+    ):
+        """BE-01: Khoản thu hộ được trừ bằng Invoice.credit_applied phải được tính vào total_collected của NCC."""
+        p1 = us39_env["period1"]
+        prov_elec = us39_env["prov_elec"]
+        item_elec = us39_env["item_inv2_elec1"]
+
+        # inv2 có item điện net=400k, cash paid=200k; thêm credit_applied=150k -> điện thu hộ tăng +150k (tổng EVN 550k -> 700k)
+        inv2 = db_session.get(Invoice, item_elec.invoice_id)
+        inv2.credit_applied = Decimal("150000")
+        inv2.total_due = Decimal("350000")
+        db_session.commit()
+
+        r_sync = client.get(
+            f"/api/v1/provider-settlements?billing_period_id={p1.id}&provider_id={prov_elec.id}",
+            headers=accountant_headers,
+        )
+        assert r_sync.status_code == 200
+        settlement = r_sync.json()["items"][0]
+        assert settlement["total_collected"] == 700000
+
+        r_rec = client.post(
+            f"/api/v1/provider-settlements/{settlement['id']}/reconcile",
+            json={"amount_remitted": 700000, "remitted_date": "2039-01-30"},
+            headers=accountant_headers,
+        )
+        assert r_rec.status_code == 200
+        assert r_rec.json()["total_collected"] == 700000
+        assert r_rec.json()["status"] == "RECONCILED"

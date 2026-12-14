@@ -9,10 +9,8 @@ from app.main import app
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OPENAPI_YAML_PATH = REPO_ROOT / "docs" / "openapi.yaml"
 
-# Endpoint tiện ích Sprint 1 ngoài OpenAPI (được phép rõ ràng để phát hiện drift mới ngoài dự kiến).
-KNOWN_NON_SPEC_ROUTES: Set[Tuple[str, str]] = {
-    ("/fee-types/{id}", "get"),
-}
+# Endpoint tiện ích ngoài OpenAPI (đã đối chiếu đồng bộ OpenAPI PR #46).
+KNOWN_NON_SPEC_ROUTES: Set[Tuple[str, str]] = set()
 
 _PARAM_PATTERN = re.compile(r"\{[^}]+\}")
 _HTTP_METHODS = ("get", "post", "put", "patch", "delete")

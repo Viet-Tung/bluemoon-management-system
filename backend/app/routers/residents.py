@@ -597,6 +597,41 @@ def create_residency_event(
             message=f"Không tìm thấy thông tin nhân khẩu có ID {resident_id}.",
         )
 
+    household = db.scalar(select(Household).where(Household.id == resident.household_id))
+    if not household or household.status != "ACTIVE":
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="HOUSEHOLD_INACTIVE",
+            message="Hộ gia đình đã ngừng hoạt động (INACTIVE), không thể ghi nhận biến động cư trú.",
+        )
+
+    if resident.residence_status == "DA_QUA_DOI":
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INVALID_STATE_TRANSITION",
+            message=f"Nhân khẩu '{resident.full_name}' đã qua đời (DA_QUA_DOI), không thể chuyển sang trạng thái khác.",
+        )
+
+    if req.event_type == ResidencyEventCreateType.TRO_VE and resident.residence_status not in ("TAM_VANG", "DA_CHUYEN_DI"):
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INVALID_STATE_TRANSITION",
+            message=(
+                f"Nhân khẩu '{resident.full_name}' hiện đang ở trạng thái '{resident.residence_status}', "
+                "chỉ có thể ghi nhận biến động TRO_VE từ TAM_VANG hoặc DA_CHUYEN_DI."
+            ),
+        )
+
+    if req.event_type in (ResidencyEventCreateType.CHUYEN_DI, ResidencyEventCreateType.QUA_DOI) and resident.is_head:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="CANNOT_DELETE_HEAD",
+            message=(
+                f"Không thể ghi nhận biến động '{req.event_type.value}' cho '{resident.full_name}' "
+                "vì đang là Chủ hộ của hộ gia đình đang hoạt động. Vui lòng thực hiện Đổi chủ hộ trước."
+            ),
+        )
+
     # Ngày hiệu lực biến động không được nhỏ hơn ngày sinh của nhân khẩu
     if resident.date_of_birth and req.effective_date < resident.date_of_birth:
         raise AppAPIException(

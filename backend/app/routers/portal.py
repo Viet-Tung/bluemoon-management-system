@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import func, select
@@ -49,6 +50,18 @@ _HOUSEHOLD_ALLOWED_FIELDS = {
     "contact_email",
     "note",
 }
+
+
+def _is_head_relationship(value: Optional[str]) -> bool:
+    if not value:
+        return False
+    normalized = (
+        unicodedata.normalize("NFD", value.strip())
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .upper()
+    )
+    return " ".join(normalized.split()) == "CHU HO"
 
 
 def _write_audit_log(
@@ -332,6 +345,45 @@ def _validate_and_normalize_proposed_data(
                 details=[{"field": "proposed_data.relationship_to_head", "message": "Giá trị không hợp lệ."}],
             )
 
+        rel_val = normalized["relationship_to_head"]
+        if request_type == ChangeRequestType.ADD_RESIDENT and _is_head_relationship(rel_val):
+            raise AppAPIException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_ERROR",
+                message="Không thể đặt quan hệ 'CHỦ HỘ' cho nhân khẩu mới thêm qua cổng thông tin.",
+                details=[
+                    {
+                        "field": "proposed_data.relationship_to_head",
+                        "message": "Nhân khẩu mới không thể là Chủ hộ; vui lòng thực hiện nghiệp vụ Đổi chủ hộ.",
+                    }
+                ],
+            )
+        if request_type == ChangeRequestType.UPDATE_RESIDENT and resident is not None:
+            if resident.is_head and not _is_head_relationship(rel_val):
+                raise AppAPIException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    code="VALIDATION_ERROR",
+                    message="Không thể thay đổi quan hệ của Chủ hộ hiện tại khỏi 'CHỦ HỘ'.",
+                    details=[
+                        {
+                            "field": "proposed_data.relationship_to_head",
+                            "message": "Chủ hộ phải giữ quan hệ 'CHỦ HỘ'; vui lòng dùng luồng Đổi chủ hộ.",
+                        }
+                    ],
+                )
+            if not resident.is_head and _is_head_relationship(rel_val):
+                raise AppAPIException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    code="VALIDATION_ERROR",
+                    message="Không thể đặt quan hệ 'CHỦ HỘ' cho nhân khẩu không phải Chủ hộ.",
+                    details=[
+                        {
+                            "field": "proposed_data.relationship_to_head",
+                            "message": "Vui lòng sử dụng nghiệp vụ Đổi chủ hộ để thay đổi Chủ hộ.",
+                        }
+                    ],
+                )
+
     # Kiểm tra ràng buộc tuổi >= 14 bắt buộc có CCCD (AC-05.3 & ADR-001)
     if request_type == ChangeRequestType.ADD_RESIDENT:
         assert parsed_dob is not None
@@ -524,6 +576,15 @@ def create_change_request(
                 message="Không tìm thấy thông tin nhân khẩu trong hộ gia đình của bạn.",
             )
         target_resident = candidate_resident
+        if target_resident.residence_status not in ("THUONG_TRU", "TAM_VANG"):
+            raise AppAPIException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="INVALID_STATE_TRANSITION",
+                message=(
+                    f"Nhân khẩu '{target_resident.full_name}' đang ở trạng thái "
+                    f"'{target_resident.residence_status}', không thể tạo đề nghị chỉnh sửa thông tin."
+                ),
+            )
 
     normalized_data = _validate_and_normalize_proposed_data(
         request_type=req.request_type,
@@ -630,11 +691,18 @@ def get_portal_payment_receipt(
             details=[{"field": "id", "message": f"Biên lai với ID {id} không tồn tại."}],
         )
 
-    locked_payment.print_count = int(locked_payment.print_count or 0) + 1
-    db.commit()
+    # Giữ khóa dòng FOR UPDATE xuyên suốt quá trình render PDF để bảo toàn snapshot print_count (BE-04)
+    next_print_count = int(locked_payment.print_count or 0) + 1
+    locked_payment.print_count = next_print_count
+    db.flush()
 
     loaded_payment = load_payment_for_receipt(db, locked_payment.id)
-    return build_receipt_pdf_response(loaded_payment or locked_payment)
+    pdf_response = build_receipt_pdf_response(
+        loaded_payment or locked_payment,
+        print_count_override=next_print_count,
+    )
+    db.commit()
+    return pdf_response
 
 
 # =====================================================================
@@ -774,6 +842,12 @@ def approve_change_request(
             code="NOT_FOUND",
             message=f"Không tìm thấy hộ gia đình ID {change_req.household_id} của đề nghị này.",
         )
+    if household.status != "ACTIVE":
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="HOUSEHOLD_INACTIVE",
+            message=f"Hộ gia đình '{household.household_code}' đã ngừng hoạt động (INACTIVE), không thể phê duyệt đề nghị.",
+        )
 
     old_snapshot: Dict[str, Any] = {}
     applied_snapshot: Dict[str, Any] = {}
@@ -791,6 +865,15 @@ def approve_change_request(
                 status_code=status.HTTP_404_NOT_FOUND,
                 code="NOT_FOUND",
                 message=f"Không tìm thấy nhân khẩu ID {change_req.resident_id} để áp dụng chỉnh sửa.",
+            )
+        if resident.residence_status not in ("THUONG_TRU", "TAM_VANG"):
+            raise AppAPIException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="INVALID_STATE_TRANSITION",
+                message=(
+                    f"Nhân khẩu '{resident.full_name}' đang ở trạng thái "
+                    f"'{resident.residence_status}', không thể phê duyệt chỉnh sửa thông tin."
+                ),
             )
 
         data = _validate_and_normalize_proposed_data(req_type, change_req.proposed_data, resident=resident)

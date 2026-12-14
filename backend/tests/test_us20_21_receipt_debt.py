@@ -15,6 +15,7 @@ Specification & Standards:
 from datetime import date
 from decimal import Decimal
 import io
+import uuid
 import pytest
 from openpyxl import load_workbook
 from sqlalchemy import delete, event, select
@@ -45,6 +46,10 @@ def make_headers(
         "must_change_password": must_change_password,
     })
     return {"Authorization": f"Bearer {token}"}
+
+
+def _with_idem(headers: dict, key: str | None = None) -> dict:
+    return {**headers, "Idempotency-Key": key or f"rpt-{uuid.uuid4().hex[:12]}"}
 
 
 @pytest.fixture
@@ -452,7 +457,7 @@ class TestCashierReceiptPdfUS20:
         p = client.post(
             "/api/v1/payments",
             json={"household_id": receipt_debt_env["hh1_id"], "amount": 200000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         pid = p["id"]
 
@@ -481,7 +486,7 @@ class TestCashierReceiptPdfUS20:
                 "reference_no": "VCB-US20-01",
                 "note": "Thanh toán 2 kỳ và nộp trước",
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         pid = p["id"]
         assert p["print_count"] == 0
@@ -552,12 +557,12 @@ class TestPortalReceiptPdfAndIdorUS20:
         p_hh1 = client.post(
             "/api/v1/payments",
             json={"household_id": receipt_debt_env["hh1_id"], "amount": 250000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         p_hh2 = client.post(
             "/api/v1/payments",
             json={"household_id": receipt_debt_env["hh2_id"], "amount": 200000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
 
         res1_headers = receipt_debt_env["res1_headers"]
@@ -741,7 +746,7 @@ class TestDebtReportUS21:
         p = client.post(
             "/api/v1/payments",
             json={"household_id": hh2_id, "amount": 200000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         jan_after_pay = client.get(
             "/api/v1/reports/debt",
@@ -812,3 +817,73 @@ class TestDebtReportUS21:
 
         # Root alias without /api/v1
         assert client.get("/reports/debt", params={"billing_period_id": bp_feb_id}, headers=admin_headers).status_code == 200
+
+    def test_credit_settled_invoice_excluded_and_pdf_total_label_in_col0(
+        self,
+        client,
+        db_session,
+        receipt_debt_env,
+        admin_headers,
+        treasurer_headers,
+        monkeypatch,
+    ):
+        """BE-01 & BE-04: Hóa đơn tất toán bằng credit_applied bị loại khỏi báo cáo nợ và nhãn tổng PDF đặt tại cột 0."""
+        hh2_id = receipt_debt_env["hh2_id"]
+        bp_jan_id = receipt_debt_env["bp_jan_id"]
+
+        # Giả lập hóa đơn kỳ 01 của HH2 (200k) đã được khấu trừ hết bằng credit_applied
+        inv2 = db_session.scalar(
+            select(Invoice).where(Invoice.household_id == hh2_id, Invoice.billing_period_id == bp_jan_id)
+        )
+        inv2.credit_applied = Decimal("200000")
+        inv2.total_due = Decimal("0")
+        inv2.status = "PAID"
+        db_session.commit()
+
+        r_debt = client.get(
+            "/api/v1/reports/debt",
+            params={"billing_period_id": bp_jan_id},
+            headers=admin_headers,
+        )
+        assert r_debt.status_code == 200
+        assert all(r["household_id"] != hh2_id for r in r_debt.json()["rows"])
+
+        # Kiểm tra cột 0 hàng tổng cộng của ReportLab Table ở cả debt_report.py và receipt_pdf.py
+        from app.services import debt_report as dr_mod
+        from app.services import receipt_pdf as rp_mod
+
+        captured_tables = []
+        orig_dr_table = dr_mod.Table
+        orig_rp_table = rp_mod.Table
+
+        def _capture_dr_table(data, *args, **kwargs):
+            captured_tables.append(("debt_report", data))
+            return orig_dr_table(data, *args, **kwargs)
+
+        def _capture_rp_table(data, *args, **kwargs):
+            captured_tables.append(("receipt_pdf", data))
+            return orig_rp_table(data, *args, **kwargs)
+
+        monkeypatch.setattr(dr_mod, "Table", _capture_dr_table)
+        monkeypatch.setattr(rp_mod, "Table", _capture_rp_table)
+
+        r_pdf_debt = client.get(
+            "/api/v1/reports/debt",
+            params={"format": "pdf", "billing_period_id": bp_jan_id},
+            headers=admin_headers,
+        )
+        assert r_pdf_debt.status_code == 200
+
+        p = client.post(
+            "/api/v1/payments",
+            json={"household_id": receipt_debt_env["hh1_id"], "amount": 100000, "method": "CASH"},
+            headers=_with_idem(treasurer_headers),
+        ).json()
+        r_pdf_rcpt = client.get(f"/api/v1/payments/{p['id']}/receipt", headers=treasurer_headers)
+        assert r_pdf_rcpt.status_code == 200
+
+        dr_last_row = [data[-1] for tag, data in captured_tables if tag == "debt_report"][-1]
+        assert "TỔNG CỘNG" in dr_last_row[0].text
+
+        rp_item_tables = [data[-1] for tag, data in captured_tables if tag == "receipt_pdf" and hasattr(data[-1][0], "text")]
+        assert any("TỔNG SỐ TIỀN ĐÃ THU" in row[0].text for row in rp_item_tables)

@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import re
 import time
+import uuid
 import pytest
 from sqlalchemy import delete, event, select
 
@@ -31,6 +32,10 @@ from app.models.user import AuditLog, Role, User
 
 
 _RECEIPT_NO_RE = re.compile(r"^BL\d{8}$")
+
+
+def _with_idem(headers: dict, key: str | None = None) -> dict:
+    return {**headers, "Idempotency-Key": key or f"csh-{uuid.uuid4().hex[:12]}"}
 
 
 # ==============================================================================
@@ -652,17 +657,18 @@ class TestCreatePaymentUS19:
                 "method": "CASH",
                 "allocations": [{"invoice_item_id": it1_m, "amount": 50000}],
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         )
         assert r0.status_code == 201
         seq0 = int(r0.json()["receipt_no"][2:])
 
-        # Invalid payloads (amount <= 0, float, bool, blank Idempotency-Key, duplicate item, cross-household)
-        assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": 0, "method": "CASH"}, headers=treasurer_headers).status_code == 400
-        assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": 100.5, "method": "CASH"}, headers=treasurer_headers).status_code == 400
-        assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": True, "method": "CASH"}, headers=treasurer_headers).status_code == 400
+        # Invalid payloads (amount <= 0, float, bool, blank/missing Idempotency-Key, duplicate item, cross-household)
+        assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": 0, "method": "CASH"}, headers=_with_idem(treasurer_headers)).status_code == 400
+        assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": 100.5, "method": "CASH"}, headers=_with_idem(treasurer_headers)).status_code == 400
+        assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": True, "method": "CASH"}, headers=_with_idem(treasurer_headers)).status_code == 400
         assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": 100000, "method": "CASH"}, headers={**treasurer_headers, "Idempotency-Key": "   "}).status_code == 400
-        assert client.post("/api/v1/payments", json={"household_id": 99999999, "amount": 100000, "method": "CASH"}, headers=treasurer_headers).status_code == 404
+        assert client.post("/api/v1/payments", json={"household_id": hh1_id, "amount": 100000, "method": "CASH"}, headers=treasurer_headers).status_code == 400
+        assert client.post("/api/v1/payments", json={"household_id": 99999999, "amount": 100000, "method": "CASH"}, headers=_with_idem(treasurer_headers)).status_code == 404
 
         r_dup = client.post(
             "/api/v1/payments",
@@ -675,7 +681,7 @@ class TestCreatePaymentUS19:
                     {"invoice_item_id": it1_m, "amount": 50000},
                 ],
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         )
         assert r_dup.status_code == 400 and r_dup.json()["code"] == "VALIDATION_ERROR"
 
@@ -687,7 +693,7 @@ class TestCreatePaymentUS19:
                 "method": "CASH",
                 "allocations": [{"invoice_item_id": it2_m, "amount": 100000}],
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         )
         assert r_cross.status_code == 400 and r_cross.json()["code"] == "VALIDATION_ERROR"
 
@@ -699,7 +705,7 @@ class TestCreatePaymentUS19:
                 "method": "CASH",
                 "allocations": [{"invoice_item_id": it1_m, "amount": 120000}],
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         )
         assert r_over_amt.status_code == 409 and r_over_amt.json()["code"] == "ALLOCATION_EXCEEDS_AMOUNT"
 
@@ -712,7 +718,7 @@ class TestCreatePaymentUS19:
                 "method": "CASH",
                 "allocations": [{"invoice_item_id": it1_m, "amount": 260000}],
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         )
         assert r_over_debt.status_code == 409 and r_over_debt.json()["code"] == "ALLOCATION_EXCEEDS_DEBT"
 
@@ -725,7 +731,7 @@ class TestCreatePaymentUS19:
                 "method": "CASH",
                 "allocations": [{"invoice_item_id": it1_m, "amount": 50000}],
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         )
         assert r1.status_code == 201
         assert int(r1.json()["receipt_no"][2:]) == seq0 + 1
@@ -828,7 +834,7 @@ class TestCreatePaymentUS19:
         r3 = client.post(
             "/api/v1/payments",
             json={"household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         )
         assert r3.status_code == 201
         p3 = r3.json()
@@ -872,20 +878,20 @@ class TestPaymentsListingAndCreditUS19:
             r = client.post(
                 "/api/v1/payments",
                 json={"household_id": hh1_id, "amount": 100000, "method": "CASH", "note": f"Thu lần {idx + 1}"},
-                headers=treasurer_headers,
+                headers=_with_idem(treasurer_headers),
             )
             assert r.status_code == 201
             created.append(r.json())
 
-        # Pagination + filters
-        utc_today = datetime.now(timezone.utc).date()
+        # Pagination + filters (múi giờ UTC+7 chuẩn BE-07)
+        vn_today = datetime.now(timezone(timedelta(hours=7))).date()
         r_pg1 = client.get(
             "/api/v1/payments",
             params={
                 "household_id": hh1_id,
                 "status": "VALID",
-                "from": utc_today.isoformat(),
-                "to": utc_today.isoformat(),
+                "from": vn_today.isoformat(),
+                "to": vn_today.isoformat(),
                 "page": 1,
                 "page_size": 2,
             },
@@ -910,7 +916,7 @@ class TestPaymentsListingAndCreditUS19:
         assert client.get("/api/v1/payments", params={"status": "WRONG"}, headers=admin_headers).status_code == 400
         assert client.get(
             "/api/v1/payments",
-            params={"from": (utc_today + timedelta(days=1)).isoformat(), "to": utc_today.isoformat()},
+            params={"from": (vn_today + timedelta(days=1)).isoformat(), "to": vn_today.isoformat()},
             headers=admin_headers,
         ).status_code == 400
         assert client.get("/api/v1/payments", headers=resident_headers).status_code == 403
@@ -958,7 +964,7 @@ class TestCancelPaymentUS22:
         p = client.post(
             "/api/v1/payments",
             json={"household_id": cashier_env["hh1_id"], "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
 
         assert client.post(f"/api/v1/payments/{p['id']}/cancel", json={"cancel_reason": "Sai"}).status_code == 401
@@ -983,12 +989,12 @@ class TestCancelPaymentUS22:
         p1 = client.post(
             "/api/v1/payments",
             json={"household_id": hh2_id, "amount": 200000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         p2 = client.post(
             "/api/v1/payments",
             json={"household_id": hh2_id, "amount": 470000, "method": "BANK_TRANSFER", "reference_no": "TCB-22"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         assert p2["allocated_amount"] == 320000 and p2["credit_amount"] == 150000
 
@@ -1062,12 +1068,12 @@ class TestCancelPaymentUS22:
         p_inv = client.post(
             "/api/v1/payments",
             json={"household_id": hh2_id, "amount": 520000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         p_over = client.post(
             "/api/v1/payments",
             json={"household_id": hh2_id, "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         assert int(p_over["receipt_no"][2:]) == int(p_inv["receipt_no"][2:]) + 1
 
@@ -1128,7 +1134,7 @@ class TestCashierCrossModuleIntegration:
         p1 = client.post(
             "/api/v1/payments",
             json={"household_id": hh1_id, "amount": 1250000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
         assert p1["allocated_amount"] == 1050000 and p1["credit_amount"] == 200000
 
@@ -1141,7 +1147,7 @@ class TestCashierCrossModuleIntegration:
                 "method": "CASH",
                 "allocations": [{"invoice_item_id": cashier_env["it2_jan_elec_id"], "amount": 150000}],
             },
-            headers=treasurer_headers,
+            headers=_with_idem(treasurer_headers),
         ).json()
 
         # EVN settlement automatically reflects 250k + 150k = 400k (excludes non-pass-through fees)
@@ -1176,3 +1182,176 @@ class TestCashierCrossModuleIntegration:
         cred_hh1 = client.get(f"/api/v1/households/{hh1_id}/credit", headers=admin_headers).json()
         assert cred_hh1["credit_balance"] == 0
         assert {e["entry_type"] for e in cred_hh1["entries"]} == {"OVERPAYMENT", "APPLIED"}
+
+
+class TestSprint3AuditCashierCreditAndIdempotency:
+    def test_credit_applied_reconciled_across_cashier_payment_and_cancel_blocked(
+        self,
+        client,
+        db_session,
+        cashier_env,
+        admin_headers,
+        accountant_headers,
+        treasurer_headers,
+    ):
+        """BE-01 & BE-02: credit_applied giảm công nợ thực ở Cashier Search/Payment/Debt Report và chặn hủy biên lai khi credit đã dùng."""
+        hh1_id = cashier_env["hh1_id"]
+        bp_apr_id = cashier_env["bp_apr_id"]
+
+        # 1. HH1 trả hết 1,050,000 nợ cũ + nộp dư 200,000 -> có số dư có 200k
+        p_over = client.post(
+            "/api/v1/payments",
+            json={"household_id": hh1_id, "amount": 1250000, "method": "CASH"},
+            headers=_with_idem(treasurer_headers),
+        ).json()
+        assert p_over["credit_amount"] == 200000
+
+        # 2. Sinh hóa đơn kỳ 04/2031: HH1 phát sinh phí quản lý 300k, trừ 200k credit -> còn 100k phải thu
+        r_gen = client.post(f"/api/v1/billing-periods/{bp_apr_id}/generate", headers=accountant_headers)
+        assert r_gen.status_code == 200
+
+        # BE-02: Hủy p_over sau khi 200k credit đã APPLIED sang kỳ 04 -> 409 CREDIT_ALREADY_APPLIED
+        r_cancel_blocked = client.post(
+            f"/api/v1/payments/{p_over['id']}/cancel",
+            json={"cancel_reason": "Thử hủy sau khi đã khấu trừ credit"},
+            headers=accountant_headers,
+        )
+        assert r_cancel_blocked.status_code == 409
+        assert r_cancel_blocked.json()["code"] == "CREDIT_ALREADY_APPLIED"
+
+        # BE-01: Cashier search phải thấy tổng nợ HH1 = 100,000 (không phải 300,000)
+        s_hh1 = next(
+            row for row in client.get("/api/v1/cashier/search", params={"q": "CSH-A101"}, headers=treasurer_headers).json()
+            if row["household_id"] == hh1_id
+        )
+        assert s_hh1["total_debt"] == 100000
+        assert len(s_hh1["unpaid_items"]) == 1
+        assert s_hh1["unpaid_items"][0]["net_amount"] == 300000
+        assert s_hh1["unpaid_items"][0]["paid_amount"] == 200000
+        assert s_hh1["unpaid_items"][0]["outstanding"] == 100000
+
+        # BE-01: GET /reports/debt cũng phải thấy nợ thực của HH1 = 100,000
+        debt_apr = client.get(
+            "/api/v1/reports/debt",
+            params={"billing_period_id": bp_apr_id},
+            headers=admin_headers,
+        ).json()
+        hh1_debt_row = next(r for r in debt_apr["rows"] if r["household_id"] == hh1_id)
+        assert hh1_debt_row["total_debt"] == 100000
+
+        # BE-01: Thu đúng 100,000 qua Auto FIFO phải tất toán sạch (allocated=100k, credit=0)
+        r_pay_rem = client.post(
+            "/api/v1/payments",
+            json={"household_id": hh1_id, "amount": 100000, "method": "CASH"},
+            headers=_with_idem(treasurer_headers),
+        )
+        assert r_pay_rem.status_code == 201
+        p_rem = r_pay_rem.json()
+        assert p_rem["allocated_amount"] == 100000 and p_rem["credit_amount"] == 0
+
+        db_session.expire_all()
+        apr_inv = db_session.scalar(
+            select(Invoice).where(Invoice.household_id == hh1_id, Invoice.billing_period_id == bp_apr_id)
+        )
+        assert apr_inv.status == "PAID"
+        assert apr_inv.credit_applied == Decimal("200000")
+        assert apr_inv.paid_amount == Decimal("100000")
+
+        # Kiểm tra không còn nợ trên Cashier search hay Debt report
+        s_after = client.get("/api/v1/cashier/search", params={"q": "CSH-A101"}, headers=treasurer_headers).json()[0]
+        assert s_after["total_debt"] == 0 and s_after["unpaid_items"] == []
+
+    def test_idempotency_required_length_and_auto_vs_manual_conflict(
+        self,
+        client,
+        cashier_env,
+        treasurer_headers,
+    ):
+        """BE-03: Idempotency-Key bắt buộc (8..100 ký tự) và phân biệt replay Auto-FIFO với xung đột Manual↔Auto."""
+        hh1_id = cashier_env["hh1_id"]
+        it1_m = cashier_env["it1_jan_mgmt_id"]
+
+        # Thiếu header hoặc độ dài < 8 hoặc > 100 -> 400 VALIDATION_ERROR
+        for bad_headers in (
+            treasurer_headers,
+            {**treasurer_headers, "Idempotency-Key": "short7"},
+            {**treasurer_headers, "Idempotency-Key": "k" * 101},
+        ):
+            r_bad = client.post(
+                "/api/v1/payments",
+                json={"household_id": hh1_id, "amount": 100000, "method": "CASH"},
+                headers=bad_headers,
+            )
+            assert r_bad.status_code == 400
+            assert r_bad.json()["code"] == "VALIDATION_ERROR"
+
+        # Key 1: Manual allocation -> replay giống hệt (200) vs đổi sang AUTO (409)
+        man_key = "csh-mode-manual-key-01"
+        man_body = {
+            "household_id": hh1_id,
+            "amount": 100000,
+            "method": "CASH",
+            "allocations": [{"invoice_item_id": it1_m, "amount": 100000}],
+        }
+        r_m1 = client.post("/api/v1/payments", json=man_body, headers=_with_idem(treasurer_headers, man_key))
+        assert r_m1.status_code == 201
+        r_m_replay = client.post("/api/v1/payments", json=man_body, headers=_with_idem(treasurer_headers, man_key))
+        assert r_m_replay.status_code == 200 and r_m_replay.json()["id"] == r_m1.json()["id"]
+        r_m_to_auto = client.post(
+            "/api/v1/payments",
+            json={"household_id": hh1_id, "amount": 100000, "method": "CASH"},
+            headers=_with_idem(treasurer_headers, man_key),
+        )
+        assert r_m_to_auto.status_code == 409 and r_m_to_auto.json()["code"] == "IDEMPOTENCY_KEY_REUSED"
+
+        # Key 2: Auto FIFO tất toán hết nợ còn lại (950k) -> replay Auto FIFO khi nợ = 0 vẫn trả 200 (không 409 giả)
+        auto_key = "csh-mode-auto-key-02"
+        auto_body = {"household_id": hh1_id, "amount": 950000, "method": "CASH"}
+        r_a1 = client.post("/api/v1/payments", json=auto_body, headers=_with_idem(treasurer_headers, auto_key))
+        assert r_a1.status_code == 201
+        assert len(r_a1.json()["allocations"]) >= 1
+
+        r_a_replay = client.post("/api/v1/payments", json=auto_body, headers=_with_idem(treasurer_headers, auto_key))
+        assert r_a_replay.status_code == 200 and r_a_replay.json()["id"] == r_a1.json()["id"]
+
+        # Đổi từ Auto sang Manual cùng key (dù dùng đúng allocation DB đã tạo) -> 409 IDEMPOTENCY_KEY_REUSED
+        r_a_to_manual = client.post(
+            "/api/v1/payments",
+            json={**auto_body, "allocations": r_a1.json()["allocations"]},
+            headers=_with_idem(treasurer_headers, auto_key),
+        )
+        assert r_a_to_manual.status_code == 409 and r_a_to_manual.json()["code"] == "IDEMPOTENCY_KEY_REUSED"
+
+    def test_list_payments_vn_timezone_day_boundary(
+        self,
+        client,
+        db_session,
+        cashier_env,
+        admin_headers,
+        treasurer_headers,
+    ):
+        """BE-07: Bộ lọc from/to trên GET /payments hiểu đúng ngày theo UTC+7."""
+        hh2_id = cashier_env["hh2_id"]
+        p = client.post(
+            "/api/v1/payments",
+            json={"household_id": hh2_id, "amount": 100000, "method": "CASH"},
+            headers=_with_idem(treasurer_headers),
+        ).json()
+
+        # Đặt paid_at = 2035-04-01 18:30 UTC == 2035-04-02 01:30 UTC+7
+        pay_obj = db_session.get(Payment, p["id"])
+        pay_obj.paid_at = datetime(2035, 4, 1, 18, 30, tzinfo=timezone.utc)
+        db_session.commit()
+
+        r_apr2 = client.get(
+            "/api/v1/payments",
+            params={"household_id": hh2_id, "from": "2035-04-02", "to": "2035-04-02"},
+            headers=admin_headers,
+        )
+        r_apr1 = client.get(
+            "/api/v1/payments",
+            params={"household_id": hh2_id, "from": "2035-04-01", "to": "2035-04-01"},
+            headers=admin_headers,
+        )
+        assert any(item["id"] == p["id"] for item in r_apr2.json()["items"])
+        assert all(item["id"] != p["id"] for item in r_apr1.json()["items"])

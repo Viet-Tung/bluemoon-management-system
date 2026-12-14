@@ -6,6 +6,10 @@ from app.services.backup_service import (
     get_backup_schedule_info,
     run_scheduled_backup,
 )
+from app.services.credit_allocation import (
+    ItemCreditBreakdown,
+    compute_item_credit_breakdowns,
+)
 from app.services.debt_report import (
     build_debt_report,
     export_debt_report_pdf,
@@ -22,6 +26,8 @@ __all__ = [
     "create_backup_job",
     "cleanup_old_backups",
     "run_scheduled_backup",
+    "ItemCreditBreakdown",
+    "compute_item_credit_breakdowns",
     "import_residents_excel",
     "amount_to_vietnamese_words",
     "render_payment_receipt_pdf",

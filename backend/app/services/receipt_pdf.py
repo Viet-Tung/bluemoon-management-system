@@ -190,14 +190,18 @@ def _method_label(method: str) -> str:
     return "Tiền mặt"
 
 
-def render_payment_receipt_pdf(payment: Payment) -> bytes:
+def render_payment_receipt_pdf(
+    payment: Payment,
+    print_count_override: Optional[int] = None,
+) -> bytes:
     """
     Kết xuất biên lai thu tiền điện tử (DOC-02) thành bytes PDF.
     - Từ lần in thứ 2 trở đi (`payment.print_count >= 2`): tự động đóng dấu chìm `BẢN SAO` (AC-20.2).
     - Nếu biên lai đã bị hủy (`payment.status == 'CANCELLED'`): đóng dấu chìm `ĐÃ HỦY`.
     """
     font_regular, font_bold, font_italic = get_vietnamese_fonts()
-    print_count = int(payment.print_count or 1)
+    raw_print_count = print_count_override if print_count_override is not None else payment.print_count
+    print_count = int(raw_print_count or 1)
     is_copy = print_count >= 2
     is_cancelled = payment.status == "CANCELLED"
 
@@ -485,12 +489,12 @@ def render_payment_receipt_pdf(payment: Payment) -> bytes:
             ]
         )
 
-    # Grand total row
+    # Grand total row: đặt nhãn ở cột 0 vì ReportLab SPAN (0, -1)-(2, -1) chỉ hiển thị ô góc trên-trái
     table_data.append(
         [
-            Paragraph("", style_td),
-            Paragraph("", style_td),
             Paragraph("<b>TỔNG SỐ TIỀN ĐÃ THU</b>", style_td_bold_right),
+            Paragraph("", style_td),
+            Paragraph("", style_td),
             Paragraph(f"<b>{format_vnd(amount_vnd)}</b>", style_td_bold_right),
         ]
     )
