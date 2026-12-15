@@ -25,7 +25,7 @@ Hệ thống bao gồm **3 Module cốt lõi** (ánh xạ từ 8 Epics, 27 Featu
 
 1. **🔐 Module Quản lý người dùng & Nền tảng (`EP-05`, `EP-08`):**
    - Đăng nhập, bắt buộc đổi mật khẩu lần đầu, tự động khóa tạm thời 15 phút khi nhập sai 5 lần.
-   - Phân quyền theo vai trò (RBAC): `Trưởng BQT (Admin)`, `Kế toán`, `Thủ quỹ`, `Cư dân`.
+   - Phân quyền theo vai trò (RBAC): `Quản trị kỹ thuật`, `Kế toán`, `Thủ quỹ`, `Cư dân`.
    - Ghi nhận nhật ký thao tác nhạy cảm (`Audit Log`) và tự động sao lưu CSDL hằng ngày lúc 02:00 sáng.
 2. **👨‍👩‍👧‍👦 Module Quản lý hộ gia đình & Cổng cư dân (`EP-01`, `EP-09`):**
    - Quản lý tách biệt thực thể **Căn hộ** (diện tích, tầng) và **Hộ gia đình** (nhóm nhân khẩu đang cư trú) hỗ trợ nghiệp vụ chuyển nhượng căn hộ.
@@ -66,18 +66,16 @@ bluemoon-management-system/
 │   ├── requirements.txt             # Gói phụ thuộc Python
 │   └── README.md                    # Hướng dẫn chi tiết phân hệ Backend
 ├── frontend/                        # Mã nguồn ứng dụng React Web UI (TV3 & TV4 phụ trách)
-├── database/                        # Lược đồ CSDL PostgreSQL 28 bảng (TV5 quản lý)
-│   ├── 01_schema.sql                # DDL 28 bảng, views, triggers, constraints
-│   ├── 02_seed_initial_data.sql     # Dữ liệu mẫu khởi tạo
-│   ├── 03_seed_1000_households.py   # Script sinh dữ liệu thử tải
-│   └── 04_backup_restore.sh         # Script sao lưu CSDL
+├── database/                        # Lược đồ CSDL PostgreSQL 33 bảng (TV5 quản lý)
+│   ├── 01_schema.sql                # DDL 33 bảng, views, triggers, constraints
+│   ├── migrations/                  # Nâng cấp DB đã có dữ liệu
+│   └── tests/                       # Kiểm tra PostgreSQL
 ├── docs/                            # Tài liệu chuẩn hóa kỹ thuật & SSOT
 │   ├── Plan.pdf                     # Master Project Plan (Nhóm 18)
 │   ├── Nhóm_18_Epic_User_story.xlsx # Bảng gốc INVEST User Story & AC
 │   ├── openapi.yaml                 # Master OpenAPI 3.0.3 API Contract (TV5)
-│   ├── API_CONTRACT.md              # Đặc tả Hợp đồng API chi tiết Markdown
 │   ├── ARCHITECTURE.md              # Kiến trúc hệ thống & Domain rules
-│   ├── DATABASE_DESIGN.md           # Thiết kế CSDL 28 bảng chi tiết
+│   ├── DATABASE_DESIGN.md           # Thiết kế CSDL 33 bảng chi tiết
 │   ├── PRODUCT_BACKLOG.md           # Product Backlog & Phân bổ 4 Sprints
 │   ├── WBS_DICTIONARY.xlsx          # Từ điển WBS
 │   └── WBS_TREE_DIAGRAM.svg         # Sơ đồ WBS Tree
@@ -91,10 +89,9 @@ Toàn bộ tài liệu kỹ thuật và kế hoạch thống nhất cho giai đo
 
 * 📑 **[Kế hoạch dự án BlueMoon (Plan.pdf)](./docs/Plan.pdf):** **Single Source of Truth (SSOT)** - Tuyên ngôn dự án, phạm vi 3 module, ngân sách, rủi ro, WBS, 47 User Stories và kế hoạch 4 Sprints (150 SP).
 * 📋 **[Product Backlog & Kế hoạch 4 Sprints](./docs/PRODUCT_BACKLOG.md):** Trích xuất chi tiết 47 User Stories, tiêu chí AC và phân bổ 4 Sprint (150 SP) từ Plan.pdf.
-* 📜 **[Hợp đồng API chuẩn OpenAPI 3.0.3 (openapi.yaml)](./docs/openapi.yaml):** Master API Contract 6.034 dòng do TV5 thiết kế cho toàn bộ 97 endpoints hệ thống.
-* 📖 **[Đặc tả Hợp đồng API chi tiết (API_CONTRACT.md)](./docs/API_CONTRACT.md):** Tài liệu Hợp đồng API định dạng Markdown trực quan cho Backend và Frontend.
+* 📜 **[Hợp đồng API chuẩn OpenAPI 3.0.3 (openapi.yaml)](./docs/openapi.yaml):** Master API Contract do TV5 thiết kế cho các endpoint hệ thống.
 * 🏗️ **[Kiến trúc hệ thống & Quy tắc nghiệp vụ](./docs/ARCHITECTURE.md):** Mô hình Modular Monolith và các Domain Rules cốt lõi.
-* 🗄️ **[Đặc tả Thiết kế Cơ sở Dữ liệu (28 bảng)](./docs/DATABASE_DESIGN.md):** Chuẩn CSDL PostgreSQL từ `feat/database-schema-design`, mô tả 28 bảng và DDL tại [database/01_schema.sql](./database/01_schema.sql).
+* 🗄️ **[Đặc tả Thiết kế Cơ sở Dữ liệu (33 bảng)](./docs/DATABASE_DESIGN.md):** Chuẩn CSDL PostgreSQL mô tả 33 bảng và DDL tại [database/01_schema.sql](./database/01_schema.sql).
 * 📊 **[Kế hoạch Phân cấp Công việc (WBS)](./docs/WBS_DICTIONARY.xlsx):** Từ điển WBS chuẩn và sơ đồ cây [WBS_TREE_DIAGRAM.svg](./docs/WBS_TREE_DIAGRAM.svg).
 * 🤝 **[Quy tắc làm việc nhóm & Quy trình Git](./CONTRIBUTING.md):** Quy ước commit, branching strategy và Pull Request.
 
@@ -164,7 +161,8 @@ npm run dev
 
 | Vai trò | Tên đăng nhập | Mật khẩu mặc định | Quyền hạn chính |
 | :---- | :---- | :---- | :---- |
-| **Trưởng BQT (Admin)** | `admin_bqt` | `BlueMoon@2026` | Toàn quyền hệ thống, duyệt nhân khẩu, xem Dashboard |
+| **Quản trị kỹ thuật** | `admin_bqt` | `BlueMoon@2026` | Tài khoản, phân quyền, nhật ký, sao lưu và phục hồi |
+| **Ban quản trị** | `bqt_01` | `BlueMoon@2026` | Căn hộ, cư trú, duyệt miễn giảm và giám sát |
 | **Kế toán** | `ketoan_01` | `BlueMoon@2026` | Cấu hình khoản thu, tạo kỳ thu, nhập CK, xuất báo cáo |
 | **Thủ quỹ** | `thuquy_01` | `BlueMoon@2026` | Thu tiền mặt tại quầy, in biên lai, thu quỹ tự nguyện |
 | **Cư dân (Căn B1204)** | `cudan_B1204` | `BlueMoon@2026` | Xem thông tin hộ B1204, lịch sử đóng phí, gửi đề nghị sửa |
