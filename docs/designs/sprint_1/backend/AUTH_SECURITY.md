@@ -11,28 +11,26 @@ v1.3
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Xác thực Bảo mật nằm tại lớp lõi `backend/app/core/`, `backend/app/models/user.py`, `backend/app/schemas/{common.py, system.py}`, `backend/app/services/backup_service.py`, `backend/app/routers/system.py` và điểm lắp ghép ứng dụng `backend/app/main.py`:
+Cụm Xác thực Bảo mật nằm tại lớp lõi `backend/app/core/`, `backend/app/models/user.py`, `backend/app/schemas/{common.py, system.py}`, `backend/app/services/backup_service.py`, `backend/app/routers/system.py` và điểm lắp ghép ứng dụng `backend/app/main.py` (riêng tệp `compose.yaml` ở gốc dự án thuộc hạ tầng Cơ sở dữ liệu do `Database Specialist` quản trị cùng `database/01_schema.sql`; Backend kết nối tới PostgreSQL 16 qua `Settings.DATABASE_URL` và `.env`):
 
 ```text
-compose.yaml                          # PostgreSQL 16 service + init database/01_schema.sql
-backend/
-└── app/
-    ├── main.py                       # FastAPI app, CORS, exception handlers, /health, router mounts
-    ├── core/
-    │   ├── config.py                 # Settings nạp .env gốc -> backend/.env (override=False)
-    │   ├── database.py               # engine, SessionLocal, get_db(), get_db_context()
-    │   ├── security.py               # bcrypt, JWT HS256, token blacklist (_REVOKED_TOKENS), password strength
-    │   └── rbac_middleware.py        # sanitize_ip_address, AppAPIException, get_current_user, require_roles, check_household_access
-    ├── models/
-    │   ├── base.py                   # Base (DeclarativeBase), TimestampMixin
-    │   └── user.py                   # Role, User, AuditLog, BackupJob
-    ├── schemas/
-    │   ├── common.py                 # ErrorDetail, Error, PageMeta
-    │   └── system.py                 # BackupStatus, BackupJob, BackupJobPage
-    ├── services/
-    │   └── backup_service.py         # create_backup_job, execute_pg_backup_job, run_scheduled_backup, cleanup_old_backups
-    └── routers/
-        └── system.py                 # POST /api/v1/system/backups (202), GET /api/v1/system/backups (200)
+backend/app/
+├── main.py                       # FastAPI app, CORS, exception handlers, /health, router mounts
+├── core/
+│   ├── config.py                 # Settings nạp .env gốc -> backend/.env (override=False)
+│   ├── database.py               # engine, SessionLocal, get_db(), get_db_context()
+│   ├── security.py               # bcrypt, JWT HS256, token blacklist (_REVOKED_TOKENS), password strength
+│   └── rbac_middleware.py        # sanitize_ip_address, AppAPIException, get_current_user, require_roles, check_household_access
+├── models/
+│   ├── base.py                   # Base (DeclarativeBase), TimestampMixin
+│   └── user.py                   # Role, User, AuditLog, BackupJob
+├── schemas/
+│   ├── common.py                 # ErrorDetail, Error, PageMeta
+│   └── system.py                 # BackupStatus, BackupJob, BackupJobPage
+├── services/
+│   └── backup_service.py         # create_backup_job, execute_pg_backup_job, run_scheduled_backup, cleanup_old_backups
+└── routers/
+    └── system.py                 # POST /api/v1/system/backups (202), GET /api/v1/system/backups (200)
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -261,7 +259,7 @@ Thiết kế module `core/config.py`, `core/database.py`, `core/security.py`, `c
 - `SystemRouter.create_backup` chưa gọi chạy nền `execute_pg_backup_job`.
 
 #### Nội dung mới
-Cập nhật `compose.yaml` và đổi chuỗi mặc định sang `bluemoon_app@localhost` (`9c99cb3`), sau đó tại commit `5fd8b3c` nạp `.env` gốc, sửa host `127.0.0.1`, chuyển `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` và nối `BackgroundTasks` gọi `execute_pg_backup_job` chạy `pg_dump`.
+Tích hợp cấu hình kết nối với hạ tầng Docker PostgreSQL 16 (`compose.yaml` do Database Specialist bổ sung tại `9c99cb3` cùng chuỗi kết nối `bluemoon_app@localhost`); tại commit `5fd8b3c`, Backend nạp `.env` gốc trong `core/config.py`, sửa host `127.0.0.1`, chuyển `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` và nối `BackgroundTasks` gọi `execute_pg_backup_job` chạy `pg_dump`.
 
 ### v1.2
 
@@ -274,7 +272,7 @@ Tại commit `5a9ce51`: bổ sung `_REVOKED_TOKENS`/`_REVOKED_LOCK`, `revoke_tok
 ### v1.3
 
 #### Nội dung cũ
-Tài liệu thiết kế chưa phản ánh tham số lọc `status` tại `GET /api/v1/system/backups`, vị trí `compose.yaml` ở gốc dự án, cột `password_changed_at` và mô tả chưa sát vòng đời `SessionLocal()` trong `execute_pg_backup_job`.
+Tài liệu thiết kế chưa phản ánh tham số lọc `status` tại `GET /api/v1/system/backups`, ranh giới sở hữu `compose.yaml` thuộc Database Specialist, cột `password_changed_at` và vòng đời `SessionLocal()` trong `execute_pg_backup_job`.
 
 #### Nội dung mới
 Rà soát và chốt nhất quán toàn bộ lớp, phương thức (`status_filter` ở `GET /api/v1/system/backups`, `request` trên `get_current_user`), `Error`/`PageMeta`/`BackupJobPage` và cấu trúc CSDL đồng bộ với đặc tả `AUTH_SECURITY.md v1.5`.

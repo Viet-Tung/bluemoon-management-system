@@ -30,7 +30,7 @@ Xây dựng hoàn chỉnh hạ tầng bảo mật nền tảng, khung REST API `
 Backend Developer, Database Specialist
 
 ##### Đầu ra cần đạt
-Thiết lập khung ứng dụng FastAPI (`/api/v1`), chuẩn hóa schema lỗi `Error`/`ErrorDetail` và phân trang `PageMeta`, vòng đời session CSDL ACID (`get_db`, `get_db_context`), tự động nạp `.env`, cấu hình `compose.yaml` (`postgres:16`) và hạ tầng bảo mật `bcrypt`, JWT `HS256`, `require_roles`, `check_household_access` (chống IDOR trả `404`), `audit_logs` bất biến kiểu `INET` cùng `sanitize_ip_address` và danh sách thu hồi JWT.
+Thiết lập khung ứng dụng FastAPI (`/api/v1`), chuẩn hóa schema lỗi `Error`/`ErrorDetail` và phân trang `PageMeta`, vòng đời session CSDL ACID (`get_db`, `get_db_context`), tự động nạp `.env`, cấu hình `compose.yaml` (`postgres:16` do Database Specialist phụ trách) và hạ tầng bảo mật `bcrypt`, JWT `HS256`, `require_roles`, `check_household_access` (chống IDOR trả `404`), `audit_logs` bất biến kiểu `INET` cùng `sanitize_ip_address` và danh sách thu hồi JWT.
 
 ##### Trạng thái thực hiện
 Hoàn thành (các commit `30739fb`, `a20c32e`, `9c99cb3`, `5fd8b3c`, `5a9ce51`).
