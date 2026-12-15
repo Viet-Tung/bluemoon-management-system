@@ -1,7 +1,7 @@
 # Yêu cầu Thay đổi Backend & Bộ Tài liệu Đặc tả/Thiết kế (CR-BE-01)
 
 ## Phiên bản hiện tại
-`v1.2`
+`v1.3`
 
 ---
 
@@ -84,6 +84,16 @@
   - Nếu khi cài đặt hoặc chạy kiểm thử phát hiện điểm bất khả thi kỹ thuật, bế tắc dữ liệu hay sai lệch giữa [01_schema.sql](../../database/01_schema.sql) / [openapi.yaml](../openapi.yaml) với cây đặc tả (ví dụ khoảng trống `billing_periods.cycle` và `due_date NOT NULL` theo `CR-DB-04`), **tuyệt đối không gượng ép cài sai** — cần dừng xử lý điểm xung đột và ghi rõ phản hồi sai lệch (hoặc cập nhật bổ sung vào [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) / ADR) để đồng bộ cây đặc tả trước khi nghiệm thu.
 - **Tiêu chuẩn hoàn thành:** Mọi endpoint của [openapi.yaml](../openapi.yaml) (`132/132` operations, trừ các điểm đang chờ thống nhất phản hồi nếu phát sinh) được triển khai, `test_contract_drift.py` (2 chiều) và toàn bộ `pytest` chạy gộp pass 100% (kèm xác minh kịch bản cốt lõi trên PostgreSQL Docker), phản ánh trung thực kết quả vào `docs/tests/`, và qua Peer Review (`TV1` $\leftrightarrow$ `TV2`).
 
+### 4. Ghi nhận sai lệch thực tế `CR-DB-01` & Quy ước Cài đặt Song song (`2026-12-15`)
+Dù [CHANGE_REQUEST_DATABASE.md](./CHANGE_REQUEST_DATABASE.md) (`v1.1`, dòng 104) ghi nhận 5 điểm bổ sung nhỏ đã được xác nhận hoàn thiện, đối chiếu trực tiếp [01_schema.sql](../../database/01_schema.sql) và [002_align_ssot.sql](../../database/migrations/002_align_ssot.sql) trên nhánh `develop` (`079c054`) cho thấy **5 nhóm cột/ràng buộc sau chưa có trong SQL thực tế**:
+1. `backup_jobs` ([01_schema.sql#L128-L138](../../database/01_schema.sql#L128-L138)): thiếu `job_type`, `trigger_type`, `source_backup_id`, `storage_location`, `expires_at` ([openapi.yaml#L5836-L5890](../openapi.yaml#L5836-L5890)).
+2. `residents` ([01_schema.sql#L182-L205](../../database/01_schema.sql#L182-L205)): thiếu `no_cccd_reason`, `permanent_address` ([openapi.yaml#L6209-L6287](../openapi.yaml#L6209-L6287)).
+3. `fee_types` ([01_schema.sql#L299-L317](../../database/01_schema.sql#L299-L317)): thiếu `is_mandatory` ([openapi.yaml#L6880-L6995](../openapi.yaml#L6880-L6995)).
+4. `billing_periods` ([01_schema.sql#L381-L392](../../database/01_schema.sql#L381-L392)): thiếu `cycle`, và `due_date` vẫn đang nullable ([openapi.yaml#L7381-L7452](../openapi.yaml#L7381-L7452)).
+5. `utility_subscriptions` ([01_schema.sql#L522-L533](../../database/01_schema.sql#L522-L533)) & `utility_bills` ([01_schema.sql#L535-L551](../../database/01_schema.sql#L535-L551)): thiếu `created_by`, `updated_at` trên `utility_subscriptions` và `package_name`, `consumption`, `tier_breakdown`, `updated_at` trên `utility_bills` ([openapi.yaml#L7758-L7915](../openapi.yaml#L7758-L7915)).
+
+**Chốt phương án thực thi song song:** `TV5` đang thực hiện bổ sung 5 nhóm cột/ràng buộc trên vào tầng CSDL; trong thời gian chờ hợp nhất SQL từ `TV5`, tầng ORM (`backend/app/models/*.py`), Schema và Router của Backend **coi như 5 điểm này đã hiện diện theo đúng [openapi.yaml](../openapi.yaml)** để triển khai đồng bộ toàn bộ `CR-BE-02`..`CR-BE-07` và kiểm chứng trên SQLite test (lưu ý chỉ chạy kiểm thử tích hợp PostgreSQL trên các bảng trên sau khi `TV5` hợp nhất đủ SQL tương ứng).
+
 ---
 
 ## Danh sách chỉnh sửa
@@ -111,3 +121,11 @@ Ban hành `CR-BE-01` làm căn cứ đồng bộ Spec/Design trước code, tri�
 
 #### Nội dung mới
 - Bổ sung **Cơ chế Dung sai & Phản hồi ngược khi Cài đặt** tại Mục 3 để tránh gượng ép cài sai khi gặp mâu thuẫn giữa cây đặc tả với CSDL/nghiệp vụ thực tế; bổ sung hạng mục tối ưu [backend/README.md](../../backend/README.md) và [README.md](../../README.md) về dạng cây thư mục gọn nhẹ chống lỗi thời.
+
+### v1.3
+
+#### Nội dung cũ
+- `CR-BE-01` mới nêu điều kiện tiên quyết theo trạng thái văn bản của `CR-DB-01 v1.1` và mới ví dụ `billing_periods.cycle`/`due_date`, chưa ghi nhận đầy đủ danh sách 5 nhóm cột/ràng buộc còn thiếu trên [01_schema.sql](../../database/01_schema.sql) tại mốc khởi công Backend.
+
+#### Nội dung mới
+- Bổ sung Mục 4 ghi nhận chi tiết 5 nhóm cột/ràng buộc chưa hiện diện trên [01_schema.sql](../../database/01_schema.sql) & [002_align_ssot.sql](../../database/migrations/002_align_ssot.sql) tại thời điểm `develop @ 079c054`, đồng thời chốt quy ước Backend triển khai song song trên ORM/API như đã có đủ 5 điểm này theo [openapi.yaml](../openapi.yaml) trong khi `TV5` hoàn tất phần SQL.
