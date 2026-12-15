@@ -208,10 +208,11 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có thiết kế chi tiết cho `auth.py`, `roles.py`, `users.py` và các Pydantic schema đi kèm.
+- Chưa có thiết kế chi tiết cho `routers/auth.py`, `routers/roles.py`, `routers/users.py` và các Pydantic schema đi kèm (`US-28`, `US-29`, `US-30`, `US-31`).
 
 #### Nội dung mới
-Thiết kế đầy đủ 3 router và schema cho `US-28`, `US-29`, `US-30`, `US-31` tại các commit `1a8a958`, `820b371`, `62974de`, `e2d7272`. Bản `v1.0` này còn một số điểm chưa chuẩn đã được vá về sau: `login` trả số lần thử còn lại; `logout` chưa thu hồi token; `require_roles` chưa chặn `must_change_password`; route `/users/{userId}` thiếu `:int`; `PATCH /users/{userId}` cho phép tự khóa; `create_user` chưa bắt `IntegrityError` và lặp hàm `generate_secure_temporary_password`.
+- Thiết kế kiến trúc 3 router `AuthRouter` (`routers/auth.py`), `RolesRouter` (`routers/roles.py`), `UsersRouter` (`routers/users.py`), mô hình ORM `Role`, `User` (`models/user.py`) cùng các Pydantic schema (`schemas/auth.py`, `schemas/user.py`) đáp ứng `US-28`, `US-29`, `US-30`, `US-31`.
+- Thiết lập cơ chế xác thực JWT (`HS256`), khóa tạm sau 5 lần đăng nhập sai, đổi mật khẩu với `validate_password_strength`, sinh mật khẩu tạm thời (`generate_secure_temporary_password`), quản trị nhân sự (`ADMIN`) và điều chỉnh vai trò có ghi nhận `AuditLog`.
 
 ### v1.1
 
@@ -220,21 +221,24 @@ Thiết kế đầy đủ 3 router và schema cho `US-28`, `US-29`, `US-30`, `US
 - Các route `/api/v1/users/{userId}` chưa có path converter `:int`.
 
 #### Nội dung mới
-Cập nhật `rbac_middleware.py` trả `403 PASSWORD_CHANGE_REQUIRED` (`ee293e2`) và bổ sung `{userId:int}` trong `routers/users.py` (`a20c32e`).
+- Xử lý `BUG_BE_US_31_PASSWORD_GUARD_01`: cập nhật `require_roles` trong `core/rbac_middleware.py` để kiểm tra `must_change_password = True` và trả HTTP `403 PASSWORD_CHANGE_REQUIRED`.
+- Xử lý `BUG_BE_US_30_INT_PATH_02`: bổ sung path converter `{userId:int}` cho các route quản lý người dùng trong `routers/users.py`.
 
 ### v1.2
 
 #### Nội dung cũ
-Hàm `auth.login` trả chi tiết số lần thử còn lại (`Bạn còn X lần thử`) làm lộ sự tồn tại của `username`.
+- Hàm `auth.login` trả chi tiết số lần thử còn lại (`"Bạn còn X lần thử"`) làm lộ sự tồn tại của `username`.
 
 #### Nội dung mới
-Thống nhất một thông điệp lỗi `401 INVALID_CREDENTIALS` tại `routers/auth.py` trong commit `3e1d878`.
+- Xử lý `BUG_BE_US_28_ENUMERATION_02`: thống nhất một thông điệp lỗi `401 INVALID_CREDENTIALS` trong `routers/auth.py` để chống dò quét danh sách tài khoản.
 
 ### v1.3
 
 #### Nội dung cũ
 - `POST /api/v1/auth/logout` chưa thu hồi token JWT trên server.
-- `PATCH /api/v1/users/{userId}` chưa kiểm tra `CANNOT_LOCK_SELF` khi truyền `is_active = False` và `create_user` chưa bắt `IntegrityError`.
+- `PATCH /api/v1/users/{userId:int}` chưa kiểm tra `CANNOT_LOCK_SELF` khi truyền `is_active = False` và `create_user` chưa bắt `IntegrityError` khi trùng username đồng thời.
 
 #### Nội dung mới
-Tại commit `5a9ce51`: gọi `revoke_token` trong `logout`, bổ sung kiểm tra `CANNOT_LOCK_SELF` và `AuditLog` vào `update_user`, bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_USERNAME` trong `create_user`, và rà soát đồng bộ chữ ký thực tế cùng schema `UserWithTempPassword`/`TempPassword` với đặc tả `USER_RBAC.md v1.5`.
+- Xử lý `BUG_BE_US_28_TOKEN_REVOKE_01`: tích hợp gọi `revoke_token` trong `AuthRouter.logout` (`routers/auth.py`) để vô hiệu hóa JWT sau khi đăng xuất.
+- Xử lý `BUG_BE_US_30_SELF_LOCK_PATCH_03`: bổ sung kiểm tra `409 CANNOT_LOCK_SELF` và ghi `AuditLog` vào `update_user` khi thay đổi `is_active`, đồng thời bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_USERNAME` trong `create_user`.
+- Rà soát thiết kế chuẩn xác trước nghiệm thu Sprint 1: đồng bộ chữ ký phương thức các router và cấu trúc schema `UserWithTempPassword`/`TempPassword` (gồm `temporary_password` và alias `temp_password`) khớp với đặc tả `USER_RBAC.md` (`v1.5`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông.

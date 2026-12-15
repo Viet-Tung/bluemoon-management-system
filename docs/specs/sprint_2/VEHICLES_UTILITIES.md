@@ -132,31 +132,35 @@ flowchart TD
 ### v1.0
 
 #### Nội dung cũ
-Chưa có phân hệ quản lý phương tiện, tính phí gửi xe và nhập chỉ số điện nước.
+- Chưa có phân hệ quản lý phương tiện (`US-36`), tính phí gửi xe (`US-37`) và nhập chỉ số điện nước (`US-38`).
 
 #### Nội dung mới
-Triển khai `Vehicle` (`a9a69e4`, `23/11/2026`), khởi tạo động cơ tính phí gửi xe (`48e4091`, `24/11/2026`) và `UtilityReading` (`1a1ef22`, `24/11/2026`). Phiên bản `v1.0` này tồn tại các lỗi tích hợp: chuẩn hóa biển số chỉ bỏ dấu cách chưa bỏ `'-'` và `'.'`, thuộc tính `UtilityReading.apartment_code` tham chiếu nhầm `self.apartment` không tồn tại, thiếu kiểm tra `calc_method` công tơ và chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán, kèm IP `AuditLog` chưa qua `sanitize_ip_address`.
+- Thiết lập mô hình và router `Vehicle` (`/api/v1/vehicles*`) hỗ trợ đăng ký, cập nhật và hủy đăng ký phương tiện không xóa cứng.
+- Khởi tạo phần tổng hợp phí gửi xe theo loại phương tiện trong động cơ tính phí và thiết lập mô hình/router `UtilityReading` (`/api/v1/utility-readings*`) cho phép nhập và sửa chỉ số công tơ điện nước kèm cột `consumption`.
 
 ### v1.1
 
 #### Nội dung cũ
-Lỗi trùng biến thể biển số khác dấu định dạng, sai thuộc tính `UtilityReading.apartment_code`, thiếu kiểm tra `METERED` và `PERIOD_HAS_PAYMENTS` (`BUG_BE_US_36_PLATE_NORM_02`, `BUG_BE_US_38_UTILITY_GUARD_03`).
+- Qua kiểm thử tích hợp phát hiện các lỗi: chuẩn hóa biển số mới bỏ dấu cách chưa bỏ `'-'` và `'.'` gây trùng biến thể biển số (`BUG_BE_US_36_PLATE_NORM_02`), thuộc tính `UtilityReading.apartment_code` tham chiếu nhầm `self.apartment` không tồn tại, thiếu kiểm tra `calc_method` thuộc `METERED`/`PER_INDEX` khi tạo reading, chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán (`BUG_BE_US_38_UTILITY_GUARD_03`), và IP `AuditLog` chưa qua `sanitize_ip_address`.
 
 #### Nội dung mới
-Commit `e9be116` (`24/11/2026`) bổ sung `_canonical_plate`/`_sql_canonical_plate` cùng `sanitize_ip_address`; commit `b6aa5a4` (`24/11/2026`) sửa `UtilityReading.apartment_code` qua `household.occupancies`, bổ sung kiểm tra `calc_method in ("METERED", "PER_INDEX")` khi tạo và chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật.
+- Bổ sung `_canonical_plate` và `_sql_canonical_plate` chuẩn hóa biển số bỏ `' '`, `'-'`, `'.'` trong kiểm tra trùng và tìm kiếm, đồng thời áp dụng `sanitize_ip_address` khi ghi `AuditLog`.
+- Sửa `UtilityReading.apartment_code` truy xuất qua `household.occupancies`, bổ sung kiểm tra `calc_method in ("METERED", "PER_INDEX")` khi tạo và chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật chỉ số.
 
 ### v1.2
 
 #### Nội dung cũ
-Chưa có giao diện Frontend cho quản lý phương tiện và nhập chỉ số công tơ.
+- Chưa có giao diện Frontend cho quản lý phương tiện và nhập chỉ số công tơ; tài liệu `docs/openapi.yaml` chưa khai báo tham số lọc `plate_number` và `vehicle_type` trên `GET /api/v1/vehicles`.
 
 #### Nội dung mới
-Commit `4aafbcf` và `67dd10f` (`26/11/2026`) hoàn thiện `VehiclesPage.tsx` và tab `utilities` trong `BillingPage.tsx`; commit `df5a494` (`28/11/2026`) bổ sung tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml`.
+- Hoàn thiện màn hình `VehiclesPage.tsx` (`/vehicles`) và tab `utilities` trong `BillingPage.tsx` (`/billing`) kết nối đầy đủ API Sprint 2.
+- Bổ sung tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml`.
 
 ### v1.3
 
 #### Nội dung cũ
-Hóa đơn phát sinh khi hủy đăng ký hộ gia đình có thể làm kẹt biển số `ACTIVE` nếu không đóng phương tiện liên đới.
+- Khi hủy đăng ký hộ gia đình, các phương tiện đang gắn với hộ có thể làm kẹt biển số `ACTIVE` nếu không đóng phương tiện liên đới.
 
 #### Nội dung mới
-Đồng bộ quy trình ngừng quản lý hộ (`deactivate_household` ở `908061d`) tự động chuyển các `Vehicle` đang `ACTIVE` của hộ sang `INACTIVE` để giải phóng ràng buộc biển số.
+- Đồng bộ quy trình ngừng quản lý hộ (`deactivate_household`) tự động chuyển các `Vehicle` đang `ACTIVE` của hộ sang `INACTIVE` để giải phóng ràng buộc biển số.
+- Hoàn thiện rà soát đặc tả cuối Sprint, đối chiếu đồng bộ với `docs/openapi.yaml`, lược đồ CSDL (`vehicles`, `utility_readings`) và toàn bộ `113` ca kiểm thử tích hợp.

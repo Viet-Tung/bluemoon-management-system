@@ -196,31 +196,36 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có hệ thống quầy thu ngân, sinh biên lai PDF và báo cáo công nợ.
+- Chưa có thiết kế Backend cho hệ thống quầy thu ngân, sinh số biên lai PDF và báo cáo công nợ.
 
 #### Nội dung mới
-Commits `d87f8ca` và `34bddd7` (`12/12/2026`) xây dựng hoàn chỉnh `models/payment.py`, `routers/cashier.py`, `routers/reports.py`, `services/debt_report.py` và `services/receipt_pdf.py`. Phiên bản đầu này chưa tính phần `Invoice.credit_applied` vào công nợ từng dòng, dùng `with_for_update()` trên truy vấn có outer join, thiếu kiểm tra `CREDIT_ALREADY_APPLIED` khi hủy và commit `print_count` trước khi dựng PDF.
+- Thiết lập thiết kế Backend ban đầu cho cụm Thu ngân, Biên lai Điện tử và Công nợ với `models/payment.py`, `routers/cashier.py`, `routers/reports.py`, `services/debt_report.py` và `services/receipt_pdf.py`.
+- Định nghĩa cấu trúc dữ liệu trên `document_counters`, `payments`, `payment_allocations` và `household_credit_ledger`, cùng các luồng nghiệp vụ thu tiền, kết xuất PDF biểu mẫu `DOC-02` và báo cáo nợ đa định dạng.
 
 ### v1.1
 
 #### Nội dung cũ
-Xảy ra 4 nhóm lỗi tích hợp Backend: bỏ sót `credit_applied`, lỗ hổng khóa dòng và idempotency, thiếu bảo vệ âm sổ dư khi hủy và lỗi snapshot/SPAN khi xuất PDF (`BUG_BE_US_19_CREDIT_FIFO_01`..`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`).
+- Qua rà soát thiết kế giao dịch và kiểm thử tích hợp Backend, phát hiện 4 nhóm khiếm khuyết (`BUG_BE_US_19_CREDIT_FIFO_01`..`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`): bỏ sót `Invoice.credit_applied` trong công nợ từng dòng, dùng `with_for_update()` trên truy vấn có outer join, thiếu chốt bảo vệ âm sổ dư có khi hủy biên lai và tái kiểm tra idempotency sau khóa dòng, chưa chuẩn hóa múi giờ lọc ngày, kết thúc giao dịch `print_count` trước khi dựng PDF và đặt sai cột nhãn `SPAN` trong ReportLab.
 
 #### Nội dung mới
-Commits `b99d0e5`, `eaf7ddd` và `28c1d4a` (`12/12/2026`) tạo `credit_allocation.py`, ép `Idempotency-Key` `8..100` ký tự và tách `AUTO`/`MANUAL`, đổi sang `with_for_update(of=...)`, bổ sung `CREDIT_ALREADY_APPLIED`, dùng `_VN_TZ` trong `list_payments`, giữ khóa `FOR UPDATE` khi sinh PDF và sửa nhãn cột `0` cho ReportLab `SPAN` cùng `expose_headers`.
+- Bổ sung `services/credit_allocation.py` (`compute_item_credit_breakdowns`) làm nguồn tính toán chung công nợ sau khấu trừ `credit_applied` cho quầy thu, thanh toán và báo cáo nợ.
+- Chuẩn hóa cơ chế `Idempotency-Key` (`8..100` ký tự) với kiểm tra kép trước và sau khi khóa dòng `.with_for_update(of=InvoiceItem)`, tách luồng gạch nợ `AUTO`/`MANUAL` và tránh lỗi khóa outer join trên PostgreSQL.
+- Bổ sung kiểm tra `CREDIT_ALREADY_APPLIED` khi hủy biên lai và áp dụng `_VN_TZ` (`+07:00`) trong `list_payments` để lọc ngày chính xác.
+- Giữ khóa dòng `FOR UPDATE` xuyên suốt lúc dựng PDF (`render_payment_receipt_pdf(..., print_count_override=...)`), mở `expose_headers` trên `main.py` và đặt nhãn tổng cộng tại cột `0` của vùng `SPAN` trên biểu mẫu ReportLab.
 
 ### v1.2
 
 #### Nội dung cũ
-Docstring `generate_next_document_no` ghi sai tiền tố ví dụ `'QD00000001'` thay cho `'QT00000001'`.
+- Qua rà soát mã nguồn và tài liệu mô hình, phát hiện docstring hàm `generate_next_document_no` ghi sai tiền tố ví dụ `'QD00000001'` thay cho `'QT00000001'`.
 
 #### Nội dung mới
-Commit `05e1ba3` (`12/12/2026`) chỉnh lại docstring `'QT00000001'` trong `models/payment.py`.
+- Hiệu chỉnh docstring hàm `generate_next_document_no` trong `models/payment.py` sang tiền tố ví dụ `'QT00000001'` để thống nhất với cấu hình bộ sinh mã `DONATION` của `DocumentCounter`.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần chốt đồng bộ thiết kế Backend khớp phiên bản ổn định cuối Sprint 3.
+- Thiết kế Backend cần được rà soát toàn diện về giao dịch ACID, khóa dòng PostgreSQL và hợp đồng API trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Xác nhận và hoàn tất đồng bộ Thiết kế Backend cụm Thu ngân Biên lai Công nợ tại `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `CASHIER_RECEIPTS_DEBTS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`).

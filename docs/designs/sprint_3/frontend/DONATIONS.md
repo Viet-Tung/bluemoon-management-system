@@ -58,15 +58,16 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Chưa có giao diện chính thức cho quản lý quỹ đóng góp tự nguyện (bản mẫu `1bb669f` đã bị dọn ở `fb3a1f4`).
+- Chưa có thiết kế giao diện chính thức cho phân hệ quản lý quỹ đóng góp tự nguyện; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
 
 #### Nội dung mới
-Commits `b57e9d4`, `140d0b3` (`07/12/2026`) và `2ce5c37` xây dựng hoàn chỉnh `DonationsPage.tsx`, tab `campaigns` trong `PortalPage.tsx` và gắn route phân quyền tại `App.tsx`/`Sidebar.tsx`.
+- Thiết lập thiết kế Frontend ban đầu cho cụm Quỹ Đóng góp Tự nguyện gồm màn hình quản trị `DonationsPage.tsx` (2 tab `campaigns` và `donations` kèm `createPortal` `.print-portal-root` in phiếu thu `QT...`), tab `campaigns` xem tổng hợp công khai trong `PortalPage.tsx`, và cấu hình tuyến đường phân quyền tại `App.tsx`/`Sidebar.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-Cần chốt đồng bộ tài liệu thiết kế Frontend khớp `HEAD`.
+- Thiết kế Frontend cần được rà soát đối chiếu đầy đủ trạng thái màn hình, phân quyền hiển thị và tích hợp API giữa `DonationsPage.tsx` và `PortalPage.tsx` trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Hoàn tất rà soát và đồng bộ Thiết kế Frontend cụm Quỹ Đóng góp Tự nguyện khớp 100% mã nguồn `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa thiết kế giao diện (`DonationsPage.tsx`, `PortalPage.tsx`) với đặc tả `DONATIONS.md`, thiết kế Backend tương ứng, hợp đồng API `docs/openapi.yaml` và yêu cầu tách biệt dữ liệu riêng tư `WL-026`.

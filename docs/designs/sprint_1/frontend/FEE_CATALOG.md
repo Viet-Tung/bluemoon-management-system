@@ -61,18 +61,18 @@ flowchart TD
 ### v1.0
 
 #### Nội dung cũ
-Frontend chưa có trang cấu hình danh mục khoản thu kết nối API `/fee-types` và bảo vệ vai trò.
+- Frontend chưa có trang cấu hình danh mục khoản thu kết nối API `/api/v1/fee-types` và cơ chế bảo vệ vai trò tuyến đường.
 
 #### Nội dung mới
-Xây dựng `FeeCatalogPage`, tích hợp `ApiClient` thực tế thay dữ liệu giả và bao bọc tuyến `/fee-catalog` bằng `RoleRoute(['ADMIN', 'ACCOUNTANT'])` (commits `2902803`, `c0632f1`, `92394d6`, `d81b49a`).
+- Xây dựng trang `FeeCatalogPage` (`/fee-catalog`) từ bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu lên tích hợp `ApiClient` kết nối thực tế với `/api/v1/fee-types`, đồng thời bọc tuyến đường bằng `RoleRoute(['ADMIN', 'ACCOUNTANT'])`.
 
 ### v1.1
 
 #### Nội dung cũ
-Danh sách khoản thu dùng kích thước trang nhỏ và chưa tích hợp hiển thị cột thu hộ `is_pass_through` cũng như quản lý biểu giá.
+- Danh sách khoản thu dùng kích thước trang nhỏ và chưa tích hợp hiển thị cột thu hộ `is_pass_through` cũng như quản lý biểu giá.
 
 #### Nội dung mới
-Nâng cấp `FeeCatalogPage` tại commit `67dd10f` lên `PAGE_SIZE = 50`, hiển thị `is_pass_through`, `current_unit_price` và mở modal đơn giá `RatesModal` (`US-14`).
+- Nâng cấp `FeeCatalogPage` hỗ trợ phân trang `PAGE_SIZE = 50`, bổ sung cột hiển thị `is_pass_through`, đơn giá hiện hành `current_unit_price` và mở modal quản lý biểu giá `RatesModal` (`US-14`).
 
 ### v1.2
 
@@ -82,4 +82,6 @@ Nâng cấp `FeeCatalogPage` tại commit `67dd10f` lên `PAGE_SIZE = 50`, hiể
 - Sau khi tạo khoản thu mới, các state `cycle`, `dueDay`, `unitLabel`, `isPassThrough`, `providerId` không được reset về mặc định.
 
 #### Nội dung mới
-Tích hợp danh sách nhà cung cấp dịch vụ (`1f5b297`), khắc phục triệt để tại commit `3b951db` (`BUG_FE_US_12_FEE_CATALOG_FORM_01`): lọc `activeProviders`, truyền `{ provider_id: null }` khi gỡ liên kết, reset toàn bộ 11 state form sau khi tạo mới và đồng bộ đặc tả `FEE_CATALOG.md v1.4`.
+- Tích hợp danh mục nhà cung cấp dịch vụ thu hộ (`ServiceProvider`) qua `ApiClient.getServiceProviders` và ánh xạ tên hiển thị qua `providerMap`.
+- Xử lý `BUG_FE_US_12_FEE_CATALOG_FORM_01`: lọc dropdown theo `activeProviders` (`is_active = true`), truyền chủ động `{ provider_id: null }` khi gỡ chọn nhà cung cấp trong modal chỉnh sửa, và reset toàn bộ 11 state form tạo mới về mặc định sau khi lưu thành công.
+- Rà soát đồng bộ thiết kế Frontend với đặc tả `FEE_CATALOG.md` (`v1.4`), `docs/openapi.yaml` và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

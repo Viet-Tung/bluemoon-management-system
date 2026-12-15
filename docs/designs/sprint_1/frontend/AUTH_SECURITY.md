@@ -63,24 +63,26 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Chưa có khung thành phần Frontend và lớp `ApiClient` cho bảo mật và sao lưu hệ thống.
+- Chưa có khung thành phần Frontend, lớp giao tiếp `ApiClient` và giao diện quản trị sao lưu hệ thống.
 
 #### Nội dung mới
-Thiết lập hệ thống design tokens (`d0f71ca`), khởi tạo `SystemBackupPage` ban đầu ở `53bfd3f` (đọc mảng `BackupJob[]` kèm delay mô phỏng `setTimeout`), sau đó thay bằng `ApiClient` REST `/api/v1` thực tế và nối phân trang `page: 1, page_size: 50` (commits `c0632f1`, `92394d6`).
+- Thiết lập hệ thống design tokens giao diện, lớp giao tiếp `ApiClient` REST `/api/v1` cùng thành phần định tuyến `ProtectedRoute`.
+- Khởi tạo `SystemBackupPage` (`/admin/backups`) từ bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu lên kết nối thực tế API `/api/v1/system/backups` với cấu hình tải trang ban đầu (`page: 1, page_size: 50`).
 
 ### v1.1
 
 #### Nội dung cũ
-Tuyến đường `/admin/backups` chưa được bao bọc bởi `RoleRoute` trên router chính `App.tsx`.
+- Tuyến đường `/admin/backups` chưa được bao bọc bởi `RoleRoute` trên router chính `App.tsx`.
 
 #### Nội dung mới
-Bổ sung `RoleRoute` với `roles={['ADMIN']}` bao quanh `<SystemBackupPage />` tại commit `d81b49a`.
+- Bổ sung `RoleRoute` với `roles={['ADMIN']}` bao quanh `<SystemBackupPage />` tại tuyến `/admin/backups` trong `App.tsx` để kiểm soát truy cập theo vai trò.
 
 ### v1.2
 
 #### Nội dung cũ
 - `SystemBackupPage` lấy cố định 50 bản ghi không có phân trang, hiển thị `jobs.length` làm tổng số và thiếu phân biệt đầy đủ badge trạng thái sao lưu.
-- Luồng xử lý `401` trong `ApiClient` cần thống nhất khi hết hạn phiên.
+- Luồng xử lý `401` trong `ApiClient` cần thống nhất khi hết hạn phiên JWT.
 
 #### Nội dung mới
-Cập nhật callback `onUnauthorized` cho `ApiClient` (`8947263`), hoàn thiện badge trạng thái `QUEUED`/`RUNNING`/`SUCCEEDED`/`FAILED` (`5b5cbe7`), bổ sung phân trang `PAGE_SIZE = 20` kèm hiển thị đúng `total` trên `SystemBackupPage` (`8746ca4`, `8884b88`; `BUG_FE_US_45_BACKUP_PAGINATION_03`) và đồng bộ đặc tả `AUTH_SECURITY.md v1.5`.
+- Xử lý `BUG_FE_US_45_BACKUP_PAGINATION_03`: nâng cấp `SystemBackupPage` sử dụng phân trang chuẩn `PAGE_SIZE = 20`, hiển thị đúng tổng số `total` từ API và hoàn thiện badge phân biệt 4 trạng thái `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`.
+- Chuẩn hóa callback `onUnauthorized` trong `ApiClient` để tự động xóa token và chuyển phiên về trạng thái đăng nhập lại khi nhận HTTP `401` (ngoại trừ `/auth/login`), kèm rà soát đồng bộ thiết kế Frontend với đặc tả `AUTH_SECURITY.md` (`v1.5`), `docs/openapi.yaml` và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

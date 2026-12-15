@@ -1,52 +1,56 @@
 openapi: 3.0.3
 info:
   title: BlueMoon API
-  version: 1.1.0
-  description: |-
-    Hợp đồng API của phần mềm quản lý và thu phí chung cư **Blue Moon** (Nhóm 18).
-    Thiết kế bám theo 47 User Story trong Kế hoạch dự án và khớp với CSDL `01_schema.sql`.
-    Mỗi thao tác có `x-user-stories` (truy vết về US) và `x-roles` (vai trò được phép gọi).
+  version: 2.0.0
+  description: |
+    Hợp đồng API của phần mềm quản lý và thu phí chung cư **Blue Moon** (Nhóm 18 — Phiên bản v1.0 thống nhất).
+    Thiết kế bám sát tài liệu bậc 0 (`Nhóm_18_Epic_User_story.xlsx`), Kế hoạch dự án (`Plan.tex` / `Plan.pdf`), Product Backlog (`PRODUCT_BACKLOG.md`) và CSDL `01_schema.sql`.
+    Mọi thao tác đều khai báo `x-user-stories` (truy vết đủ 47/47 US) và `x-roles` (phân quyền chặt chẽ 5 vai trò độc lập SoD).
 
     ## Quy ước chung
     - **Base URL** `/api/v1`. Dữ liệu JSON, UTF-8, tên trường `snake_case`.
     - **Xác thực** bằng JWT: header `Authorization: Bearer <token>`. Mọi endpoint đều cần token, trừ `POST /auth/login`.
-    - **Tiền** là số nguyên `int64`, đơn vị VNĐ (CSDL lưu `numeric(14,2)` nhưng luôn là số chẵn đồng). Server làm tròn đến đồng khi tính phí. Ngoại lệ duy nhất: `discount_value` của miễn giảm `PERCENT` (0-100, có thể lẻ).
+    - **Tiền** là số nguyên `int64`, đơn vị VNĐ (CSDL lưu `numeric(14,2)` nhưng luôn là số chẵn đồng). Ngoại lệ: `discount_value` của miễn giảm `PERCENT` (0–100).
     - **Ngày** dạng `YYYY-MM-DD`; **thời điểm** dạng ISO 8601 có múi giờ (`2026-11-05T09:30:00+07:00`).
-    - **Phân trang** bằng `page` (từ 1) và `page_size` (mặc định 20, tối đa 100). Mọi danh sách trả về `{items, page, page_size, total}`.
-    - **Xuất file**: tham số `format` nhận `json` (mặc định), `xlsx`, `pdf`. File trả về dạng nhị phân kèm `Content-Disposition`.
-    - **Không xóa vật lý**: thao tác "xóa" là xóa logic, "hủy", hoặc "ngừng áp dụng".
-    - **Danh tính người thao tác** (`collected_by`, `created_by`, `approved_by`, `recorded_by`...) luôn lấy từ token, không nhận từ client.
-    - **Idempotency**: `POST /payments` bắt buộc có header `Idempotency-Key` để bấm đúp không tạo hai biên lai. Server cần lưu key (kèm mã băm nội dung) cùng biên lai.
+    - **Phân trang**: các danh sách phân trang trả về `PageMeta` (`{items, page, page_size, total, total_pages}`) theo `page` (từ 1) và `page_size` (mặc định 20, tối đa 100). Riêng danh mục tham chiếu tĩnh/ngắn (`GET /roles`, `GET /fee-types/{id}/rates`, `GET /cashier/search`, `GET /temporary-stays/expiring`) trả về mảng trực tiếp.
+    - **Xuất file**: tham số `format` nhận `json` (mặc định), `xlsx`, `pdf`. File nhị phân kèm `Content-Disposition`.
+    - **Không xóa vật lý (No Hard Delete)**: mọi thao tác ngừng/xóa là xóa mềm, `hủy` hoặc `ngừng áp dụng` (`INACTIVE`).
+    - **Danh tính người thao tác** (`collected_by`, `created_by`, `approved_by`, `recorded_by`...) luôn lấy từ JWT token, không nhận từ client.
+    - **Idempotency & ACID**: `POST /payments`, `POST /utility-payments` và `POST /donations` bắt buộc có header `Idempotency-Key`; import Excel, tính phí, thu tiền, thu hộ và hủy giao dịch thực thi trong 1 transaction ACID.
 
-    ## Lỗi
-    Mọi lỗi trả về cùng một cấu trúc `Error`. Mọi endpoint (trừ login) đều khai báo `401`, `403`, `500`; `403` đồng thời ghi audit log `ACCESS_DENIED`.
+    ## Quy chuẩn Lỗi
+    Mọi lỗi trả về cấu trúc `Error`. Mọi truy cập trái vai trò hoặc vượt phạm vi hộ trả về `HTTP 403` (mã lỗi `FORBIDDEN`) và tự động ghi audit log bảo mật (sự kiện `ACCESS_DENIED`, `AC-33.2`, `AC-44.2`).
 
     | HTTP | `code` | Ý nghĩa |
     |---|---|---|
-    | 400 | `VALIDATION_ERROR`, `WRONG_OLD_PASSWORD` | Dữ liệu sai định dạng, `details` chỉ rõ từng trường |
-    | 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS` | Chưa đăng nhập / sai mật khẩu |
-    | 403 | `FORBIDDEN`, `PASSWORD_CHANGE_REQUIRED` | Sai quyền / phải đổi mật khẩu lần đầu |
-    | 404 | `NOT_FOUND` | Không có bản ghi (cư dân gọi dữ liệu hộ khác nhận 404, chống IDOR) |
-    | 409 | mã cụ thể, ví dụ `DUPLICATE_CCCD`, `DUPLICATE_APARTMENT_CODE`, `HEAD_ALREADY_EXISTS`, `DEBT_NOT_SETTLED`, `PERIOD_HAS_PAYMENTS`, `PERIOD_CLOSED`, `RATE_OVERLAP`, `IDEMPOTENCY_KEY_REUSED`, `ALREADY_CANCELLED` | Vi phạm ràng buộc nghiệp vụ; danh sách mã có thể gặp ghi ở từng thao tác |
-    | 422 | `IMPORT_FAILED` | File import có dòng lỗi, đã rollback toàn bộ |
-    | 423 | `ACCOUNT_LOCKED` | Sai mật khẩu 5 lần, khóa 15 phút (AC-28.2) |
+    | 400 | `VALIDATION_ERROR`, `WRONG_OLD_PASSWORD`, `SAME_AS_OLD_PASSWORD` | Dữ liệu sai định dạng, sai mật khẩu cũ, hoặc mật khẩu mới trùng mật khẩu cũ |
+    | 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS` | Chưa đăng nhập / token hết hạn / sai thông tin đăng nhập |
+    | 403 | `FORBIDDEN`, `PASSWORD_CHANGE_REQUIRED`, `ADMIN_LOCKED` | Trái vai trò, truy cập hộ khác (ghi audit `ACCESS_DENIED`), tài khoản bị Admin khóa (`AC-28.4`), hoặc bắt buộc đổi mật khẩu lần đầu |
+    | 404 | `NOT_FOUND` | Không tìm thấy bản ghi |
+    | 409 | `DUPLICATE_USERNAME`, `DUPLICATE_EMAIL`, `CANNOT_CHANGE_OWN_ROLE`, `CANNOT_LOCK_SELF`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_APARTMENT_CODE`, `APARTMENT_OCCUPIED`, `DUPLICATE_HOUSEHOLD_CODE`, `HEAD_ALREADY_EXISTS`, `DEBT_NOT_SETTLED`, `DEBT_CONFIRMATION_REQUIRED`, `HOUSEHOLD_HAS_NO_APARTMENT`, `INVALID_HEAD_CANDIDATE`, `HOUSEHOLD_INACTIVE`, `DUPLICATE_CCCD`, `CANNOT_DELETE_HEAD`, `INVALID_RESIDENT_STATUS`, `HEAD_CANNOT_LEAVE`, `STAY_PERIOD_OVERLAP`, `ABSENCE_PERIOD_OVERLAP`, `RESIDENT_NOT_PERMANENT`, `ALREADY_ENDED`, `REQUEST_ALREADY_PROCESSED`, `DUPLICATE_FEE_CODE`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`, `RATE_OVERLAP`, `EXEMPTION_OVERLAP`, `INVALID_EXEMPTION_STATUS`, `ALREADY_REVOKED`, `DUPLICATE_PROVIDER`, `ALREADY_RECONCILED`, `DUPLICATE_PLATE`, `DUPLICATE_PERIOD`, `PERIOD_HAS_PAYMENTS`, `PERIOD_CLOSED`, `PERIOD_NOT_GENERATED`, `DUPLICATE_READING`, `INVALID_FEE_TYPE_METHOD`, `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`, `UTILITY_BILL_ALREADY_PAID`, `TARIFF_NOT_CONFIGURED`, `IDEMPOTENCY_KEY_REUSED`, `ALLOCATION_EXCEEDS_DEBT`, `ALLOCATION_EXCEEDS_AMOUNT`, `OVERPAYMENT_CONFIRMATION_REQUIRED`, `CREDIT_ALREADY_APPLIED`, `ALREADY_CANCELLED`, `PAYMENT_CANCELLED`, `DONATION_CANCELLED`, `DUPLICATE_SETTLEMENT`, `DUPLICATE_CAMPAIGN_CODE`, `ALREADY_CLOSED`, `CAMPAIGN_CLOSED`, `BACKUP_NOT_SUCCEEDED`, `RESTORE_IN_PROGRESS` | Xung đột trạng thái hoặc ràng buộc nghiệp vụ |
+    | 422 | `IMPORT_FAILED` | File import Excel có dòng lỗi, rollback toàn bộ giao dịch |
+    | 423 | `ACCOUNT_LOCKED` | Sai mật khẩu 5 lần liên tiếp, khóa tạm thời 15 phút (`AC-28.3`) |
+    | 500 | `INTERNAL_ERROR` | Lỗi hệ thống nội bộ |
 
-    ## Ma trận phân quyền (RBAC)
-    Hệ thống có 4 vai trò: `ADMIN` (Quản trị hệ thống kiêm Ban quản trị - BQT), `ACCOUNTANT` (Kế toán), `TREASURER` (Thủ quỹ), `RESIDENT` (Cư dân).
-    Cư dân **chỉ** gọi các endpoint `/portal/*`; định danh hộ lấy từ token, không nhận `household_id` từ client (chống IDOR, AC-44.2).
+    ## Ma trận phân quyền (RBAC — 5 Vai trò Độc lập SoD)
+    Hệ thống tách bạch **5 vai trò**: `ADMIN` (Quản trị kỹ thuật), `BQT` (Ban quản trị tòa nhà), `ACCOUNTANT` (Kế toán), `TREASURER` (Thủ quỹ), `RESIDENT` (Cư dân).
+    Cư dân chỉ truy cập `/portal/*` của chính hộ mình; truy cập hộ khác hoặc API nội bộ bị chặn `403` và ghi log (`AC-33.2`, `AC-44.2`).
 
-    | Nhóm chức năng | ADMIN | ACCOUNTANT | TREASURER | RESIDENT |
-    |---|:-:|:-:|:-:|:-:|
-    | Người dùng, phân quyền, audit log, sao lưu | ✔ | | | |
-    | Căn hộ, hộ, nhân khẩu, biến động, tạm trú/vắng, phương tiện | ✔ | xem | | |
-    | Import dữ liệu, duyệt đề nghị chỉnh sửa | ✔ | | | |
-    | Danh mục khoản thu, đơn giá, miễn giảm, thu hộ, kỳ thu, chỉ số điện nước | ✔ | ✔ | | |
-    | Thu tiền, xem và in biên lai | | ✔ | ✔ | |
-    | Hủy biên lai | ✔ | ✔ | | |
-    | Quỹ vận động tự nguyện | ✔ | ✔ | ✔ | |
-    | Báo cáo công nợ và doanh thu | ✔ | ✔ | | |
-    | Báo cáo nhân khẩu, dashboard | ✔ | | | |
-    | Cổng cư dân `/portal/*` | | | | ✔ |
+    | Nhóm chức năng | ADMIN | BQT | ACCOUNTANT | TREASURER | RESIDENT |
+    |---|:-:|:-:|:-:|:-:|:-:|
+    | Đăng nhập/xuất & Đổi mật khẩu (`US-28, 29`) | ✔ | ✔ | ✔ | ✔ | ✔ |
+    | Tài khoản, phân quyền 5 vai trò, Audit Log, Sao lưu/Phục hồi (`US-30..32, 45`) | ✔ | | | | |
+    | Căn hộ, hộ, nhân khẩu, Import, Duyệt sửa, Phương tiện (`US-01..06, 34, 36`) | | ✔ | xem căn hộ/hộ/xe (không xem CCCD/nhân khẩu) | | xem hộ/xe & gửi đề nghị |
+    | Biến động, Tạm trú/vắng, Cảnh báo, Lịch sử, Báo cáo Công an `DOC-03` (`US-07..11`) | | ✔ | | | xem hộ mình (`US-33`) |
+    | Danh mục khoản thu, đơn giá, chu kỳ, chỉ số, kỳ thu, giấy báo, đối soát (`US-12..15, 17, 37..39, 47`) | | xem | ✔ (thu hộ tách kỳ thu) | | xem giấy báo, chỉ số & thu hộ hộ mình |
+    | Chính sách miễn giảm (`US-16`) | | duyệt/thu hồi/xem | lập đề xuất/xem | | |
+    | Tìm kiếm quầy (`US-18`) vs Tìm kiếm đa tiêu chí Omnibox (`US-23`) | | ✔ (`US-23`) | ✔ (`US-18, 23` không CCCD) | ✔ (`US-18` only) | |
+    | Thu tiền quầy/CK (gồm thu hộ tách kỳ), in biên lai (`US-19, 20, 39`) | | | ✔ (CK, xem & in) | ✔ (quầy) | tải biên lai hộ mình |
+    | Hủy giao dịch thu tiền / phiếu đóng góp (`US-22, 41`) | | | ✔ | | |
+    | Quỹ tự nguyện: đợt vận động & quyết toán (`US-40, 42`); đóng góp (`US-41`) | | xem tổng hợp | ✔ | xem đợt mở & thu góp | xem đợt mở/đóng & hộ mình |
+    | Công nợ, báo cáo thu, xuất Excel/PDF (`US-21, 24..26`) | | ✔ | ✔ | | xem nợ hộ mình |
+    | Thống kê dân số (`US-27`) & Dashboard điều hành (`US-43, 09`) | | ✔ (đầy đủ) | ✔ (`US-43` tài chính only) | | |
+    | Cổng cư dân `/portal/*` (`US-33..35, 40, 41, 47`) | | | | | ✔ |
   contact:
     name: Nhóm 18 - BlueMoon
 servers:
@@ -78,11 +82,11 @@ tags:
 - name: Fee catalog
   description: Khoản thu, đơn giá, miễn giảm
 - name: Service providers
-  description: Thu hộ và đối soát nhà cung cấp
+  description: Thu hộ tiện ích (điện, nước, internet), chỉ số, hóa đơn thu hộ và đối soát nhà cung cấp (tách biệt kỳ thu bắt buộc)
 - name: Vehicles
   description: Phương tiện
 - name: Billing
-  description: Kỳ thu, giấy báo, chỉ số điện nước
+  description: Kỳ thu bắt buộc, giấy báo nộp phí bắt buộc
 - name: Cashier
   description: Thu ngân, biên lai
 - name: Donations
@@ -98,11 +102,13 @@ paths:
       - Auth
       summary: Đăng nhập
       operationId: login
-      description: Sai mật khẩu 5 lần liên tiếp thì khóa 15 phút (AC-28.2). Nếu `user.must_change_password = true`,
-        client phải đổi mật khẩu trước khi dùng các endpoint khác.
+      description: Trả JWT token và thông tin người dùng. Sai 5 lần liên tiếp khóa tạm 15 phút (423 `ACCOUNT_LOCKED`, AC-28.3);
+        tài khoản bị Admin khóa vô hiệu trả 403 `ADMIN_LOCKED` (AC-28.4); buộc đổi mật khẩu lần đầu có thể trả cờ hoặc yêu
+        cầu đổi mật khẩu (AC-30.1).
       security: []
       x-user-stories:
       - US-28
+      - US-44
       x-roles:
       - public
       requestBody:
@@ -122,6 +128,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '423':
           $ref: '#/components/responses/Locked'
         '500':
@@ -175,10 +183,11 @@ paths:
       - Auth
       summary: Đổi mật khẩu cá nhân
       operationId: changePassword
-      description: Cho phép cả khi đang ở trạng thái `PASSWORD_CHANGE_REQUIRED`. Sai mật khẩu cũ trả `400 WRONG_OLD_PASSWORD`
-        (không dùng 401 để tránh client tự đăng xuất).
+      description: Kiểm tra mật khẩu cũ (`WRONG_OLD_PASSWORD`), từ chối mật khẩu mới trùng mật khẩu cũ (`SAME_AS_OLD_PASSWORD`,
+        AC-29.3), yêu cầu >= 8 ký tự gồm chữ và số (AC-29.1).
       x-user-stories:
       - US-29
+      - US-44
       x-roles:
       - all
       requestBody:
@@ -269,10 +278,12 @@ paths:
       - Users
       summary: Tạo tài khoản nhân sự
       operationId: createUser
-      description: Chỉ tạo tài khoản nhân sự (ADMIN, ACCOUNTANT, TREASURER). Tài khoản `RESIDENT` do hệ thống tự
-        sinh khi tạo hộ (D-12).
+      description: Chỉ ADMIN mới được tạo tài khoản nhân sự (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`). Tài khoản `RESIDENT`
+        do hệ thống tự sinh khi BQT tạo hộ (D-12).
       x-user-stories:
       - US-30
+      - US-29
+      - US-31
       x-roles:
       - ADMIN
       requestBody:
@@ -295,7 +306,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_USERNAME`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_USERNAME`, `DUPLICATE_EMAIL`, `ROLE_TYPE_MISMATCH`'
           content:
             application/json:
               schema:
@@ -361,16 +372,23 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_EMAIL`, `CANNOT_LOCK_SELF`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /users/{userId}/role:
     put:
       tags:
       - Users
-      summary: Gán hoặc thu hồi vai trò
+      summary: Gán hoặc đổi vai trò nhân sự
       operationId: setUserRole
-      description: Không được gán vai trò `RESIDENT` cho tài khoản nhân sự và ngược lại. Ghi audit log.
+      description: Không được gán vai trò `RESIDENT` cho tài khoản nhân sự và ngược lại (`409 ROLE_TYPE_MISMATCH`, AC-30.5). Quyền hạn mới có hiệu lực ngay ở thao tác kế tiếp (AC-30.4) và ghi audit log.
       x-user-stories:
+      - US-30
       - US-31
       x-roles:
       - ADMIN
@@ -398,7 +416,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `CANNOT_CHANGE_OWN_ROLE`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `CANNOT_CHANGE_OWN_ROLE`, `ROLE_TYPE_MISMATCH`'
           content:
             application/json:
               schema:
@@ -411,6 +429,7 @@ paths:
       - Users
       summary: Khóa tài khoản
       operationId: lockUser
+      description: Chấm dứt hiệu lực đăng nhập ngay lập tức (thu hồi phiên hiện tại) trong khi giữ nguyên toàn bộ dữ liệu lịch sử (AC-30.2).
       x-user-stories:
       - US-30
       x-roles:
@@ -597,6 +616,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BackupJobPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -612,7 +633,7 @@ paths:
       x-user-stories:
       - US-01
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -651,7 +672,7 @@ paths:
       x-user-stories:
       - US-01
       x-roles:
-      - ADMIN
+      - BQT
       requestBody:
         required: true
         content:
@@ -688,7 +709,7 @@ paths:
       x-user-stories:
       - US-01
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -716,7 +737,7 @@ paths:
       x-user-stories:
       - US-01
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -740,6 +761,13 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `APARTMENT_OCCUPIED` (chặn vô hiệu hóa căn hộ đang có hộ
+            cư trú)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /households:
@@ -751,7 +779,7 @@ paths:
       x-user-stories:
       - US-01
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -788,12 +816,12 @@ paths:
       - Households
       summary: Tạo hộ gia đình mới (tự động sinh tài khoản cư dân - D-12)
       operationId: createHousehold
-      description: '`apartment_id` có thể bỏ trống nếu hộ sẽ nhận căn hộ qua `POST /households/{id}/transfer`. Có
-        thể gửi kèm `head` để tạo luôn chủ hộ.'
+      description: Tạo hộ mới gắn với căn hộ `apartment_id` và nhân khẩu chủ hộ `head`, đồng thời tự động sinh tài khoản Cư dân đại diện kèm mật khẩu tạm buộc đổi lần đầu (AC-01.1, D-12).
       x-user-stories:
       - US-01
+      - US-30
       x-roles:
-      - ADMIN
+      - BQT
       requestBody:
         required: true
         content:
@@ -813,9 +841,11 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_HOUSEHOLD_CODE`, `APARTMENT_OCCUPIED`,
-            `DUPLICATE_CCCD`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_HOUSEHOLD_CODE`, `APARTMENT_OCCUPIED`, `DUPLICATE_CCCD`
+            (kèm Mã căn hộ đang giữ trong `details` theo AC-05.2)'
           content:
             application/json:
               schema:
@@ -831,7 +861,7 @@ paths:
       x-user-stories:
       - US-01
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -858,7 +888,7 @@ paths:
       x-user-stories:
       - US-02
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -890,11 +920,11 @@ paths:
       - Households
       summary: Ngừng quản lý hộ
       operationId: deactivateHousehold
-      description: Chỉ được ngừng khi hộ không còn công nợ. Hộ chuyển sang `INACTIVE`, không xóa dữ liệu.
+      description: Ngừng quản lý hộ (chuyển `INACTIVE`, không xóa dữ liệu; đóng tài khoản Cư dân, phương tiện, gói cước tiện ích `utility_subscriptions`, miễn giảm và đề nghị đang mở trong khi giữ lịch sử thu phí & cư trú — AC-03.1). Nếu hộ còn công nợ phí bắt buộc (`confirm_with_debt = false`) hoặc còn Số dư có (`confirm_with_balance = false`), hệ thống cảnh báo số tiền công nợ / Số dư có còn lại trong `details` và trả `409 DEBT_CONFIRMATION_REQUIRED` để yêu cầu xác nhận (AC-03.2, AC-03.3).
       x-user-stories:
-      - US-02
+      - US-03
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -919,7 +949,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DEBT_NOT_SETTLED`'
+          description: 'Cảnh báo công nợ cần xác nhận hoặc xung đột. Mã `code`: `DEBT_CONFIRMATION_REQUIRED`, `ALREADY_INACTIVE`'
           content:
             application/json:
               schema:
@@ -930,14 +960,15 @@ paths:
     post:
       tags:
       - Households
-      summary: Chuyển nhượng căn hộ từ hộ này sang hộ mới
+      summary: Chuyển nhượng căn hộ từ hộ này sang hộ mới (nguyên tử 1 bước)
       operationId: transferHousehold
-      description: '`{id}` là hộ đang giữ căn hộ. Kết thúc `apartment_occupancies` của hộ cũ và mở bản ghi mới cho
-        `new_household_id` tại `effective_date`. Hộ cũ phải hết công nợ.'
+      description: Chuyển nhượng căn hộ sang hộ mới tại `effective_date` trong 1 transaction ACID (AC-02.3). Bắt buộc hộ cũ đã tất toán hết công nợ phí bắt buộc (= 0) và Số dư có (= 0) (`409 DEBT_NOT_SETTLED`, AC-02.4, D-06); đóng hồ sơ hộ cũ cùng nhân khẩu, tài khoản Cư dân, xe đăng ký, gói cước tiện ích `utility_subscriptions`, miễn giảm và đề nghị đang mở; đồng thời tạo hộ mới, chủ hộ mới và tài khoản Cư dân mới gắn với căn hộ và trả về `HouseholdCreated` kèm `resident_account`.
       x-user-stories:
+      - US-02
       - US-03
+      - US-30
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -948,11 +979,11 @@ paths:
               $ref: '#/components/schemas/HouseholdTransferRequest'
       responses:
         '200':
-          description: OK
+          description: OK, trả về hộ mới nhận căn hộ kèm tài khoản Cư dân mới khởi tạo
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Household'
+                $ref: '#/components/schemas/HouseholdCreated'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -962,7 +993,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DEBT_NOT_SETTLED`, `APARTMENT_OCCUPIED`, `HOUSEHOLD_HAS_NO_APARTMENT`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DEBT_NOT_SETTLED`, `HOUSEHOLD_HAS_NO_APARTMENT`, `HOUSEHOLD_INACTIVE`, `DUPLICATE_HOUSEHOLD_CODE`, `DUPLICATE_CCCD`'
           content:
             application/json:
               schema:
@@ -973,13 +1004,13 @@ paths:
     put:
       tags:
       - Households
-      summary: Đổi chủ hộ
+      summary: Đổi chủ hộ nội bộ
       operationId: changeHouseholdHead
-      description: Hạ chủ hộ cũ và nâng nhân khẩu mới trong cùng một giao dịch. Ghi audit `CHANGE_HEAD`.
+      description: Hạ chủ hộ cũ và nâng nhân khẩu thường trú khác đang cư trú trong hộ (yêu cầu hộ có >= 2 nhân khẩu thường trú) làm chủ hộ mới trong cùng transaction (AC-02.2). Giữ nguyên công nợ và Số dư có của hộ (D-06), cập nhật thông tin đại diện tài khoản Cư dân (D-12), cho phép cập nhật quan hệ các thành viên còn lại và ghi audit `CHANGE_HEAD`.
       x-user-stories:
-      - US-05
+      - US-02
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1003,18 +1034,26 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `INVALID_HEAD_CANDIDATE`, `HOUSEHOLD_INACTIVE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /households/{id}/credit:
     get:
       tags:
       - Households
-      summary: Số dư có (nộp thừa) của hộ
+      summary: Số dư có (bù trừ kỳ thu) của hộ
       operationId: getHouseholdCredit
       x-user-stories:
+      - US-02
+      - US-03
       - US-19
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       - TREASURER
       parameters:
@@ -1040,11 +1079,12 @@ paths:
       - Residents
       summary: Danh sách nhân khẩu trong hộ
       operationId: listResidents
+      description: Chỉ `BQT` được phép xem danh sách nhân khẩu chi tiết (chứa CCCD, ngày sinh, nơi thường trú). Vai trò `ACCOUNTANT` bị từ chối `403 FORBIDDEN` kèm log bảo mật theo NFR-011/AC-23.5 (Kế toán dùng `member_count` trên `Household` để phục vụ tính phí).
       x-user-stories:
       - US-06
+      - US-05
       x-roles:
-      - ADMIN
-      - ACCOUNTANT
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       - $ref: '#/components/parameters/Page'
@@ -1061,7 +1101,7 @@ paths:
           - DA_QUA_DOI
       - name: include_deleted
         in: query
-        description: Bao gồm cả nhân khẩu đã xóa logic (chỉ ADMIN)
+        description: Bao gồm nhân khẩu đã xóa mềm
         schema:
           type: boolean
           default: false
@@ -1072,6 +1112,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ResidentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1085,11 +1127,12 @@ paths:
       - Residents
       summary: Thêm nhân khẩu mới
       operationId: createResident
-      description: '`cccd` được phép trống nếu nhân khẩu dưới 14 tuổi (AC-05.3), ngược lại bắt buộc.'
+      description: '`cccd` là bắt buộc; đối với trẻ nhỏ chưa được cấp định danh thì được phép để trống kèm bắt buộc chọn/nhập `no_cccd_reason` (D-08, AC-05.3).'
       x-user-stories:
       - US-05
+      - US-07
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1114,7 +1157,8 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_CCCD`, `HEAD_ALREADY_EXISTS`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_CCCD` (trả `details` kèm mã hộ/căn hộ đang giữ
+            theo AC-05.2), `HEAD_ALREADY_EXISTS`, `HOUSEHOLD_INACTIVE`'
           content:
             application/json:
               schema:
@@ -1127,11 +1171,12 @@ paths:
       - Residents
       summary: Chi tiết nhân khẩu
       operationId: getResident
+      description: Chỉ `BQT` được xem hồ sơ chi tiết nhân khẩu (chứa CCCD, ngày sinh). `ACCOUNTANT` bị từ chối `403 FORBIDDEN` kèm log bảo mật (NFR-011, AC-23.5).
       x-user-stories:
       - US-06
+      - US-05
       x-roles:
-      - ADMIN
-      - ACCOUNTANT
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       responses:
@@ -1157,7 +1202,7 @@ paths:
       x-user-stories:
       - US-06
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1182,7 +1227,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_CCCD`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_CCCD` (trả `details` kèm hộ đang giữ theo AC-05.2)'
           content:
             application/json:
               schema:
@@ -1197,7 +1242,7 @@ paths:
       x-user-stories:
       - US-06
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       - name: reason
@@ -1226,6 +1271,7 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+      description: Xóa mềm (vô hiệu hóa, không xóa vật lý) nhân khẩu không phải chủ hộ và ghi Audit Log (AC-06.1, AC-06.2).
   /residents/{id}/events:
     get:
       tags:
@@ -1233,21 +1279,22 @@ paths:
       summary: Lịch sử biến động của nhân khẩu
       operationId: listResidencyEvents
       x-user-stories:
-      - US-11
+      - US-10
       x-roles:
-      - ADMIN
-      - ACCOUNTANT
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ResidencyEvent'
+                $ref: '#/components/schemas/ResidencyEventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1261,12 +1308,12 @@ paths:
       - Residents
       summary: Ghi nhận biến động nhân khẩu (đến, đi, sinh, mất, trở về)
       operationId: createResidencyEvent
-      description: Biến động `TAM_TRU` và `TAM_VANG` được sinh tự động khi gọi các endpoint tạm trú, tạm vắng nên
-        không gửi ở đây.
+      description: Biến động `TAM_TRU` và `TAM_VANG` được sinh tự động khi gọi các endpoint tạm trú, tạm vắng nên không gửi
+        ở đây.
       x-user-stories:
       - US-07
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1290,6 +1337,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `INVALID_RESIDENT_STATUS`, `HEAD_CANNOT_LEAVE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /temporary-stays:
@@ -1301,7 +1354,7 @@ paths:
       x-user-stories:
       - US-08
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
@@ -1341,7 +1394,7 @@ paths:
       x-user-stories:
       - US-08
       x-roles:
-      - ADMIN
+      - BQT
       requestBody:
         required: true
         content:
@@ -1361,18 +1414,27 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `STAY_PERIOD_OVERLAP` (AC-08.5)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /temporary-stays/expiring:
     get:
       tags:
       - Temporary stays
-      summary: Cảnh báo tạm trú và tạm vắng sắp hết hạn (<= 15 ngày)
+      summary: Cảnh báo tạm trú và tạm vắng sắp hết hạn (<= 15 ngày) hoặc đã quá hạn
       operationId: listExpiringStays
+      description: Liệt kê các hồ sơ tạm trú và tạm vắng còn <= 15 ngày hết hạn (`AC-09.1`) và các hồ sơ đã quá hạn nhưng chưa được gia hạn hoặc báo về (`is_overdue = true`, kèm `days_overdue`, `AC-09.2`).
       x-user-stories:
       - US-09
       x-roles:
-      - ADMIN
+      - BQT
       responses:
         '200':
           description: OK
@@ -1388,6 +1450,49 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+  /temporary-stays/{id}:
+    patch:
+      tags:
+      - Temporary stays
+      summary: Cập nhật / gia hạn hồ sơ tạm trú
+      operationId: updateTemporaryStay
+      description: Cho phép BQT chỉnh sửa hoặc gia hạn thời hạn tạm trú (`end_date >= start_date`, AC-08.2, AC-09.2) và ghi nhận lịch sử/Audit Log.
+      x-user-stories:
+      - US-08
+      - US-09
+      x-roles:
+      - BQT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemporaryStayUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemporaryStay'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `STAY_PERIOD_OVERLAP`, `ALREADY_ENDED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /temporary-stays/{id}/end:
     post:
       tags:
@@ -1397,7 +1502,7 @@ paths:
       x-user-stories:
       - US-08
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       responses:
@@ -1428,9 +1533,9 @@ paths:
       summary: Danh sách tạm vắng
       operationId: listTemporaryAbsences
       x-user-stories:
-      - US-10
+      - US-08
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
@@ -1440,6 +1545,7 @@ paths:
           type: string
           enum:
           - ACTIVE
+          - EXPIRED
           - ENDED
           - RETURNED
       - name: resident_id
@@ -1468,9 +1574,9 @@ paths:
       summary: Đăng ký tạm vắng cho nhân khẩu
       operationId: createTemporaryAbsence
       x-user-stories:
-      - US-10
+      - US-08
       x-roles:
-      - ADMIN
+      - BQT
       requestBody:
         required: true
         content:
@@ -1490,6 +1596,58 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ABSENCE_PERIOD_OVERLAP`, `RESIDENT_NOT_PERMANENT` (AC-08.3,
+            AC-08.5)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /temporary-absences/{id}:
+    patch:
+      tags:
+      - Temporary stays
+      summary: Cập nhật / gia hạn hồ sơ tạm vắng
+      operationId: updateTemporaryAbsence
+      description: Cho phép BQT chỉnh sửa hoặc gia hạn thời hạn tạm vắng (`end_date >= start_date`, AC-08.2, AC-09.2) và ghi Audit Log.
+      x-user-stories:
+      - US-08
+      - US-09
+      x-roles:
+      - BQT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemporaryAbsenceUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemporaryAbsence'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ABSENCE_PERIOD_OVERLAP`, `ALREADY_ENDED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /temporary-absences/{id}/return:
@@ -1499,9 +1657,9 @@ paths:
       summary: Ghi nhận cư dân báo về sớm
       operationId: returnTemporaryAbsence
       x-user-stories:
-      - US-10
+      - US-08
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1539,12 +1697,13 @@ paths:
       - Import
       summary: Import dữ liệu từ Excel
       operationId: importExcel
-      description: 'Chạy trong một giao dịch: có bất kỳ dòng lỗi nào thì rollback toàn bộ và trả `422 IMPORT_FAILED`
-        kèm danh sách lỗi theo dòng trong `details`.'
+      description: Xác nhận nhập chính thức file Excel mẫu DOC-01 trong 1 transaction ACID duy nhất (AC-04.3, AC-04.4). Nếu bất kỳ
+        dòng nào lỗi, rollback toàn bộ và trả `422 IMPORT_FAILED` (AC-04.2).
       x-user-stories:
       - US-04
+      - US-46
       x-roles:
-      - ADMIN
+      - BQT
       requestBody:
         required: true
         content:
@@ -1579,11 +1738,14 @@ paths:
     get:
       tags:
       - Portal
-      summary: Xem thông tin hộ và nhân khẩu của mình
+      summary: Xem thông tin căn hộ, hộ, nhân khẩu, tạm trú/vắng, biến động và phương tiện của mình
       operationId: getPortalHousehold
-      description: Hộ được xác định từ token, không nhận `household_id` từ client.
+      description: Hộ được xác định từ token, không nhận `household_id` từ client. Bao gồm hồ sơ căn hộ/hộ, nhân khẩu, tạm trú, tạm vắng, lịch sử biến động cư trú và phương tiện của chính hộ mình (AC-33.1).
       x-user-stories:
       - US-33
+      - US-08
+      - US-10
+      - US-36
       x-roles:
       - RESIDENT
       responses:
@@ -1607,6 +1769,7 @@ paths:
       operationId: getPortalInvoices
       x-user-stories:
       - US-35
+      - US-15
       x-roles:
       - RESIDENT
       parameters:
@@ -1619,6 +1782,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PortalInvoicePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1645,6 +1810,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1657,9 +1824,12 @@ paths:
       - Portal
       summary: Tải biên lai PDF của hộ mình
       operationId: getPortalPaymentReceipt
-      description: Biên lai không thuộc hộ của token trả `404`.
+      description: Tải biên lai PDF của chính hộ mình (AC-35.4). Nếu cư dân truy cập biên lai của hộ khác trả `403 FORBIDDEN` và ghi
+        nhật ký bảo mật (AC-33.2, AC-44.2).
       x-user-stories:
       - US-20
+      - US-35
+      - US-44
       x-roles:
       - RESIDENT
       parameters:
@@ -1683,6 +1853,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `PAYMENT_CANCELLED` (biên lai đã bị hủy)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /portal/donation-campaigns:
@@ -1691,14 +1867,23 @@ paths:
       - Portal
       summary: Xem các đợt vận động (chỉ tổng hợp)
       operationId: listPortalCampaigns
-      description: Chỉ trả tổng số tiền của đợt, không trả số tiền hay danh tính hộ khác (WL-026).
+      description: Trả về các đợt vận động đang mở (`ACTIVE`) hoặc đã kết thúc (`CLOSED`) cùng tổng số tiền chung của đợt; tuyệt đối không trả số tiền hay danh tính đóng góp của hộ khác (AC-41.3, Ma trận phân quyền).
       x-user-stories:
       - US-40
+      - US-41
       x-roles:
       - RESIDENT
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        description: Lọc theo trạng thái đợt (`ACTIVE`, `CLOSED`)
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - CLOSED
       responses:
         '200':
           description: OK
@@ -1706,6 +1891,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DonationCampaignPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1732,6 +1919,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChangeRequestPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1766,8 +1955,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+      description: Gửi đề nghị chỉnh sửa thông tin hộ/nhân khẩu hoặc bổ sung nhân khẩu mới (không cho phép sửa `area_m2`,
+        `code`, `apartment_code`, `household_code`, `apartment_id` theo AC-34.4). Kiểm tra trùng CCCD được thực hiện khi BQT xét duyệt (`AC-34.5`) để không lộ CCCD hộ khác (`NFR-011`). Nếu gửi `resident_id` không thuộc hộ mình trả `403 FORBIDDEN` và ghi log bảo mật (AC-33.2, AC-44.2).
   /change-requests:
     get:
       tags:
@@ -1777,7 +1970,7 @@ paths:
       x-user-stories:
       - US-34
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
@@ -1814,7 +2007,7 @@ paths:
       x-user-stories:
       - US-34
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       responses:
@@ -1824,6 +2017,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChangeRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1847,7 +2042,7 @@ paths:
       x-user-stories:
       - US-34
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1888,7 +2083,7 @@ paths:
       x-user-stories:
       - US-12
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -1926,8 +2121,9 @@ paths:
       operationId: createFeeType
       x-user-stories:
       - US-12
+      - US-14
+      - US-15
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       requestBody:
         required: true
@@ -1949,7 +2145,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_FEE_CODE`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_FEE_CODE`, `DUPLICATE_FEE_NAME` (AC-12.2)'
           content:
             application/json:
               schema:
@@ -1965,7 +2161,7 @@ paths:
       x-user-stories:
       - US-12
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -1989,11 +2185,13 @@ paths:
       - Fee catalog
       summary: Cập nhật khoản thu
       operationId: updateFeeType
-      description: Không cho đổi `code`, `calc_method` khi khoản thu đã phát sinh giấy báo.
+      description: Không cho đổi `code`, `calc_method` khi khoản thu đã phát sinh giấy báo hoặc hóa đơn thu hộ. `calc_method = METERED` hoặc `is_pass_through = true` chỉ dùng cho luồng thu hộ tiện ích tách biệt ngoài kỳ thu bắt buộc (D-14, AC-39.1).
       x-user-stories:
       - US-12
+      - US-13
+      - US-14
+      - US-15
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2019,7 +2217,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `FEE_TYPE_IN_USE`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `FEE_TYPE_IN_USE`, `DUPLICATE_FEE_CODE`, `DUPLICATE_FEE_NAME`'
           content:
             application/json:
               schema:
@@ -2032,11 +2230,11 @@ paths:
       - Fee catalog
       summary: Ngừng áp dụng khoản thu
       operationId: deactivateFeeType
-      description: Không xóa; chỉ chuyển `INACTIVE` (AC-13.1).
+      description: Chuyển trạng thái khoản thu sang `INACTIVE` (không xóa vật lý theo AC-13.1), không đưa vào kỳ thu mới nhưng
+        giữ nguyên snapshot hóa đơn/biên lai cũ.
       x-user-stories:
       - US-13
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2053,6 +2251,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ALREADY_INACTIVE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /fee-types/{id}/rates:
@@ -2064,7 +2268,7 @@ paths:
       x-user-stories:
       - US-14
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2094,7 +2298,6 @@ paths:
       x-user-stories:
       - US-14
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2134,9 +2337,9 @@ paths:
       summary: Danh sách chính sách miễn giảm
       operationId: listExemptions
       x-user-stories:
-      - US-15
+      - US-16
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -2156,8 +2359,16 @@ paths:
         schema:
           type: string
           enum:
+          - PENDING
           - ACTIVE
+          - EXPIRED
           - REVOKED
+      - name: billing_period_id
+        in: query
+        description: Lọc và tính tổng số tiền miễn giảm trong kỳ (AC-16.1)
+        schema:
+          type: integer
+          format: int64
       responses:
         '200':
           description: OK
@@ -2178,11 +2389,11 @@ paths:
       - Fee catalog
       summary: Tạo chính sách miễn giảm
       operationId: createExemption
-      description: '`approved_by` lấy từ token của người tạo.'
+      description: Kế toán lập đề xuất chính sách miễn giảm (mặc định trạng thái `PENDING`, chờ BQT phê duyệt theo Ma trận
+        SoD).
       x-user-stories:
-      - US-15
+      - US-16
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       requestBody:
         required: true
@@ -2203,19 +2414,26 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `EXEMPTION_OVERLAP` (AC-16.5)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /fee-exemptions/{id}/revoke:
     post:
       tags:
       - Fee catalog
-      summary: Thu hồi chính sách miễn giảm
+      summary: BQT thu hồi chính sách miễn giảm
       operationId: revokeExemption
       x-user-stories:
       - US-16
       x-roles:
-      - ADMIN
-      - ACCOUNTANT
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       responses:
@@ -2225,6 +2443,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FeeExemption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2232,13 +2452,20 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ALREADY_REVOKED`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ALREADY_REVOKED`, `INVALID_EXEMPTION_STATUS`'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+      description: Ghi nhận lý do thu hồi và Audit Log (AC-16.4). Chỉ áp dụng khi đang `ACTIVE` (`409 INVALID_EXEMPTION_STATUS` nếu chưa duyệt hoặc đã kết thúc).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExemptionRevoke'
   /service-providers:
     get:
       tags:
@@ -2248,7 +2475,7 @@ paths:
       x-user-stories:
       - US-39
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -2260,6 +2487,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServiceProviderPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2274,7 +2503,6 @@ paths:
       x-user-stories:
       - US-39
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       requestBody:
         required: true
@@ -2295,18 +2523,24 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_PROVIDER`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /provider-settlements:
     get:
       tags:
       - Service providers
-      summary: Đối soát thu hộ theo kỳ
+      summary: Đối soát thu hộ theo tháng
       operationId: listProviderSettlements
       x-user-stories:
       - US-39
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -2316,11 +2550,12 @@ paths:
         schema:
           type: integer
           format: int64
-      - name: billing_period_id
+      - name: billing_month
         in: query
+        description: Tháng đối soát (YYYY-MM-01)
         schema:
-          type: integer
-          format: int64
+          type: string
+          format: date
       - name: status
         in: query
         schema:
@@ -2328,19 +2563,72 @@ paths:
           enum:
           - PENDING
           - RECONCILED
+      - $ref: '#/components/parameters/Format'
       responses:
         '200':
-          description: OK
+          description: OK. `format=json` trả JSON; `xlsx` / `pdf` trả file báo cáo đối soát NCC.
+          headers:
+            Content-Disposition:
+              description: Có khi format là xlsx hoặc pdf
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProviderSettlementPage'
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Danh sách hoặc xuất báo cáo đối soát nhà cung cấp theo tháng (JSON/Excel/PDF, AC-39.2).
+    post:
+      tags:
+      - Service providers
+      summary: Tổng hợp / lập bảng đối soát nhà cung cấp cuối tháng cho tháng thu hộ
+      operationId: createProviderSettlement
+      x-user-stories:
+      - US-39
+      x-roles:
+      - ACCOUNTANT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderSettlementCreate'
+      responses:
+        '201':
+          description: Đã tổng hợp bảng đối soát
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderSettlement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_SETTLEMENT`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /provider-settlements/{id}/reconcile:
@@ -2352,7 +2640,6 @@ paths:
       x-user-stories:
       - US-39
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2394,7 +2681,7 @@ paths:
       x-user-stories:
       - US-36
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -2448,7 +2735,7 @@ paths:
       x-user-stories:
       - US-36
       x-roles:
-      - ADMIN
+      - BQT
       requestBody:
         required: true
         content:
@@ -2468,6 +2755,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_PLATE`'
           content:
@@ -2485,7 +2774,7 @@ paths:
       x-user-stories:
       - US-36
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -2509,6 +2798,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_PLATE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /vehicles/{id}/unregister:
@@ -2520,7 +2815,7 @@ paths:
       x-user-stories:
       - US-36
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -2560,8 +2855,9 @@ paths:
       operationId: listBillingPeriods
       x-user-stories:
       - US-17
+      - US-15
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -2576,7 +2872,7 @@ paths:
           - CLOSED
       - name: year
         in: query
-        description: Lọc theo năm (VD: 2026)
+        description: 'Lọc theo năm (VD: 2026)'
         schema:
           type: integer
           minimum: 2000
@@ -2603,8 +2899,8 @@ paths:
       operationId: createBillingPeriod
       x-user-stories:
       - US-17
+      - US-15
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       requestBody:
         required: true
@@ -2641,8 +2937,9 @@ paths:
       operationId: getBillingPeriod
       x-user-stories:
       - US-17
+      - US-15
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2665,14 +2962,16 @@ paths:
     post:
       tags:
       - Billing
-      summary: Chạy động cơ tính phí tự động cho toàn bộ hộ
+      summary: Chạy động cơ tính phí bắt buộc tự động cho toàn bộ hộ
       operationId: generateInvoices
-      description: Snapshot đơn giá và diện tích vào giấy báo. Chạy lại khi kỳ đã có biên lai trả `409 PERIOD_HAS_PAYMENTS`.
+      description: Tính và snapshot đơn giá, diện tích, miễn giảm, nợ cũ lũy kế và Số dư có vào giấy báo cho các khoản thu bắt buộc (gồm phí quản lý/dịch vụ, đầu người, cố định và phí gửi xe `US-37`; **loại trừ hoàn toàn** khoản tự nguyện `AC-12.3` và khoản thu hộ tiện ích `is_pass_through = true` theo D-14, AC-17.1, AC-39.1). Khoản tính theo đầu người (`PER_PERSON`, `AC-14.6`) đếm nhân khẩu thường trú đang có hiệu lực (`residence_status IN ('THUONG_TRU', 'TAM_VANG')` và chưa xóa mềm theo `T-05`), không gộp khách tạm trú (`TAM_TRU`). Phần `credit_applied` của giấy báo được phân bổ vào `InvoiceItem.credit_applied` của kỳ đó để đồng bộ công nợ từng khoản. Chạy lại khi kỳ đã có biên lai trả `409 PERIOD_HAS_PAYMENTS`.
       x-user-stories:
       - US-17
+      - US-14
+      - US-16
       - US-37
+      - US-46
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2703,11 +3002,10 @@ paths:
       - Billing
       summary: Chốt kỳ thu
       operationId: closeBillingPeriod
-      description: Sau khi chốt, không sửa chỉ số điện nước hay chạy lại tính phí của kỳ này.
+      description: Sau khi chốt, khóa mọi thao tác tính lại phí của kỳ thu bắt buộc này (AC-17.5). Không ảnh hưởng việc thu nợ hoặc hủy biên lai thu sai.
       x-user-stories:
       - US-17
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2740,9 +3038,10 @@ paths:
       operationId: listInvoices
       x-user-stories:
       - US-17
+      - US-15
       - US-47
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -2765,6 +3064,7 @@ paths:
           - UNPAID
           - PARTIAL
           - PAID
+          - OVERDUE
       responses:
         '200':
           description: OK
@@ -2787,9 +3087,11 @@ paths:
       summary: Chi tiết giấy báo (kèm từng khoản)
       operationId: getInvoice
       x-user-stories:
+      - US-17
       - US-47
+      - US-15
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2811,18 +3113,24 @@ paths:
   /utility-readings:
     get:
       tags:
-      - Billing
-      summary: Danh sách chỉ số điện/nước
+      - Service providers
+      summary: Danh sách chỉ số điện/nước (tách biệt kỳ thu bắt buộc)
       operationId: listUtilityReadings
       x-user-stories:
       - US-38
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
-      - name: billing_period_id
+      - name: billing_month
+        in: query
+        description: Tháng ghi chỉ số (YYYY-MM-01)
+        schema:
+          type: string
+          format: date
+      - name: provider_id
         in: query
         schema:
           type: integer
@@ -2854,15 +3162,13 @@ paths:
           $ref: '#/components/responses/InternalError'
     post:
       tags:
-      - Billing
+      - Service providers
       summary: Nhập chỉ số điện/nước
       operationId: createUtilityReading
-      description: '`current_index` phải >= `previous_index`. Bỏ trống `unit_price` thì server lấy đơn giá hiệu
-        lực của khoản thu.'
+      description: '`current_index` phải >= `previous_index` (AC-38.2). Hệ thống tự tính sản lượng và áp dụng biểu giá đồng giá hoặc bậc thang hiệu lực của nhà cung cấp/khoản thu (AC-38.1, AC-38.3, D-15), tách biệt ngoài kỳ thu bắt buộc (D-14, AC-39.1).'
       x-user-stories:
       - US-38
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       requestBody:
         required: true
@@ -2883,8 +3189,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_READING`, `PERIOD_CLOSED`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_READING`, `INVALID_FEE_TYPE_METHOD`, `TARIFF_NOT_CONFIGURED`'
           content:
             application/json:
               schema:
@@ -2894,13 +3202,12 @@ paths:
   /utility-readings/{id}:
     patch:
       tags:
-      - Billing
+      - Service providers
       summary: Sửa chỉ số điện/nước
       operationId: updateUtilityReading
       x-user-stories:
       - US-38
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -2926,7 +3233,436 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `PERIOD_CLOSED`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `UTILITY_BILL_ALREADY_PAID`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-subscriptions:
+    get:
+      tags:
+      - Service providers
+      summary: Danh sách đăng ký dịch vụ tiện ích / gói cước Internet cố định theo hộ
+      operationId: listUtilitySubscriptions
+      x-user-stories:
+      - US-38
+      x-roles:
+      - BQT
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: household_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: provider_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilitySubscriptionPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Service providers
+      summary: Đăng ký gói cước Internet cố định hoặc dịch vụ thu hộ cho hộ
+      operationId: createUtilitySubscription
+      description: Cấu hình mức cước gói cố định cho từng nhà cung cấp internet hoặc dịch vụ tiện ích theo hộ (AC-38.4, D-15).
+      x-user-stories:
+      - US-38
+      x-roles:
+      - ACCOUNTANT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UtilitySubscriptionCreate'
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilitySubscription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `SUBSCRIPTION_ALREADY_EXISTS`, `HOUSEHOLD_INACTIVE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-subscriptions/{id}/deactivate:
+    post:
+      tags:
+      - Service providers
+      summary: Ngừng đăng ký gói cước tiện ích
+      operationId: deactivateUtilitySubscription
+      x-user-stories:
+      - US-38
+      x-roles:
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilitySubscription'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ALREADY_INACTIVE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-bills:
+    get:
+      tags:
+      - Service providers
+      summary: Danh sách khoản phải thu hộ tiện ích (điện, nước, internet)
+      operationId: listUtilityBills
+      description: Hạch toán tách biệt hoàn toàn ngoài kỳ thu bắt buộc và công nợ phí quản lý chung cư (AC-39.1, AC-17.1).
+      x-user-stories:
+      - US-38
+      - US-39
+      x-roles:
+      - BQT
+      - ACCOUNTANT
+      - TREASURER
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: billing_month
+        in: query
+        description: Tháng thu hộ (YYYY-MM-01)
+        schema:
+          type: string
+          format: date
+      - name: provider_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: household_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - UNPAID
+          - PARTIAL
+          - PAID
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityBillPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-bills/generate:
+    post:
+      tags:
+      - Service providers
+      summary: Tổng hợp khoản phải thu hộ tiện ích theo tháng (điện, nước, internet)
+      operationId: generateUtilityBills
+      description: Tính tiền thu hộ từ chỉ số điện/nước (đồng giá hoặc bậc thang) và các gói cước Internet cố định đang hoạt động cho `billing_month`, tách biệt hoàn toàn ngoài kỳ thu bắt buộc (D-14, D-15, AC-38.1, AC-38.3, AC-38.4).
+      x-user-stories:
+      - US-38
+      - US-39
+      x-roles:
+      - ACCOUNTANT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UtilityBillGenerate'
+      responses:
+        '200':
+          description: Đã tổng hợp khoản thu hộ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityBillGenerateResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DUPLICATE_UTILITY_BILL`, `TARIFF_NOT_CONFIGURED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-bills/{id}:
+    get:
+      tags:
+      - Service providers
+      summary: Chi tiết khoản thu hộ tiện ích
+      operationId: getUtilityBill
+      x-user-stories:
+      - US-38
+      - US-39
+      x-roles:
+      - BQT
+      - ACCOUNTANT
+      - TREASURER
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityBill'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-payments:
+    get:
+      tags:
+      - Service providers
+      summary: Danh sách giao dịch thu hộ tiện ích
+      operationId: listUtilityPayments
+      x-user-stories:
+      - US-39
+      x-roles:
+      - ACCOUNTANT
+      - TREASURER
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: household_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: provider_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: billing_month
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - VALID
+          - CANCELLED
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPaymentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Service providers
+      summary: Ghi nhận thu hộ tiện ích (tách biệt công nợ phí quản lý)
+      operationId: createUtilityPayment
+      description: Ghi nhận tiền thu hộ điện, nước, internet theo từng nhà cung cấp và hạch toán tách biệt hoàn toàn ngoài kỳ thu bắt buộc và công nợ phí quản lý (AC-39.1). Tổng `allocations` phải bằng đúng `amount` (không hạch toán vào Số dư có phí quản lý). `TREASURER` thu `CASH`/`BANK_TRANSFER`; `ACCOUNTANT` chỉ được nhập `BANK_TRANSFER` kèm `note` bắt buộc (`403` nếu chọn `CASH`, D-03).
+      x-user-stories:
+      - US-39
+      - US-46
+      x-roles:
+      - TREASURER
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UtilityPaymentCreate'
+      responses:
+        '200':
+          description: Yêu cầu trùng `Idempotency-Key`, trả lại giao dịch thu hộ đã tạo trước đó
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPayment'
+        '201':
+          description: Đã ghi nhận thu hộ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPayment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `IDEMPOTENCY_KEY_REUSED`, `ALLOCATION_EXCEEDS_DEBT`, `ALLOCATION_EXCEEDS_AMOUNT`, `UTILITY_BILL_ALREADY_PAID`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-payments/{id}/cancel:
+    post:
+      tags:
+      - Service providers
+      summary: Hủy giao dịch thu hộ thu nhầm
+      operationId: cancelUtilityPayment
+      description: Chỉ `ACCOUNTANT` mới được hủy giao dịch thu hộ sai kèm lý do bắt buộc (`403` cho Thủ quỹ và BQT), hoàn tác trạng thái `UtilityBill` trong ACID và ghi Audit Log (AC-22.1, AC-39.2).
+      x-user-stories:
+      - US-39
+      - US-22
+      x-roles:
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentCancel'
+      responses:
+        '200':
+          description: Đã hủy giao dịch thu hộ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPayment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ALREADY_CANCELLED`, `ALREADY_RECONCILED` (bảng đối soát NCC của tháng đã chốt/chuyển tiền)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /utility-payments/{id}/receipt:
+    get:
+      tags:
+      - Service providers
+      summary: Xuất biên lai thu hộ tiện ích (PDF)
+      operationId: getUtilityPaymentReceipt
+      description: Xuất PDF biên lai thu hộ; từ lần in thứ 2 trở đi đóng dấu BẢN SAO và giữ nguyên số biên lai gốc (AC-20.2). Cư dân dùng `/portal/utility-payments/{id}/receipt`.
+      x-user-stories:
+      - US-39
+      - US-20
+      x-roles:
+      - TREASURER
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: File PDF biên lai thu hộ
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `PAYMENT_CANCELLED`'
           content:
             application/json:
               schema:
@@ -2978,7 +3714,6 @@ paths:
       x-user-stories:
       - US-19
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       - TREASURER
       parameters:
@@ -3024,13 +3759,12 @@ paths:
     post:
       tags:
       - Cashier
-      summary: Ghi nhận thu tiền và gạch nợ
+      summary: Ghi nhận thu tiền phí bắt buộc và gạch nợ
       operationId: createPayment
-      description: Người thu (`collected_by`) lấy từ token. Nếu bỏ `allocations`, server gạch nợ theo thứ tự kỳ
-        cũ nhất trước; phần còn lại ghi vào số dư có của hộ (AC-19.5). Cùng `Idempotency-Key` và cùng nội dung sẽ
-        trả lại biên lai đã tạo (`200`), khác nội dung trả `409 IDEMPOTENCY_KEY_REUSED`.
+      description: Ghi nhận thu tiền các khoản phí bắt buộc trong kỳ thu và gạch nợ trong 1 transaction ACID (AC-19.1..19.7; thu hộ tiện ích dùng `POST /utility-payments` tách biệt theo AC-39.1). `TREASURER` thu `CASH`/`BANK_TRANSFER` tại quầy; `ACCOUNTANT` chỉ được nhập `BANK_TRANSFER` kèm `note` bắt buộc (`403` nếu chọn `CASH`, AC-19.8, D-03). Nếu số tiền > tổng nợ và `confirm_overpayment = false` thì trả `409 OVERPAYMENT_CONFIRMATION_REQUIRED`.
       x-user-stories:
       - US-19
+      - US-46
       x-roles:
       - TREASURER
       - ACCOUNTANT
@@ -3061,9 +3795,11 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `IDEMPOTENCY_KEY_REUSED`, `ALLOCATION_EXCEEDS_DEBT`,
-            `ALLOCATION_EXCEEDS_AMOUNT`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `IDEMPOTENCY_KEY_REUSED`, `ALLOCATION_EXCEEDS_DEBT`, `ALLOCATION_EXCEEDS_AMOUNT`,
+            `OVERPAYMENT_CONFIRMATION_REQUIRED`'
           content:
             application/json:
               schema:
@@ -3079,7 +3815,6 @@ paths:
       x-user-stories:
       - US-19
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       - TREASURER
       parameters:
@@ -3105,11 +3840,11 @@ paths:
       - Cashier
       summary: Hủy biên lai thu sai
       operationId: cancelPayment
-      description: Hoàn lại công nợ và số dư có, giữ nguyên số biên lai (không nhảy số). Ghi audit `CANCEL_RECEIPT`.
+      description: Chỉ `ACCOUNTANT` mới được hủy biên lai kèm lý do bắt buộc (`403` cho Thủ quỹ và BQT). Không xóa vật lý,
+        khôi phục công nợ/số dư có và ghi Audit Log.
       x-user-stories:
       - US-22
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Id'
@@ -3135,7 +3870,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ALREADY_CANCELLED`, `PERIOD_CLOSED`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `ALREADY_CANCELLED`, `CREDIT_ALREADY_APPLIED` (Số dư có sinh từ biên lai này đã được bù trừ sang hóa đơn kỳ sau)'
           content:
             application/json:
               schema:
@@ -3175,6 +3910,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `PAYMENT_CANCELLED` (biên lai đã bị hủy)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /donation-campaigns:
@@ -3186,7 +3927,7 @@ paths:
       x-user-stories:
       - US-40
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       - TREASURER
       parameters:
@@ -3197,7 +3938,6 @@ paths:
         schema:
           type: string
           enum:
-          - DRAFT
           - ACTIVE
           - CLOSED
       responses:
@@ -3215,6 +3955,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+      description: Danh sách đợt vận động. `TREASURER` chỉ nhìn thấy các đợt đang mở (`ACTIVE`) theo Ma trận phân quyền.
     post:
       tags:
       - Donations
@@ -3223,9 +3964,7 @@ paths:
       x-user-stories:
       - US-40
       x-roles:
-      - ADMIN
       - ACCOUNTANT
-      - TREASURER
       requestBody:
         required: true
         content:
@@ -3262,9 +4001,7 @@ paths:
       x-user-stories:
       - US-40
       x-roles:
-      - ADMIN
       - ACCOUNTANT
-      - TREASURER
       parameters:
       - $ref: '#/components/parameters/Id'
       responses:
@@ -3297,7 +4034,6 @@ paths:
       x-user-stories:
       - US-41
       x-roles:
-      - ADMIN
       - ACCOUNTANT
       - TREASURER
       parameters:
@@ -3340,13 +4076,12 @@ paths:
       - Donations
       summary: Ghi nhận đóng góp tự nguyện
       operationId: createDonation
-      description: Người thu lấy từ token. Khoản đóng góp tách hẳn khỏi công nợ (AC-40.1).
+      description: Ghi nhận phiếu đóng góp tự nguyện (không tính vào công nợ bắt buộc, AC-41.1). `TREASURER` thu `CASH`/`BANK_TRANSFER` tại quầy; `ACCOUNTANT` chỉ được nhập `BANK_TRANSFER` (nhập `CASH` trả `403 FORBIDDEN`, Ma trận phân quyền). Cùng `Idempotency-Key` và cùng nội dung sẽ trả lại phiếu đóng góp đã tạo (`200`); khác nội dung trả `409 IDEMPOTENCY_KEY_REUSED`.
       x-user-stories:
       - US-41
       x-roles:
-      - ADMIN
-      - ACCOUNTANT
       - TREASURER
+      - ACCOUNTANT
       requestBody:
         required: true
         content:
@@ -3354,6 +4089,12 @@ paths:
             schema:
               $ref: '#/components/schemas/DonationCreate'
       responses:
+        '200':
+          description: Yêu cầu trùng `Idempotency-Key`, trả lại phiếu đóng góp đã tạo trước đó
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Donation'
         '201':
           description: Đã ghi nhận, sinh phiếu xác nhận
           content:
@@ -3366,14 +4107,18 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `CAMPAIGN_CLOSED`'
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `CAMPAIGN_CLOSED`, `HOUSEHOLD_INACTIVE`, `IDEMPOTENCY_KEY_REUSED`'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
   /donations/{id}/cancel:
     post:
       tags:
@@ -3383,9 +4128,7 @@ paths:
       x-user-stories:
       - US-41
       x-roles:
-      - ADMIN
       - ACCOUNTANT
-      - TREASURER
       parameters:
       - $ref: '#/components/parameters/Id'
       requestBody:
@@ -3426,9 +4169,8 @@ paths:
       x-user-stories:
       - US-23
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
-      - TREASURER
       parameters:
       - name: q
         in: query
@@ -3459,6 +4201,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+      description: Tìm kiếm không dấu, không phân biệt hoa thường trong <= 1 giây (AC-23.1, AC-23.2). Vai trò `BQT` tìm kiếm đầy đủ trên hộ (`HOUSEHOLD`), căn hộ (`APARTMENT`), nhân khẩu (`RESIDENT` theo tên, CCCD, mã căn, SĐT), phương tiện (`VEHICLE`) và khoản thu (`FEE_TYPE`, AC-23.4). Vai trò `ACCOUNTANT` chỉ tìm kiếm hộ (`HOUSEHOLD` theo mã căn hộ hoặc tên chủ hộ), căn hộ (`APARTMENT`) và khoản thu (`FEE_TYPE`); **không** tra cứu theo CCCD và **không** trả về `RESIDENT` theo quy định bảo mật NFR-011 / AC-23.5.
   /reports/revenue:
     get:
       tags:
@@ -3470,8 +4213,9 @@ paths:
       - US-25
       - US-26
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
+      description: Tổng hợp báo cáo tổng thu chỉ tính giao dịch chưa hủy (`VALID`), tách biệt 3 luồng phí quản lý dịch vụ, tiền thu hộ tiện ích và quỹ tự nguyện (AC-24.1). Khi truyền `billing_period_id` trả thêm thống kê số hộ nộp đủ/một phần/chưa nộp, tổng nợ và tỷ lệ hoàn thành thu theo quy ước AC-17.1 (AC-25.1). Hỗ trợ xuất Excel/PDF (AC-26.1).
       parameters:
       - $ref: '#/components/parameters/Format'
       - name: from
@@ -3492,7 +4236,14 @@ paths:
           - month
           - fee_type
           - fee_group
+          - revenue_category
           default: month
+      - name: billing_period_id
+        in: query
+        description: Chọn kỳ thu để tính thống kê số hộ đã/chưa nộp, tổng nợ & tỷ lệ thu (AC-25.1)
+        schema:
+          type: integer
+          format: int64
       responses:
         '200':
           description: OK. `format=json` trả JSON; `xlsx` / `pdf` trả file nhị phân.
@@ -3519,6 +4270,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
   /reports/debt:
@@ -3530,8 +4283,9 @@ paths:
       x-user-stories:
       - US-21
       - US-26
+      - US-15
       x-roles:
-      - ADMIN
+      - BQT
       - ACCOUNTANT
       parameters:
       - $ref: '#/components/parameters/Format'
@@ -3540,6 +4294,27 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: fee_type_id
+        in: query
+        description: Lọc công nợ theo khoản thu (AC-21.1)
+        schema:
+          type: integer
+          format: int64
+      - name: overdue_only
+        in: query
+        description: Chỉ lấy các hộ/khoản đã quá hạn nộp (AC-21.2)
+        schema:
+          type: boolean
+          default: false
+      - name: status
+        in: query
+        description: Lọc theo trạng thái nợ (AC-21.1)
+        schema:
+          type: string
+          enum:
+          - UNPAID
+          - PARTIAL
+          - OVERDUE
       responses:
         '200':
           description: OK. `format=json` trả JSON; `xlsx` / `pdf` trả file nhị phân.
@@ -3577,7 +4352,7 @@ paths:
       x-user-stories:
       - US-27
       x-roles:
-      - ADMIN
+      - BQT
       parameters:
       - $ref: '#/components/parameters/Format'
       responses:
@@ -3600,6 +4375,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3614,6 +4391,45 @@ paths:
       operationId: getDashboard
       x-user-stories:
       - US-43
+      - US-09
+      x-roles:
+      - BQT
+      - ACCOUNTANT
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Dashboard tổng quan theo kỳ thu chọn (`billing_period_id`, AC-43.1). Trả đầy đủ KPI tài chính cho cả BQT
+        & Kế toán; riêng các trường dân số & cảnh báo tạm trú/tạm vắng (`total_households`, `total_residents`, `expiring_stays_count`,
+        `expiring_stays`, `pending_change_requests`) chỉ trả cho `BQT` (null với `ACCOUNTANT`, NFR-011).
+      parameters:
+      - name: billing_period_id
+        in: query
+        description: Chọn kỳ thu cần hiển thị (mặc định kỳ thu mới nhất)
+        schema:
+          type: integer
+          format: int64
+  /system/backup-policy:
+    get:
+      tags:
+      - System
+      summary: Xem cấu hình lịch sao lưu tự động
+      operationId: getBackupPolicy
+      x-user-stories:
+      - US-45
       x-roles:
       - ADMIN
       responses:
@@ -3622,7 +4438,770 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Dashboard'
+                $ref: '#/components/schemas/BackupPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags:
+      - System
+      summary: Cập nhật lịch sao lưu tự động hằng ngày (mặc định 02:00, giữ >= 30 ngày)
+      operationId: updateBackupPolicy
+      x-user-stories:
+      - US-45
+      x-roles:
+      - ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupPolicyUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /system/backups/{id}/restore:
+    post:
+      tags:
+      - System
+      summary: Khôi phục dữ liệu từ bản sao lưu (RTO <= 2 giờ)
+      operationId: restoreBackup
+      description: Thực hiện phục hồi CSDL từ bản sao lưu hợp lệ và ghi nhận Audit Log (AC-45.2). Khi hoàn tất phục hồi, hệ thống phải đồng bộ/bảo vệ bộ đếm chứng từ (`document_counters` cho số biên lai, phiếu thu hộ và phiếu đóng góp) không nhỏ hơn số chứng từ tối đa đã phát hành trước khi restore để không cấp trùng `receipt_no`/`voucher_no` (`AC-46.2`, `NFR-008`).
+      x-user-stories:
+      - US-45
+      x-roles:
+      - ADMIN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '202':
+          description: Đã tiếp nhận yêu cầu phục hồi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `BACKUP_NOT_SUCCEEDED`, `RESTORE_IN_PROGRESS`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /households/{id}/events:
+    get:
+      tags:
+      - Residents
+      summary: Lịch sử biến động cư trú của cả hộ
+      operationId: listHouseholdResidencyEvents
+      description: Tổng hợp lịch sử biến động nhân khẩu thuộc hộ theo thời gian gồm loại biến động, ngày hiệu lực, lý do và
+        người ghi nhận (AC-10.1).
+      x-user-stories:
+      - US-10
+      x-roles:
+      - BQT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResidencyEventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /import/excel/preview:
+    post:
+      tags:
+      - Import
+      summary: Xem trước và kiểm tra file Excel cư dân trước khi nhập (Preview)
+      operationId: previewImportExcel
+      description: Kiểm tra cấu trúc file mẫu DOC-01, diện tích > 0, trùng mã căn/CCCD và quy tắc CCCD (D-08) mà không ghi
+        vào CSDL (AC-04.1).
+      x-user-stories:
+      - US-04
+      x-roles:
+      - BQT
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Kết quả kiểm tra trước khi nhập
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreviewResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /reports/residency:
+    get:
+      tags:
+      - Search & Reports
+      summary: Báo cáo nhân khẩu định kỳ Công an khu vực (mẫu DOC-03)
+      operationId: getResidencyReport
+      description: Thống kê số thường trú, tạm trú, tạm vắng, biến động tăng/giảm trong kỳ (`from`..`to`) khớp danh sách chi
+        tiết và xuất Excel/PDF đúng mẫu DOC-03 (AC-11.1, AC-11.2).
+      x-user-stories:
+      - US-11
+      x-roles:
+      - BQT
+      parameters:
+      - $ref: '#/components/parameters/Format'
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+        description: Từ ngày
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+        description: Đến ngày
+      responses:
+        '200':
+          description: OK. `format=json` trả JSON; `xlsx` / `pdf` trả file nhị phân mẫu DOC-03.
+          headers:
+            Content-Disposition:
+              description: Tên file xuất
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResidencyReport'
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /fee-exemptions/{id}/approve:
+    post:
+      tags:
+      - Fee catalog
+      summary: BQT phê duyệt chính sách miễn giảm
+      operationId: approveExemption
+      description: Chuyển chính sách miễn giảm từ `PENDING` sang `ACTIVE`, ghi `approved_by` từ JWT BQT và ghi Audit Log (AC-16.3).
+      x-user-stories:
+      - US-16
+      x-roles:
+      - BQT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeeExemption'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `INVALID_EXEMPTION_STATUS`, `EXEMPTION_OVERLAP`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /invoices/{id}/notice:
+    get:
+      tags:
+      - Billing
+      summary: Xuất PDF giấy báo nộp phí cho một hộ
+      operationId: getInvoiceNoticePdf
+      description: Xuất giấy báo ghi rõ diện tích, đơn giá × số lượng từng khoản, miễn giảm, nợ cũ, số dư có, tổng phải nộp
+        và hạn nộp (US-47, AC-47.1).
+      x-user-stories:
+      - US-47
+      x-roles:
+      - BQT
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: File PDF giấy báo nộp phí
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /billing-periods/{id}/notices:
+    get:
+      tags:
+      - Billing
+      summary: In / xuất hàng loạt giấy báo nộp phí cho toàn bộ hộ trong kỳ thu
+      operationId: exportBillingPeriodNotices
+      description: Kết xuất hàng loạt giấy báo nộp phí (tối đa 1.000 hộ) ra PDF gộp hoặc Excel bảng kê chi tiết theo AC-47.1.
+      x-user-stories:
+      - US-47
+      x-roles:
+      - BQT
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum:
+          - pdf
+          - xlsx
+          default: pdf
+      responses:
+        '200':
+          description: File PDF hoặc Excel giấy báo nộp phí hàng loạt
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /donations/{id}/receipt:
+    get:
+      tags:
+      - Donations
+      summary: In phiếu xác nhận đóng góp quỹ tự nguyện (PDF)
+      operationId: getDonationReceipt
+      x-user-stories:
+      - US-41
+      x-roles:
+      - TREASURER
+      - ACCOUNTANT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: File PDF phiếu xác nhận đóng góp tự nguyện
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DONATION_CANCELLED` (phiếu đóng góp đã bị hủy)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /portal/donations:
+    get:
+      tags:
+      - Portal
+      summary: Lịch sử đóng góp quỹ tự nguyện của chính hộ mình
+      operationId: getPortalDonations
+      description: Chỉ trả về các phiếu đóng góp của hộ gắn với token cư dân; bảo mật tuyệt đối không lộ đóng góp của hộ khác
+        (AC-41.3).
+      x-user-stories:
+      - US-41
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: campaign_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DonationPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/donations/{id}/receipt:
+    get:
+      tags:
+      - Portal
+      summary: Tải phiếu xác nhận đóng góp tự nguyện của hộ mình (PDF)
+      operationId: getPortalDonationReceipt
+      description: Phiếu đóng góp không thuộc hộ của token trả `403 FORBIDDEN` kèm ghi log bảo mật (AC-41.3, AC-41.6, AC-44.2).
+      x-user-stories:
+      - US-41
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: File PDF phiếu xác nhận
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `DONATION_CANCELLED` (phiếu đóng góp đã bị hủy)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /reports/donation-settlements:
+    get:
+      tags:
+      - Donations
+      - Search & Reports
+      summary: Báo cáo tổng hợp & quyết toán quỹ vận động tự nguyện theo mẫu phường
+      operationId: getDonationSettlementReport
+      description: Tổng hợp từng đợt vận động (tổng tiền chỉ tính phiếu `VALID` chưa hủy, số hộ đóng góp khớp tổng giao dịch)
+        và kết xuất Excel/PDF đúng biểu mẫu Phường/MTTQ (US-42, AC-42.1).
+      x-user-stories:
+      - US-42
+      x-roles:
+      - ACCOUNTANT
+      - BQT
+      parameters:
+      - $ref: '#/components/parameters/Format'
+      - name: campaign_id
+        in: query
+        schema:
+          type: integer
+          format: int64
+        description: Lọc theo đợt vận động cụ thể
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK. `format=json` trả JSON; `xlsx` / `pdf` trả file biểu mẫu quyết toán phường.
+          headers:
+            Content-Disposition:
+              description: Tên file xuất
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DonationSettlementReport'
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /system/backups/{id}:
+    get:
+      tags:
+      - System
+      summary: Kiểm tra tiến độ tác vụ sao lưu hoặc phục hồi
+      operationId: getBackupJob
+      x-user-stories:
+      - US-45
+      x-roles:
+      - ADMIN
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/invoices/{id}:
+    get:
+      tags:
+      - Portal
+      summary: Chi tiết giấy báo nộp phí từng khoản của chính hộ mình
+      operationId: getPortalInvoiceDetail
+      description: Hiển thị diện tích m2, đơn giá, số lượng và công thức từng khoản theo AC-35.1. Nếu `{id}` thuộc hộ khác
+        trả `403 FORBIDDEN` kèm ghi log bảo mật (AC-33.2, AC-44.2).
+      x-user-stories:
+      - US-35
+      - US-15
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/invoices/{id}/notice:
+    get:
+      tags:
+      - Portal
+      summary: Tải PDF giấy báo nộp phí của chính hộ mình
+      operationId: getPortalInvoiceNotice
+      description: Xuất PDF giấy báo nộp phí chi tiết (D-04, AC-35.1). Nếu `{id}` thuộc hộ khác trả `403 FORBIDDEN` kèm ghi
+        log bảo mật.
+      x-user-stories:
+      - US-35
+      - US-47
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: File PDF giấy báo nộp phí
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/utility-readings:
+    get:
+      tags:
+      - Portal
+      summary: Xem lịch sử chỉ số điện nước của chính hộ mình
+      operationId: getPortalUtilityReadings
+      x-user-stories:
+      - US-35
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: billing_month
+        in: query
+        description: Lọc theo tháng (YYYY-MM-01)
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityReadingPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/utility-bills:
+    get:
+      tags:
+      - Portal
+      summary: Xem danh sách khoản thu hộ tiện ích (điện, nước, internet) của chính hộ mình
+      operationId: getPortalUtilityBills
+      description: Hiển thị chi tiết tiền thu hộ điện, nước (kèm sản lượng/bậc thang) và gói cước Internet của chính hộ mình (AC-35.5).
+      x-user-stories:
+      - US-35
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: billing_month
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - UNPAID
+          - PARTIAL
+          - PAID
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityBillPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/utility-payments:
+    get:
+      tags:
+      - Portal
+      summary: Lịch sử nộp tiền thu hộ tiện ích của chính hộ mình
+      operationId: getPortalUtilityPayments
+      description: Trả về lịch sử các lần nộp tiền thu hộ điện, nước, internet của chính hộ mình (AC-35.5).
+      x-user-stories:
+      - US-35
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: billing_month
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UtilityPaymentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/utility-payments/{id}/receipt:
+    get:
+      tags:
+      - Portal
+      summary: Tải biên lai PDF thu hộ tiện ích của chính hộ mình
+      operationId: getPortalUtilityPaymentReceipt
+      description: Biên lai thuộc hộ khác trả `403 FORBIDDEN` kèm log bảo mật (AC-33.2, AC-44.2).
+      x-user-stories:
+      - US-35
+      x-roles:
+      - RESIDENT
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: File PDF biên lai thu hộ
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'Xung đột nghiệp vụ. Mã `code` có thể gặp: `PAYMENT_CANCELLED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /portal/change-requests/evidence:
+    post:
+      tags:
+      - Portal
+      summary: Tải lên tệp minh chứng cho đề nghị chỉnh sửa hồ sơ
+      operationId: uploadChangeRequestEvidence
+      x-user-stories:
+      - US-34
+      x-roles:
+      - RESIDENT
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Ảnh/PDF minh chứng
+      responses:
+        '201':
+          description: Đã tải lên thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceUploadResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3687,7 +5266,7 @@ components:
         maxLength: 100
   responses:
     BadRequest:
-      description: Lỗi dữ liệu đầu vào (`VALIDATION_ERROR`)
+      description: Lỗi dữ liệu đầu vào (`VALIDATION_ERROR`, `WRONG_OLD_PASSWORD`, `SAME_AS_OLD_PASSWORD`).
       content:
         application/json:
           schema:
@@ -3699,13 +5278,14 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: Sai vai trò (`FORBIDDEN`) hoặc phải đổi mật khẩu (`PASSWORD_CHANGE_REQUIRED`)
+      description: Truy cập trái vai trò, truy cập dữ liệu hộ khác (`FORBIDDEN`, ghi audit log bảo mật), tài khoản bị Admin
+        khóa (`ADMIN_LOCKED`, AC-28.4), hoặc bắt buộc đổi mật khẩu (`PASSWORD_CHANGE_REQUIRED`).
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
     NotFound:
-      description: Không tìm thấy (`NOT_FOUND`)
+      description: Không tìm thấy bản ghi (`NOT_FOUND`).
       content:
         application/json:
           schema:
@@ -3723,7 +5303,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     InternalError:
-      description: Lỗi hệ thống
+      description: Lỗi hệ thống nội bộ (`INTERNAL_ERROR`).
       content:
         application/json:
           schema:
@@ -3872,6 +5452,12 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/FeeExemption'
+          total_exempted_amount:
+            type: integer
+            format: int64
+            minimum: 0
+            nullable: true
+            description: Tổng số tiền miễn giảm thực tế khi truyền filter billing_period_id (AC-16.1)
     ServiceProviderPage:
       allOf:
       - $ref: '#/components/schemas/PageMeta'
@@ -3938,6 +5524,39 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/UtilityReading'
+    UtilitySubscriptionPage:
+      allOf:
+      - $ref: '#/components/schemas/PageMeta'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/UtilitySubscription'
+    UtilityBillPage:
+      allOf:
+      - $ref: '#/components/schemas/PageMeta'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/UtilityBill'
+    UtilityPaymentPage:
+      allOf:
+      - $ref: '#/components/schemas/PageMeta'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/UtilityPayment'
     DonationPage:
       allOf:
       - $ref: '#/components/schemas/PageMeta'
@@ -3957,6 +5576,7 @@ components:
       properties:
         code:
           type: string
+          minLength: 1
           example: VALIDATION_ERROR
         message:
           type: string
@@ -3982,6 +5602,7 @@ components:
       - page
       - page_size
       - total
+      - total_pages
       properties:
         page:
           type: integer
@@ -3993,10 +5614,15 @@ components:
         total:
           type: integer
           minimum: 0
+        total_pages:
+          type: integer
+          minimum: 0
+          description: Tổng số trang
     RoleCode:
       type: string
       enum:
       - ADMIN
+      - BQT
       - ACCOUNTANT
       - TREASURER
       - RESIDENT
@@ -4005,13 +5631,19 @@ components:
       properties:
         id:
           type: integer
+          format: int64
         code:
           $ref: '#/components/schemas/RoleCode'
         name:
           type: string
+          minLength: 1
         description:
           type: string
           nullable: true
+      required:
+      - id
+      - code
+      - name
     LoginRequest:
       type: object
       required:
@@ -4076,6 +5708,13 @@ components:
           type: string
           format: date-time
           nullable: true
+      required:
+      - id
+      - username
+      - full_name
+      - role
+      - is_active
+      - must_change_password
     UserCreate:
       type: object
       required:
@@ -4095,7 +5734,8 @@ components:
           type: string
         role_id:
           type: integer
-          description: Id vai trò nhân sự (không phải RESIDENT)
+          description: Id vai trò nhân sự (ADMIN, BQT, ACCOUNTANT, TREASURER; không phải RESIDENT)
+          format: int64
     UserUpdate:
       type: object
       properties:
@@ -4106,6 +5746,9 @@ components:
           format: email
         phone:
           type: string
+        is_active:
+          type: boolean
+          description: Trạng thái kích hoạt tài khoản
     UserRoleUpdate:
       type: object
       required:
@@ -4113,6 +5756,7 @@ components:
       properties:
         role_id:
           type: integer
+          format: int64
     UserWithTempPassword:
       allOf:
       - $ref: '#/components/schemas/User'
@@ -4120,6 +5764,8 @@ components:
         properties:
           temporary_password:
             type: string
+        required:
+        - temporary_password
     TempPassword:
       type: object
       required:
@@ -4140,6 +5786,7 @@ components:
           type: string
           format: password
           minLength: 8
+          pattern: ^(?=.*[A-Za-z])(?=.*\d).{8,}$
     AuditLog:
       type: object
       properties:
@@ -4149,6 +5796,12 @@ components:
         user_id:
           type: integer
           format: int64
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        user_full_name:
+          type: string
           nullable: true
         action:
           type: string
@@ -4175,6 +5828,11 @@ components:
         created_at:
           type: string
           format: date-time
+      required:
+      - id
+      - action
+      - entity_type
+      - created_at
     BackupJob:
       type: object
       properties:
@@ -4203,6 +5861,35 @@ components:
           type: integer
           format: int64
           nullable: true
+        job_type:
+          type: string
+          enum:
+          - BACKUP
+          - RESTORE
+        trigger_type:
+          type: string
+          enum:
+          - MANUAL
+          - SCHEDULED
+        source_backup_id:
+          type: integer
+          format: int64
+          nullable: true
+        storage_location:
+          type: string
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+      required:
+      - id
+      - job_type
+      - status
+      - requested_at
     Apartment:
       type: object
       properties:
@@ -4230,15 +5917,28 @@ components:
         updated_at:
           type: string
           format: date-time
+        address:
+          type: string
+          nullable: false
+          description: Địa chỉ căn hộ (vd Tòa A BlueMoon - Tầng 12 - Căn A-1201)
+      required:
+      - id
+      - code
+      - floor
+      - area_m2
+      - address
+      - status
     ApartmentCreate:
       type: object
       required:
       - code
       - floor
       - area_m2
+      - address
       properties:
         code:
           type: string
+          minLength: 1
         floor:
           type: integer
           minimum: 0
@@ -4249,6 +5949,10 @@ components:
           description: Diện tích > 0 (AC-01.1)
         note:
           type: string
+        address:
+          type: string
+          minLength: 1
+          description: Địa chỉ căn hộ bắt buộc (AC-01.1, AC-01.3)
     ApartmentUpdate:
       type: object
       properties:
@@ -4266,6 +5970,9 @@ components:
           - INACTIVE
         note:
           type: string
+        address:
+          type: string
+          description: Địa chỉ căn hộ
     Household:
       type: object
       properties:
@@ -4313,29 +6020,39 @@ components:
           nullable: true
         member_count:
           type: integer
+          description: Số nhân khẩu thường trú hiện tại (`residence_status IN ('THUONG_TRU', 'TAM_VANG')`, chưa xóa mềm theo `T-05` và `AC-14.6`; không gồm khách tạm trú)
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+      required:
+      - id
+      - household_code
+      - status
     HouseholdCreate:
       type: object
       required:
       - household_code
+      - apartment_id
+      - contact_phone
+      - head
       properties:
         household_code:
           type: string
+          minLength: 1
         apartment_id:
           type: integer
           format: int64
-          description: Bỏ trống nếu nhận căn hộ qua chuyển nhượng
+          description: Mã căn hộ tiếp nhận hộ (AC-01.1)
         occupancy_start_date:
           type: string
           format: date
           description: Mặc định là ngày tạo
         contact_phone:
           type: string
+          minLength: 1
         contact_email:
           type: string
           format: email
@@ -4370,6 +6087,8 @@ components:
         properties:
           resident_account:
             $ref: '#/components/schemas/ResidentAccount'
+        required:
+        - resident_account
     HouseholdDeactivate:
       type: object
       required:
@@ -4378,15 +6097,42 @@ components:
         reason:
           type: string
           minLength: 1
+        confirm_with_debt:
+          type: boolean
+          default: false
+          description: Xác nhận ngừng quản lý dù hộ còn công nợ (AC-03.2, AC-03.3)
+        confirm_with_balance:
+          type: boolean
+          default: false
+          description: Xác nhận ngừng quản lý dù hộ còn Số dư có chưa tất toán (AC-03.2, AC-03.3)
+    HouseholdTransferNewHousehold:
+      type: object
+      required:
+      - household_code
+      - contact_phone
+      - head
+      properties:
+        household_code:
+          type: string
+          minLength: 1
+        contact_phone:
+          type: string
+          minLength: 1
+        contact_email:
+          type: string
+          format: email
+        note:
+          type: string
+        head:
+          $ref: '#/components/schemas/ResidentCreate'
     HouseholdTransferRequest:
       type: object
       required:
-      - new_household_id
+      - new_household
       - effective_date
       properties:
-        new_household_id:
-          type: integer
-          format: int64
+        new_household:
+          $ref: '#/components/schemas/HouseholdTransferNewHousehold'
         effective_date:
           type: string
           format: date
@@ -4406,6 +6152,11 @@ components:
           format: date
         reason:
           type: string
+        member_relationship_updates:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeadMemberRelationUpdate'
+          description: Cập nhật lại quan hệ với chủ hộ mới cho các nhân khẩu trong hộ trong cùng transaction (AC-02.2)
     HouseholdCredit:
       type: object
       required:
@@ -4511,12 +6262,29 @@ components:
         updated_at:
           type: string
           format: date-time
+        no_cccd_reason:
+          type: string
+          nullable: true
+          description: Lý do chưa có CCCD đối với trẻ nhỏ (D-08, AC-05.3)
+        permanent_address:
+          type: string
+          nullable: true
+          description: Nơi thường trú (RAW-008 DOC-03, AC-05.1)
+      required:
+      - id
+      - household_id
+      - full_name
+      - date_of_birth
+      - gender
+      - residence_status
     ResidentCreate:
       type: object
       required:
       - full_name
       - date_of_birth
       - gender
+      - relationship_to_head
+      - permanent_address
       properties:
         full_name:
           type: string
@@ -4544,6 +6312,19 @@ components:
         is_head:
           type: boolean
           default: false
+        no_cccd_reason:
+          type: string
+          nullable: true
+          description: Lý do chưa có CCCD đối với trẻ nhỏ (D-08, AC-05.3)
+        permanent_address:
+          type: string
+          nullable: false
+          description: Nơi thường trú (RAW-008 DOC-03, AC-05.1)
+        arrival_event:
+          allOf:
+          - $ref: '#/components/schemas/ResidencyEventCreate'
+          nullable: true
+          description: Tùy chọn ghi nhận đồng thời biến động CHUYEN_DEN/SINH (AC-07.1)
     ResidentUpdate:
       type: object
       properties:
@@ -4570,6 +6351,14 @@ components:
           format: email
         relationship_to_head:
           type: string
+        no_cccd_reason:
+          type: string
+          nullable: true
+          description: Lý do chưa có CCCD đối với trẻ nhỏ (D-08, AC-05.3)
+        permanent_address:
+          type: string
+          nullable: true
+          description: Nơi thường trú (RAW-008 DOC-03, AC-05.1)
     ResidencyEvent:
       type: object
       properties:
@@ -4607,11 +6396,19 @@ components:
         created_at:
           type: string
           format: date-time
+        resident_name:
+          type: string
+          nullable: true
+        created_by_name:
+          type: string
+          nullable: true
+          description: Họ tên cán bộ ghi nhận biến động (AC-10.1)
     ResidencyEventCreate:
       type: object
       required:
       - event_type
       - effective_date
+      - reason
       properties:
         event_type:
           type: string
@@ -4620,12 +6417,13 @@ components:
           - CHUYEN_DI
           - SINH
           - QUA_DOI
-          - TRO_VE
         effective_date:
           type: string
           format: date
         reason:
           type: string
+          minLength: 1
+          description: Lý do biến động bắt buộc (US-07, AC-07.1, AC-07.2, AC-07.3)
     TemporaryStay:
       type: object
       properties:
@@ -4643,18 +6441,19 @@ components:
         date_of_birth:
           type: string
           format: date
-          nullable: true
+          nullable: false
         gender:
           type: string
           enum:
           - NAM
           - NU
           - KHAC
-          nullable: true
+          nullable: false
         cccd:
           type: string
           pattern: ^[0-9]{9,12}$
           description: CCCD/CMND 9-12 chữ số
+          nullable: true
         phone:
           type: string
           nullable: true
@@ -4681,13 +6480,24 @@ components:
         updated_at:
           type: string
           format: date-time
+        household_code:
+          type: string
+          nullable: true
+        apartment_code:
+          type: string
+          nullable: true
+        no_cccd_reason:
+          type: string
+          nullable: true
+          description: Lý do chưa có CCCD (trẻ nhỏ, D-08)
     TemporaryStayCreate:
       type: object
       required:
       - household_id
       - apartment_id
       - full_name
-      - cccd
+      - date_of_birth
+      - gender
       - permanent_address
       - start_date
       - end_date
@@ -4712,7 +6522,8 @@ components:
         cccd:
           type: string
           pattern: ^[0-9]{9,12}$
-          description: CCCD/CMND 9-12 chữ số
+          description: CCCD/CMND 9-12 chữ số (nullable nếu trẻ nhỏ kèm `no_cccd_reason`, D-08)
+          nullable: true
         phone:
           type: string
         permanent_address:
@@ -4723,7 +6534,24 @@ components:
         end_date:
           type: string
           format: date
-          description: Phải lớn hơn start_date (AC-08.1)
+          description: Phải >= start_date (AC-08.2)
+        note:
+          type: string
+        no_cccd_reason:
+          type: string
+          nullable: true
+          description: Lý do chưa có CCCD (bắt buộc nếu `cccd` trống với trẻ nhỏ, D-08, AC-08.1)
+    TemporaryStayUpdate:
+      type: object
+      properties:
+        end_date:
+          type: string
+          format: date
+          description: Gia hạn hoặc cập nhật ngày kết thúc (>= start_date, AC-08.2, AC-09.2)
+        phone:
+          type: string
+        permanent_address:
+          type: string
         note:
           type: string
     TemporaryAbsence:
@@ -4751,6 +6579,7 @@ components:
           type: string
           enum:
           - ACTIVE
+          - EXPIRED
           - ENDED
           - RETURNED
         returned_date:
@@ -4763,12 +6592,24 @@ components:
         updated_at:
           type: string
           format: date-time
+        household_id:
+          type: integer
+          format: int64
+          nullable: true
+        household_code:
+          type: string
+          nullable: true
+        resident_name:
+          type: string
+          nullable: true
     TemporaryAbsenceCreate:
       type: object
       required:
       - resident_id
       - start_date
       - end_date
+      - destination
+      - reason
       properties:
         resident_id:
           type: integer
@@ -4779,11 +6620,26 @@ components:
         end_date:
           type: string
           format: date
-          description: Phải lớn hơn hoặc bằng start_date
+          description: Phải >= start_date (AC-08.2)
         destination:
           type: string
+          minLength: 1
         reason:
           type: string
+          minLength: 1
+    TemporaryAbsenceUpdate:
+      type: object
+      properties:
+        end_date:
+          type: string
+          format: date
+          description: Gia hạn hoặc cập nhật ngày kết thúc (>= start_date, AC-08.2, AC-09.2)
+        destination:
+          type: string
+          minLength: 1
+        reason:
+          type: string
+          minLength: 1
     TemporaryAbsenceReturn:
       type: object
       required:
@@ -4794,6 +6650,15 @@ components:
           format: date
     ExpiringStay:
       type: object
+      required:
+      - stay_type
+      - record_id
+      - household_id
+      - full_name
+      - end_date
+      - days_left
+      - is_overdue
+      - days_overdue
       properties:
         stay_type:
           type: string
@@ -4813,6 +6678,17 @@ components:
           format: date
         days_left:
           type: integer
+          description: Số ngày còn lại trước hạn (`<= 0` nếu đã đến/quá hạn, AC-09.1)
+        is_overdue:
+          type: boolean
+          description: 'true nếu đã quá hạn nhưng chưa gia hạn hoặc báo về (AC-09.2)'
+        days_overdue:
+          type: integer
+          minimum: 0
+          description: Số ngày đã quá hạn (0 nếu chưa quá hạn, AC-09.2)
+        household_code:
+          type: string
+          nullable: true
     ImportResult:
       type: object
       required:
@@ -4823,11 +6699,26 @@ components:
           type: integer
         imported_rows:
           type: integer
+        households_created:
+          type: integer
+          minimum: 0
+        residents_created:
+          type: integer
+          minimum: 0
+        created_accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResidentAccount'
+          description: Danh sách tài khoản Cư dân tự động khởi tạo theo D-12 (AC-04.3)
     PortalHousehold:
       type: object
       required:
       - household
       - residents
+      - temporary_stays
+      - temporary_absences
+      - residency_events
+      - vehicles
       properties:
         household:
           $ref: '#/components/schemas/Household'
@@ -4835,12 +6726,34 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Resident'
+        temporary_stays:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemporaryStay'
+          description: Danh sách tạm trú gắn với hộ/căn hộ (US-33, AC-33.1)
+        temporary_absences:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemporaryAbsence'
+          description: Danh sách tạm vắng của nhân khẩu thuộc hộ (US-33, AC-33.1)
+        residency_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResidencyEvent'
+          description: Lịch sử biến động cư trú của hộ (US-33, AC-33.1)
+        vehicles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Vehicle'
+          description: Danh sách phương tiện đang/đã đăng ký của hộ
     PortalInvoicePage:
       allOf:
       - $ref: '#/components/schemas/PageMeta'
       - type: object
         required:
         - items
+        - total_debt
+        - credit_balance
         properties:
           items:
             type: array
@@ -4904,6 +6817,12 @@ components:
         created_at:
           type: string
           format: date-time
+        household_code:
+          type: string
+          nullable: true
+        apartment_code:
+          type: string
+          nullable: true
     ChangeRequestCreate:
       type: object
       required:
@@ -4919,9 +6838,11 @@ components:
         resident_id:
           type: integer
           format: int64
+          nullable: true
           description: Bắt buộc khi `request_type = UPDATE_RESIDENT`
         proposed_data:
           type: object
+          description: Các trường đề nghị sửa/thêm (không bao gồm `area_m2`, `code`, `apartment_code`, `household_code`, `apartment_id`, AC-34.4)
         evidence_files:
           type: array
           items:
@@ -4973,11 +6894,8 @@ components:
         unit_label:
           type: string
         vehicle_type:
-          type: string
-          enum:
-          - MOTORBIKE
-          - CAR
-          - BICYCLE
+          allOf:
+          - $ref: '#/components/schemas/VehicleType'
           nullable: true
         is_pass_through:
           type: boolean
@@ -5014,6 +6932,18 @@ components:
         updated_at:
           type: string
           format: date-time
+        is_mandatory:
+          type: boolean
+          description: 'true: Khoản thu bắt buộc; false: Quỹ tự nguyện (AC-12.1, AC-12.3)'
+      required:
+      - id
+      - code
+      - name
+      - fee_group
+      - calc_method
+      - unit_label
+      - is_mandatory
+      - status
     FeeTypeCreate:
       type: object
       required:
@@ -5025,6 +6955,7 @@ components:
       properties:
         code:
           type: string
+          minLength: 1
         name:
           type: string
         fee_group:
@@ -5034,13 +6965,10 @@ components:
         unit_label:
           type: string
         vehicle_type:
-          type: string
-          enum:
-          - MOTORBIKE
-          - CAR
-          - BICYCLE
+          allOf:
+          - $ref: '#/components/schemas/VehicleType'
           nullable: true
-          description: Bắt buộc khi `calc_method = PER_VEHICLE`
+          description: Bắt buộc khi calc_method = PER_VEHICLE
         is_pass_through:
           type: boolean
           default: false
@@ -5062,6 +6990,10 @@ components:
           maximum: 31
         description:
           type: string
+        is_mandatory:
+          type: boolean
+          default: true
+          description: 'true: Bắt buộc; false: Tự nguyện (tách khỏi kỳ thu bắt buộc)'
     FeeTypeUpdate:
       type: object
       properties:
@@ -5085,6 +7017,11 @@ components:
           maximum: 31
         description:
           type: string
+        code:
+          type: string
+          description: Không cho đổi nếu đã phát sinh giấy báo hoặc hóa đơn thu hộ (`409 FEE_TYPE_IN_USE`)
+        calc_method:
+          $ref: '#/components/schemas/CalcMethod'
     FeeRate:
       type: object
       properties:
@@ -5098,6 +7035,8 @@ components:
           type: integer
           format: int64
           minimum: 0
+          nullable: true
+          description: Đơn giá đồng giá (VNĐ); null nếu áp dụng biểu giá bậc thang `tier_rates`
         effective_from:
           type: string
           format: date
@@ -5112,20 +7051,32 @@ components:
         created_at:
           type: string
           format: date-time
+        tier_rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeTierRate'
+          nullable: true
+          description: Biểu giá bậc thang (nếu áp dụng cho tiện ích theo D-15; null nếu đồng giá)
     FeeRateCreate:
       type: object
       required:
-      - unit_price
       - effective_from
       properties:
         unit_price:
           type: integer
           format: int64
           minimum: 0
-          description: Đơn giá (VNĐ)
+          nullable: true
+          description: Đơn giá đồng giá (VNĐ). Bắt buộc nếu không truyền `tier_rates`; có thể bỏ trống/null khi cấu hình biểu giá bậc thang (AC-38.3)
         effective_from:
           type: string
           format: date
+        tier_rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeTierRate'
+          nullable: true
+          description: Biểu giá bậc thang tùy chọn theo D-15 (AC-38.3)
     FeeExemption:
       type: object
       properties:
@@ -5164,7 +7115,9 @@ components:
         status:
           type: string
           enum:
+          - PENDING
           - ACTIVE
+          - EXPIRED
           - REVOKED
         created_at:
           type: string
@@ -5172,6 +7125,40 @@ components:
         updated_at:
           type: string
           format: date-time
+        household_code:
+          type: string
+          nullable: true
+        fee_name:
+          type: string
+          nullable: true
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_by:
+          type: integer
+          format: int64
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoke_reason:
+          type: string
+          nullable: true
+        created_by:
+          type: integer
+          format: int64
+          nullable: true
+      required:
+      - id
+      - household_id
+      - fee_type_id
+      - discount_type
+      - discount_value
+      - reason
+      - valid_from
+      - status
     ExemptionCreate:
       type: object
       required:
@@ -5180,6 +7167,7 @@ components:
       - discount_type
       - discount_value
       - reason
+      - decision_no
       - valid_from
       properties:
         household_id:
@@ -5197,18 +7185,21 @@ components:
           type: number
           minimum: 0
           exclusiveMinimum: true
-          description: 'PERCENT: 0-100 (có thể lẻ). AMOUNT: số tiền VNĐ nguyên'
+          description: 'PERCENT: (0, 100] (tối đa 100); AMOUNT: số tiền VNĐ nguyên <= phí gốc'
         reason:
           type: string
           minLength: 1
         decision_no:
           type: string
+          minLength: 1
+          description: Số quyết định miễn giảm (AC-16.2)
         valid_from:
           type: string
           format: date
         valid_to:
           type: string
           format: date
+          nullable: true
           description: Bỏ trống = không thời hạn; phải >= valid_from
     ServiceProvider:
       type: object
@@ -5256,9 +7247,10 @@ components:
         provider_id:
           type: integer
           format: int64
-        billing_period_id:
-          type: integer
-          format: int64
+        billing_month:
+          type: string
+          format: date
+          description: Tháng đối soát (YYYY-MM-01, tách biệt kỳ thu bắt buộc)
         total_collected:
           type: integer
           format: int64
@@ -5279,6 +7271,14 @@ components:
         note:
           type: string
           nullable: true
+        provider_name:
+          type: string
+          nullable: true
+        amount_to_remit:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Số tiền còn phải chuyển cho nhà cung cấp = total_collected - amount_remitted (AC-39.2)
     ProviderSettlementReconcile:
       type: object
       required:
@@ -5305,6 +7305,8 @@ components:
           format: int64
         plate_number:
           type: string
+          nullable: true
+          description: Biển số xe (bắt buộc với MOTORBIKE/CAR; null với BICYCLE theo AC-36.3)
         vehicle_type:
           $ref: '#/components/schemas/VehicleType'
         brand:
@@ -5325,11 +7327,16 @@ components:
           type: string
           format: date
           nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     VehicleCreate:
       type: object
       required:
       - household_id
-      - plate_number
       - vehicle_type
       properties:
         household_id:
@@ -5337,12 +7344,16 @@ components:
           format: int64
         plate_number:
           type: string
+          nullable: true
+          description: Bắt buộc đối với `MOTORBIKE` và `CAR` (AC-36.1); không cần nhập hoặc null đối với `BICYCLE` (AC-36.3)
         vehicle_type:
           $ref: '#/components/schemas/VehicleType'
         brand:
           type: string
+          nullable: true
         color:
           type: string
+          nullable: true
         registered_date:
           type: string
           format: date
@@ -5351,12 +7362,15 @@ components:
       properties:
         plate_number:
           type: string
+          nullable: true
         vehicle_type:
           $ref: '#/components/schemas/VehicleType'
         brand:
           type: string
+          nullable: true
         color:
           type: string
+          nullable: true
     VehicleUnregister:
       type: object
       properties:
@@ -5378,7 +7392,7 @@ components:
         due_date:
           type: string
           format: date
-          nullable: true
+          nullable: false
         status:
           type: string
           enum:
@@ -5399,11 +7413,25 @@ components:
         updated_at:
           type: string
           format: date-time
+        cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - QUARTERLY
+          - YEARLY
+      required:
+      - id
+      - period_month
+      - name
+      - cycle
+      - due_date
+      - status
     BillingPeriodCreate:
       type: object
       required:
       - period_month
       - name
+      - due_date
       properties:
         period_month:
           type: string
@@ -5415,6 +7443,13 @@ components:
         due_date:
           type: string
           format: date
+        cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - QUARTERLY
+          - YEARLY
+          default: MONTHLY
     GenerateResult:
       type: object
       required:
@@ -5469,22 +7504,48 @@ components:
           type: integer
           format: int64
           description: = fee_amount - discount_amount + previous_debt - credit_applied (AC-17.1)
+          minimum: 0
         paid_amount:
           type: integer
           format: int64
           minimum: 0
+          description: Tổng tiền thực thu đã gạch nợ vào các `InvoiceItem` thuộc **chính kỳ này** (`<= fee_amount - discount_amount - credit_applied`); tiền trả nợ cũ được gạch trực tiếp vào `InvoiceItem` của kỳ cũ để không cộng trùng `previous_debt` (AC-17.1)
         status:
           type: string
           enum:
           - UNPAID
           - PARTIAL
           - PAID
+          - OVERDUE
+          description: Trạng thái thanh toán của phần phát sinh kỳ này (`PAID` khi `paid_amount = fee_amount - discount_amount - credit_applied`)
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+        apartment_code:
+          type: string
+          nullable: true
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        days_overdue:
+          type: integer
+          minimum: 0
+          description: Số ngày quá hạn (0 nếu chưa quá hạn)
+      required:
+      - id
+      - billing_period_id
+      - household_id
+      - fee_amount
+      - discount_amount
+      - previous_debt
+      - credit_applied
+      - total_due
+      - paid_amount
+      - status
     InvoiceItem:
       type: object
       properties:
@@ -5517,14 +7578,36 @@ components:
           type: integer
           format: int64
           minimum: 0
+        credit_applied:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Phần Số dư có được bù trừ trực tiếp cho khoản này khi tạo kỳ thu (`credit_applied + paid_amount <= net_amount`, AC-17.1)
         paid_amount:
           type: integer
           format: int64
           minimum: 0
+          description: Phần tiền thực nộp (tiền mặt/chuyển khoản) đã gạch nợ vào khoản này
         description:
           type: string
           nullable: true
           example: 85,5 m² × 7.000 đ
+        exemption_reason:
+          type: string
+          nullable: true
+          description: Lý do miễn giảm đã áp dụng (AC-16.1, AC-47.1)
+      required:
+      - id
+      - invoice_id
+      - fee_type_id
+      - fee_name
+      - quantity
+      - unit_price
+      - gross_amount
+      - discount_amount
+      - net_amount
+      - credit_applied
+      - paid_amount
     InvoiceDetail:
       allOf:
       - $ref: '#/components/schemas/Invoice'
@@ -5536,6 +7619,35 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/InvoiceItem'
+    UtilityTierBreakdown:
+      type: object
+      required:
+      - tier_order
+      - from_qty
+      - quantity
+      - unit_price
+      - amount
+      properties:
+        tier_order:
+          type: integer
+          minimum: 1
+        from_qty:
+          type: integer
+          minimum: 0
+        to_qty:
+          type: integer
+          nullable: true
+        quantity:
+          type: number
+          minimum: 0
+        unit_price:
+          type: integer
+          format: int64
+          minimum: 0
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
     UtilityReading:
       type: object
       properties:
@@ -5545,12 +7657,17 @@ components:
         household_id:
           type: integer
           format: int64
+        provider_id:
+          type: integer
+          format: int64
+          nullable: true
         fee_type_id:
           type: integer
           format: int64
-        billing_period_id:
-          type: integer
-          format: int64
+        billing_month:
+          type: string
+          format: date
+          description: Tháng ghi chỉ số (YYYY-MM-01, tách biệt kỳ thu bắt buộc)
         previous_index:
           type: number
         current_index:
@@ -5561,6 +7678,14 @@ components:
           type: integer
           format: int64
           minimum: 0
+          nullable: true
+          description: Đơn giá đồng giá (null nếu tính theo bậc thang `tier_breakdown`)
+        tier_breakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/UtilityTierBreakdown'
+          nullable: true
+          description: Chi tiết tính tiền theo từng bậc thang (AC-38.3, D-15)
         amount:
           type: integer
           format: int64
@@ -5575,12 +7700,21 @@ components:
         updated_at:
           type: string
           format: date-time
+        household_code:
+          type: string
+          nullable: true
+        provider_name:
+          type: string
+          nullable: true
+        fee_name:
+          type: string
+          nullable: true
     UtilityReadingCreate:
       type: object
       required:
       - household_id
       - fee_type_id
-      - billing_period_id
+      - billing_month
       - previous_index
       - current_index
       properties:
@@ -5590,9 +7724,11 @@ components:
         fee_type_id:
           type: integer
           format: int64
-        billing_period_id:
-          type: integer
-          format: int64
+        billing_month:
+          type: string
+          format: date
+          pattern: ^[0-9]{4}-[0-9]{2}-01$
+          description: Tháng ghi chỉ số (YYYY-MM-01)
         previous_index:
           type: number
           minimum: 0
@@ -5603,7 +7739,8 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: Tùy chọn; mặc định lấy đơn giá hiệu lực của khoản thu
+          nullable: true
+          description: Tùy chọn cho biểu giá đồng giá; mặc định server tự tính theo biểu giá đồng giá hoặc bậc thang hiệu lực của khoản thu/NCC
     UtilityReadingUpdate:
       type: object
       properties:
@@ -5617,6 +7754,341 @@ components:
           type: integer
           format: int64
           minimum: 0
+          nullable: true
+    UtilitySubscription:
+      type: object
+      required:
+      - id
+      - household_id
+      - provider_id
+      - fee_type_id
+      - monthly_fee
+      - effective_from
+      - status
+      properties:
+        id:
+          type: integer
+          format: int64
+        household_id:
+          type: integer
+          format: int64
+        provider_id:
+          type: integer
+          format: int64
+        fee_type_id:
+          type: integer
+          format: int64
+        package_name:
+          type: string
+          nullable: true
+        monthly_fee:
+          type: integer
+          format: int64
+          minimum: 0
+        effective_from:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+        household_code:
+          type: string
+          nullable: true
+        provider_name:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    UtilitySubscriptionCreate:
+      type: object
+      required:
+      - household_id
+      - provider_id
+      - fee_type_id
+      - effective_from
+      properties:
+        household_id:
+          type: integer
+          format: int64
+        provider_id:
+          type: integer
+          format: int64
+        fee_type_id:
+          type: integer
+          format: int64
+        package_name:
+          type: string
+        monthly_fee:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: Mức cước gói cố định theo nhà cung cấp (mặc định lấy đơn giá hiệu lực của `fee_type_id`, AC-38.4)
+        effective_from:
+          type: string
+          format: date
+    UtilityBill:
+      type: object
+      required:
+      - id
+      - household_id
+      - provider_id
+      - fee_type_id
+      - service_type
+      - billing_month
+      - amount
+      - paid_amount
+      - status
+      properties:
+        id:
+          type: integer
+          format: int64
+        household_id:
+          type: integer
+          format: int64
+        household_code:
+          type: string
+          nullable: true
+        apartment_code:
+          type: string
+          nullable: true
+        provider_id:
+          type: integer
+          format: int64
+        provider_name:
+          type: string
+          nullable: true
+        fee_type_id:
+          type: integer
+          format: int64
+        fee_name:
+          type: string
+          nullable: true
+        service_type:
+          type: string
+          enum:
+          - ELECTRIC
+          - WATER
+          - INTERNET
+          - OTHER
+        billing_month:
+          type: string
+          format: date
+        reading_id:
+          type: integer
+          format: int64
+          nullable: true
+        subscription_id:
+          type: integer
+          format: int64
+          nullable: true
+        package_name:
+          type: string
+          nullable: true
+          description: Tên gói cước Internet cố định (nếu có, AC-38.4, AC-35.5)
+        consumption:
+          type: number
+          nullable: true
+        tier_breakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/UtilityTierBreakdown'
+          nullable: true
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+        paid_amount:
+          type: integer
+          format: int64
+          minimum: 0
+        outstanding:
+          type: integer
+          format: int64
+          minimum: 0
+        status:
+          type: string
+          enum:
+          - UNPAID
+          - PARTIAL
+          - PAID
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    UtilityBillGenerate:
+      type: object
+      required:
+      - billing_month
+      properties:
+        billing_month:
+          type: string
+          format: date
+          pattern: ^[0-9]{4}-[0-9]{2}-01$
+        provider_id:
+          type: integer
+          format: int64
+          nullable: true
+        due_date:
+          type: string
+          format: date
+    UtilityBillGenerateResult:
+      type: object
+      required:
+      - bills_created
+      - total_amount
+      properties:
+        bills_created:
+          type: integer
+          minimum: 0
+        total_amount:
+          type: integer
+          format: int64
+          minimum: 0
+    UtilityPaymentAllocation:
+      type: object
+      required:
+      - utility_bill_id
+      - amount
+      properties:
+        utility_bill_id:
+          type: integer
+          format: int64
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+    UtilityPayment:
+      type: object
+      required:
+      - id
+      - receipt_no
+      - household_id
+      - provider_id
+      - paid_at
+      - amount
+      - method
+      - status
+      properties:
+        id:
+          type: integer
+          format: int64
+        receipt_no:
+          type: string
+          example: TH00000123
+        household_id:
+          type: integer
+          format: int64
+        provider_id:
+          type: integer
+          format: int64
+        provider_name:
+          type: string
+          nullable: true
+        billing_month:
+          type: string
+          format: date
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+        method:
+          type: string
+          enum:
+          - CASH
+          - BANK_TRANSFER
+        reference_no:
+          type: string
+          nullable: true
+        collected_by:
+          type: integer
+          format: int64
+        collector_name:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - VALID
+          - CANCELLED
+        cancel_reason:
+          type: string
+          nullable: true
+        cancelled_by:
+          type: integer
+          format: int64
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        print_count:
+          type: integer
+          minimum: 0
+        note:
+          type: string
+          nullable: true
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/UtilityPaymentAllocation'
+        household_code:
+          type: string
+          nullable: true
+        apartment_code:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    UtilityPaymentCreate:
+      type: object
+      required:
+      - household_id
+      - provider_id
+      - amount
+      - method
+      - allocations
+      properties:
+        household_id:
+          type: integer
+          format: int64
+        provider_id:
+          type: integer
+          format: int64
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+        method:
+          type: string
+          enum:
+          - CASH
+          - BANK_TRANSFER
+        reference_no:
+          type: string
+        note:
+          type: string
+          description: Bắt buộc khi `method = BANK_TRANSFER` hoặc do `ACCOUNTANT` nhập (D-03, AC-39.1)
+        paid_at:
+          type: string
+          format: date-time
+        allocations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/UtilityPaymentAllocation'
+          description: Danh sách khoản thu hộ của cùng `provider_id` được thanh toán (tổng `amount` các dòng phải bằng `amount`, AC-39.1)
     DebtItem:
       type: object
       properties:
@@ -5641,6 +8113,11 @@ components:
           type: integer
           format: int64
           minimum: 0
+        credit_applied:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Phần Số dư có đã bù trừ vào khoản này
         paid_amount:
           type: integer
           format: int64
@@ -5649,6 +8126,33 @@ components:
           type: integer
           format: int64
           minimum: 0
+          description: Số còn phải thu = `net_amount - credit_applied - paid_amount`
+        status:
+          type: string
+          enum:
+          - UNPAID
+          - PARTIAL
+          - OVERDUE
+        due_date:
+          type: string
+          format: date
+        days_overdue:
+          type: integer
+          minimum: 0
+      required:
+      - invoice_id
+      - invoice_item_id
+      - billing_period_id
+      - period_month
+      - fee_type_id
+      - fee_name
+      - net_amount
+      - credit_applied
+      - paid_amount
+      - outstanding
+      - status
+      - due_date
+      - days_overdue
     CashierHousehold:
       type: object
       properties:
@@ -5670,6 +8174,7 @@ components:
           type: integer
           format: int64
           minimum: 0
+          description: Tổng công nợ phí bắt buộc (không gồm thu hộ tiện ích theo AC-17.1, AC-39.1)
         credit_balance:
           type: integer
           format: int64
@@ -5678,6 +8183,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DebtItem'
+        total_utility_debt:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tổng tiền thu hộ tiện ích chưa nộp (tách biệt công nợ phí quản lý, AC-39.1)
+        unpaid_utility_bills:
+          type: array
+          items:
+            $ref: '#/components/schemas/UtilityBill'
     PaymentAllocation:
       type: object
       required:
@@ -5757,6 +8271,26 @@ components:
         created_at:
           type: string
           format: date-time
+        household_code:
+          type: string
+          nullable: true
+        apartment_code:
+          type: string
+          nullable: true
+        head_name:
+          type: string
+          nullable: true
+        collector_name:
+          type: string
+          nullable: true
+      required:
+      - id
+      - receipt_no
+      - household_id
+      - paid_at
+      - amount
+      - method
+      - status
     PaymentCreate:
       type: object
       required:
@@ -5782,12 +8316,20 @@ components:
           description: Mã giao dịch ngân hàng, nên bắt buộc khi `BANK_TRANSFER`
         note:
           type: string
+          description: Ghi chú giao dịch; bắt buộc khi `method = BANK_TRANSFER` hoặc do `ACCOUNTANT` nhập (D-03, AC-19.7)
         allocations:
           type: array
           items:
             $ref: '#/components/schemas/PaymentAllocation'
-          description: Gạch nợ chỉ định. Bỏ trống thì tự gạch theo kỳ cũ nhất. Tổng <= amount; phần dư vào số dư
-            có
+          description: Gạch nợ chỉ định. Bỏ trống thì tự gạch theo kỳ cũ nhất. Tổng <= amount; phần dư vào số dư có
+        confirm_overpayment:
+          type: boolean
+          default: false
+          description: Xác nhận đồng ý hạch toán phần nộp thừa vào Số dư có (Credit) của hộ khi số tiền > tổng nợ (AC-19.5)
+        paid_at:
+          type: string
+          format: date-time
+          description: Thời điểm nộp tiền thực tế (hữu ích khi Kế toán nhập giao dịch chuyển khoản từ sao kê theo D-03)
     PaymentCancel:
       type: object
       required:
@@ -5806,6 +8348,7 @@ components:
           type: string
         name:
           type: string
+          minLength: 1
         description:
           type: string
           nullable: true
@@ -5815,11 +8358,10 @@ components:
         end_date:
           type: string
           format: date
-          nullable: true
+          nullable: false
         status:
           type: string
           enum:
-          - DRAFT
           - ACTIVE
           - CLOSED
         total_collected:
@@ -5832,17 +8374,27 @@ components:
         created_at:
           type: string
           format: date-time
+      required:
+      - id
+      - code
+      - name
+      - start_date
+      - end_date
+      - status
     DonationCampaignCreate:
       type: object
       required:
       - code
       - name
       - start_date
+      - end_date
       properties:
         code:
           type: string
+          minLength: 1
         name:
           type: string
+          minLength: 1
         description:
           type: string
         start_date:
@@ -5851,7 +8403,7 @@ components:
         end_date:
           type: string
           format: date
-          description: Phải >= start_date
+          description: Ngày kết thúc bắt buộc (>= start_date, US-40, AC-40.1, AC-40.2)
     Donation:
       type: object
       properties:
@@ -5879,6 +8431,10 @@ components:
           enum:
           - CASH
           - BANK_TRANSFER
+        reference_no:
+          type: string
+          nullable: true
+          description: Mã giao dịch ngân hàng (khi `BANK_TRANSFER`)
         collected_by:
           type: integer
           format: int64
@@ -5896,6 +8452,37 @@ components:
         created_at:
           type: string
           format: date-time
+        campaign_name:
+          type: string
+          nullable: true
+        household_code:
+          type: string
+          nullable: true
+        apartment_code:
+          type: string
+          nullable: true
+        collector_name:
+          type: string
+          nullable: true
+        cancelled_by:
+          type: integer
+          format: int64
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        print_count:
+          type: integer
+          minimum: 0
+      required:
+      - id
+      - campaign_id
+      - household_id
+      - voucher_no
+      - amount
+      - method
+      - status
     DonationCreate:
       type: object
       required:
@@ -5921,6 +8508,13 @@ components:
           - BANK_TRANSFER
         note:
           type: string
+          description: Ghi chú giao dịch; bắt buộc khi `method = BANK_TRANSFER` hoặc do `ACCOUNTANT` nhập (D-03, AC-41.1)
+        reference_no:
+          type: string
+          description: Mã giao dịch ngân hàng (khi `BANK_TRANSFER`)
+        donated_at:
+          type: string
+          format: date-time
     DonationCancel:
       type: object
       required:
@@ -5939,6 +8533,7 @@ components:
           - APARTMENT
           - RESIDENT
           - VEHICLE
+          - FEE_TYPE
         entity_id:
           type: integer
           format: int64
@@ -5960,6 +8555,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SearchHit'
+    RevenueCategory:
+      type: string
+      enum:
+      - MANDATORY_FEE
+      - UTILITY_PASS_THROUGH
+      - VOLUNTARY_DONATION
     RevenueRow:
       type: object
       properties:
@@ -5967,6 +8568,8 @@ components:
           type: string
           format: date
           nullable: true
+        revenue_category:
+          $ref: '#/components/schemas/RevenueCategory'
         fee_type_id:
           type: integer
           format: int64
@@ -5978,29 +8581,39 @@ components:
           type: string
           nullable: true
         fee_group:
+          allOf:
+          - $ref: '#/components/schemas/FeeGroup'
+          nullable: true
+        campaign_id:
+          type: integer
+          format: int64
+          nullable: true
+        campaign_name:
           type: string
-          enum:
-          - MANAGEMENT
-          - PARKING
-          - UTILITY
-          - OTHER
           nullable: true
         receivable:
           type: integer
           format: int64
           minimum: 0
-          description: Phải thu
+          nullable: true
+          description: Phải thu (null với dòng quỹ tự nguyện)
         collected:
           type: integer
           format: int64
           minimum: 0
-          description: Thực thu
+          description: Thực thu (chỉ giao dịch VALID chưa hủy)
+      required:
+      - revenue_category
+      - collected
     RevenueReport:
       type: object
       required:
       - rows
       - total_receivable
       - total_collected
+      - management_collected
+      - utility_collected
+      - donation_collected
       properties:
         rows:
           type: array
@@ -6014,6 +8627,48 @@ components:
           type: integer
           format: int64
           minimum: 0
+        management_collected:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tổng thực thu phí quản lý, dịch vụ & gửi xe bắt buộc (AC-24.1)
+        utility_collected:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tổng thực thu hộ tiện ích điện, nước, internet (AC-24.1)
+        donation_collected:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tổng thực thu quỹ vận động tự nguyện (AC-24.1)
+        paid_households_count:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Số hộ đã nộp đủ (AC-25.1; null nếu không lọc `billing_period_id`)
+        partial_households_count:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Số hộ nộp một phần (AC-25.1; null nếu không lọc `billing_period_id`)
+        unpaid_households_count:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Số hộ chưa nộp (AC-25.1; null nếu không lọc `billing_period_id`)
+        total_debt:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: Tổng số tiền còn nợ trong kỳ (AC-25.1; null nếu không lọc `billing_period_id`)
+        collection_rate_pct:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+          description: Tỷ lệ hoàn thành thu phí (% theo AC-17.1; null nếu không lọc `billing_period_id`)
     DebtRow:
       type: object
       properties:
@@ -6037,6 +8692,31 @@ components:
           minimum: 0
         unpaid_periods:
           type: integer
+        paid_amount:
+          type: integer
+          format: int64
+          minimum: 0
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        days_overdue:
+          type: integer
+          minimum: 0
+        is_overdue:
+          type: boolean
+        status:
+          type: string
+          enum:
+          - UNPAID
+          - PARTIAL
+          - OVERDUE
+      required:
+      - household_id
+      - household_code
+      - total_debt
+      - unpaid_periods
+      - status
     DebtReport:
       type: object
       required:
@@ -6076,6 +8756,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CountBucket'
+          description: 'Theo 4 nhóm tuổi chuẩn AC-27.1: 0-5, 6-17, 18-59, 60+'
         by_residence_status:
           type: array
           items:
@@ -6085,8 +8766,10 @@ components:
       properties:
         total_households:
           type: integer
+          nullable: true
         total_residents:
           type: integer
+          nullable: true
         current_period:
           allOf:
           - $ref: '#/components/schemas/BillingPeriod'
@@ -6105,5 +8788,310 @@ components:
           minimum: 0
         expiring_stays_count:
           type: integer
+          nullable: true
         pending_change_requests:
           type: integer
+          nullable: true
+        collection_rate_pct:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Tỷ lệ hoàn thành thu phí kỳ hiện tại (%, tối đa 100 theo quy ước AC-17.1)
+        monthly_revenue:
+          type: array
+          items:
+            $ref: '#/components/schemas/RevenueRow'
+          description: Chuỗi số liệu doanh thu theo tháng cho biểu đồ cột
+        expiring_stays:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpiringStay'
+          description: Danh sách cảnh báo tạm trú/tạm vắng còn <= 15 ngày hoặc đã quá hạn (AC-09.1, AC-09.2, AC-43.2)
+          nullable: true
+    ExemptionRevoke:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Lý do thu hồi chính sách miễn giảm
+    ImportPreviewResult:
+      type: object
+      required:
+      - total_rows
+      - valid_rows
+      - error_rows
+      - errors
+      properties:
+        total_rows:
+          type: integer
+          minimum: 0
+        valid_rows:
+          type: integer
+          minimum: 0
+        error_rows:
+          type: integer
+          minimum: 0
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+    ResidencyEventPage:
+      allOf:
+      - $ref: '#/components/schemas/PageMeta'
+      - type: object
+        required:
+        - items
+        properties:
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/ResidencyEvent'
+    ResidencyReportRow:
+      type: object
+      properties:
+        resident_id:
+          type: integer
+          format: int64
+          nullable: true
+        household_code:
+          type: string
+        apartment_code:
+          type: string
+          nullable: true
+        full_name:
+          type: string
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        gender:
+          allOf:
+          - $ref: '#/components/schemas/GenderCode'
+          nullable: true
+        cccd:
+          type: string
+          nullable: true
+        relationship_to_head:
+          type: string
+          nullable: true
+        residence_status:
+          type: string
+          enum:
+          - THUONG_TRU
+          - TAM_TRU
+          - TAM_VANG
+          - DA_CHUYEN_DI
+          - DA_QUA_DOI
+        permanent_address:
+          type: string
+          nullable: true
+        event_type:
+          allOf:
+          - $ref: '#/components/schemas/ResidencyEventTypeCode'
+          nullable: true
+        effective_date:
+          type: string
+          format: date
+          nullable: true
+    ResidencyReport:
+      type: object
+      required:
+      - from_date
+      - to_date
+      - permanent_count
+      - temporary_stay_count
+      - temporary_absence_count
+      - increase_count
+      - decrease_count
+      - items
+      properties:
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+        permanent_count:
+          type: integer
+          minimum: 0
+        temporary_stay_count:
+          type: integer
+          minimum: 0
+        temporary_absence_count:
+          type: integer
+          minimum: 0
+        increase_count:
+          type: integer
+          minimum: 0
+        decrease_count:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResidencyReportRow'
+    DonationSettlementRow:
+      type: object
+      properties:
+        campaign_id:
+          type: integer
+          format: int64
+        campaign_code:
+          type: string
+        campaign_name:
+          type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - CLOSED
+        contributing_households:
+          type: integer
+          minimum: 0
+        valid_voucher_count:
+          type: integer
+          minimum: 0
+        total_collected:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+      - campaign_id
+      - campaign_code
+      - campaign_name
+      - status
+      - contributing_households
+      - valid_voucher_count
+      - total_collected
+    DonationSettlementReport:
+      type: object
+      required:
+      - rows
+      - grand_total_collected
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/DonationSettlementRow'
+        grand_total_collected:
+          type: integer
+          format: int64
+          minimum: 0
+    BackupPolicy:
+      type: object
+      properties:
+        cron_schedule:
+          type: string
+          example: 0 2 * * *
+          description: Lịch chạy tự động hằng ngày (mặc định 02:00)
+        retention_days:
+          type: integer
+          minimum: 30
+          default: 30
+        storage_target:
+          type: string
+          description: Vị trí lưu trữ độc lập
+        enabled:
+          type: boolean
+          default: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+    BackupPolicyUpdate:
+      type: object
+      properties:
+        cron_schedule:
+          type: string
+        retention_days:
+          type: integer
+          minimum: 30
+        storage_target:
+          type: string
+        enabled:
+          type: boolean
+    HeadMemberRelationUpdate:
+      type: object
+      required:
+      - resident_id
+      - relationship_to_head
+      properties:
+        resident_id:
+          type: integer
+          format: int64
+        relationship_to_head:
+          type: string
+          minLength: 1
+    EvidenceUploadResult:
+      type: object
+      required:
+      - file_url
+      - file_name
+      properties:
+        file_url:
+          type: string
+        file_name:
+          type: string
+    ProviderSettlementCreate:
+      type: object
+      required:
+      - provider_id
+      - billing_month
+      properties:
+        provider_id:
+          type: integer
+          format: int64
+        billing_month:
+          type: string
+          format: date
+          pattern: ^[0-9]{4}-[0-9]{2}-01$
+          description: Tháng đối soát (YYYY-MM-01)
+    GenderCode:
+      type: string
+      enum:
+      - NAM
+      - NU
+      - KHAC
+    ResidencyEventTypeCode:
+      type: string
+      enum:
+      - CHUYEN_DEN
+      - CHUYEN_DI
+      - SINH
+      - QUA_DOI
+      - TAM_TRU
+      - TAM_VANG
+      - TRO_VE
+    FeeTierRate:
+      type: object
+      required:
+      - tier_order
+      - from_qty
+      - unit_price
+      properties:
+        tier_order:
+          type: integer
+          minimum: 1
+        from_qty:
+          type: integer
+          minimum: 0
+          description: Ngưỡng dưới sản lượng (kWh/m3)
+        to_qty:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Ngưỡng trên sản lượng (null = không giới hạn bậc cuối)
+        unit_price:
+          type: integer
+          format: int64
+          minimum: 0

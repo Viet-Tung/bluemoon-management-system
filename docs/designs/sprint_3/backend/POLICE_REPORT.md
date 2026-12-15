@@ -115,15 +115,18 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có endpoint truy vấn lịch sử biến động cư trú `US-11`.
+- Chưa có thiết kế Backend cho endpoint truy vấn lịch sử biến động cư trú phục vụ `US-11`.
 
 #### Nội dung mới
-Commit `23ea199` (`12/12/2026`) triển khai `GET /api/v1/residents/{resident_id:int}/events` (`operationId: listResidencyEvents`) đồng bộ với `docs/openapi.yaml`.
+- Thiết lập thiết kế Backend cho endpoint `GET /api/v1/residents/{resident_id:int}/events` (`operationId: listResidencyEvents`) tại `routers/residents.py`, áp dụng phân quyền `require_roles("ADMIN", "ACCOUNTANT")` và trả danh sách `ResidencyEventSchema` sắp giảm dần theo `effective_date DESC, id DESC` đồng bộ với `docs/openapi.yaml`.
+- Kết nối khai thác dữ liệu từ `models/residency.py` và các truy vấn tạm trú/tạm vắng trong `routers/temporary_stays.py`.
 
 ### v1.1
 
 #### Nội dung cũ
-Cần ghi nhận chính xác phạm vi triển khai hiện hành của `US-11` đối chiếu với mô tả `DOC-03` trong `Plan.pdf`.
+- Cần ghi nhận chính xác phạm vi thiết kế Backend của `US-11` khi đối chiếu với mô tả biểu mẫu tổng hợp `DOC-03` trong `Plan.pdf` trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Xác nhận `list_residency_events` là endpoint chính thức của `US-11` ở `HEAD` và ghi rõ chưa có endpoint xuất gộp nhị phân `DOC-03` trên `routers/reports.py`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3.
+- Giữ nguyên ghi chú phạm vi cụ thể: `list_residency_events` là endpoint Backend chính thức của `US-11` trong Sprint 3, chưa cài đặt service hay endpoint xuất gộp nhị phân `DOC-03` trên `routers/reports.py` hay `services/`.
+- Xác nhận đồng bộ nhất quán giữa thiết kế Backend với đặc tả `POLICE_REPORT.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.

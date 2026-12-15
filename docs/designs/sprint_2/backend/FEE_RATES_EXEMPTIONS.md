@@ -169,31 +169,32 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có mô hình `FeeRate`, `FeeExemption` và các router đơn giá/miễn giảm.
+- Chưa có mô hình `FeeRate`, `FeeExemption` và các router quản lý đơn giá/miễn giảm.
 
 #### Nội dung mới
-Khởi tạo ở `0e583a4` (`US-14`) và `84f4823` (`US-15`/`US-16`) ngày `23/11/2026`. Khi đó router còn truyền trực tiếp `request.client.host` chưa qua `sanitize_ip_address`, và `FeeType` chưa khai báo khóa ngoại `service_providers.id`.
+- Thiết lập mô hình `FeeRate`, `FeeExemption` trong `models/fee.py` cùng các schema `FeeRateCreate`, `FeeRate`, `ExemptionCreate`, `FeeExemption`, `FeeExemptionPage` trong `schemas/fee.py`.
+- Triển khai `FeeRatesEndpoints` (`GET/POST /api/v1/fee-types/{id:int}/rates`) trong `routers/fee_types.py` cho `US-14` và `FeeExemptionsRouter` (`routers/fee_exemptions.py`) cho `US-15`, `US-16`.
 
 ### v1.1
 
 #### Nội dung cũ
-Thiếu `ServiceProvider` FK trên `FeeType` và thiếu `sanitize_ip_address` trên `fee_types.py`/`fee_exemptions.py` (`BUG_BE_US_12_PROVIDER_FK_01`).
+- Qua rà soát tích hợp phát hiện `FeeType` thiếu ràng buộc khóa ngoại `ServiceProvider` (`service_providers.id`) và các router `fee_types.py`, `fee_exemptions.py` còn truyền trực tiếp `request.client.host` chưa qua `sanitize_ip_address` (`BUG_BE_US_12_PROVIDER_FK_01`).
 
 #### Nội dung mới
-Commit `e9be116` (`24/11/2026`) thêm `ServiceProvider` ORM, khóa ngoại `provider_id`, kiểm tra tồn tại nhà cung cấp ở tạo/sửa `FeeType` và bọc `sanitize_ip_address`.
+- Bổ sung `ServiceProvider` ORM, khai báo khóa ngoại `FeeType.provider_id`, thêm kiểm tra tồn tại nhà cung cấp khi tạo/sửa `FeeType` và bọc `sanitize_ip_address` khi ghi `AuditLog`.
 
 ### v1.2
 
 #### Nội dung cũ
-Kiểm tra `provider_id` trên `FeeType` mới kiểm tra tồn tại bản ghi, chưa chặn nhà cung cấp ngừng hoạt động hoặc hỗ trợ gỡ `provider_id: null`.
+- Kiểm tra `provider_id` trên `FeeType` mới kiểm tra tồn tại bản ghi, chưa chặn nhà cung cấp ngừng hoạt động hoặc hỗ trợ gỡ `provider_id: null`.
 
 #### Nội dung mới
-Trong Sprint 3 (`1b5328e`, `ad9f935`), `create_fee_type` và `update_fee_type` kiểm tra thêm `provider.is_active` và dùng `req.model_fields_set` cho phép gán `provider_id = None` đồng bộ `openapi.yaml`.
+- Trong giai đoạn Sprint 3, cập nhật `create_fee_type` và `update_fee_type` kiểm tra thêm `provider.is_active` và sử dụng `req.model_fields_set` cho phép gán `provider_id = None` đồng bộ với `docs/openapi.yaml`.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần chốt mô hình thiết kế sau cùng khớp mã nguồn kiểm chứng tại `HEAD`.
+- Chưa rà soát hoàn thiện tổng thể sơ đồ lớp, ràng buộc cơ sở dữ liệu và trình tự xử lý cuối Sprint.
 
 #### Nội dung mới
-Đồng bộ toàn bộ lớp, ràng buộc DB và trình tự xử lý khớp đặc tả `FEE_RATES_EXEMPTIONS.md v1.3`.
+- Hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ toàn bộ lớp, ràng buộc CSDL (`EXCLUDE USING gist`, khóa ngoại), trình tự xử lý, `docs/openapi.yaml` và kiểm thử tích hợp khớp với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`).

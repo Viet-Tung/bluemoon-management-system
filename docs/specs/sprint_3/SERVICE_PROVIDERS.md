@@ -91,31 +91,34 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có router nhà cung cấp thu hộ và màn hình đối soát chuyển trả theo kỳ (mới chỉ có bảng `ServiceProvider` cơ bản từ `e9be116`).
+- Đã có thực thể `ServiceProvider` cơ bản từ Sprint 2, nhưng chưa có đặc tả cho router quản lý nhà cung cấp thu hộ, bảng đối soát chuyển trả theo kỳ `provider_settlements` và giao diện nghiệp vụ đi kèm.
 
 #### Nội dung mới
-Frontend xây dựng `ServiceProvidersPage.tsx` và nối chọn nhà cung cấp trong `FeeCatalogPage.tsx` (`1f5b297`, `07/12/2026`); Backend triển khai `ProviderSettlement`, `service_providers.py` và kiểm tra `provider.is_active` trong `fee_types.py` (`1b5328e`, `12/12/2026`). Ở bản Backend đầu tiên, `sync_provider_settlements` chỉ cộng `InvoiceItem.paid_amount` mà bỏ qua khoản thu hộ được gạch bởi `Invoice.credit_applied`.
+- Thiết lập đặc tả ban đầu cho cụm Nhà cung cấp Thu hộ (`US-39`), bổ sung thực thể `ProviderSettlement`, router `routers/service_providers.py` và kiểm tra ràng buộc `provider.is_active` trong `routers/fee_types.py`.
+- Quy định màn hình quản lý đối soát `ServiceProvidersPage.tsx` và tích hợp chọn nhà cung cấp thu hộ trên `FeeCatalogPage.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-Thiếu tính phần công nợ được bù trừ từ `Invoice.credit_applied` trong đối soát nhà cung cấp (`BUG_BE_US_19_CREDIT_FIFO_01`).
+- Qua rà soát hạch toán đối soát và kiểm thử tích hợp Backend, phát hiện `sync_provider_settlements` chỉ cộng `InvoiceItem.paid_amount`, dẫn đến thiếu phần công nợ thu hộ đã được bù trừ từ `Invoice.credit_applied` (`BUG_BE_US_19_CREDIT_FIFO_01`).
 
 #### Nội dung mới
-Commits `b99d0e5` và `eaf7ddd` (`12/12/2026`) tách helper `compute_pass_through_collections` gọi `compute_item_credit_breakdowns` dùng chung cho cả `sync_provider_settlements` và `reconcile_provider_settlement`.
+- Tách hàm trợ giúp `compute_pass_through_collections` gọi `compute_item_credit_breakdowns` từ `services/credit_allocation.py` dùng chung cho cả `sync_provider_settlements` và `reconcile_provider_settlement`, đảm bảo phản ánh đúng tổng thực thu gồm cả tiền mặt và khấu trừ số dư có theo FIFO.
 
 ### v1.2
 
 #### Nội dung cũ
-`FeeCatalogPage.tsx` hiển thị cả nhà cung cấp ngừng hoạt động, chưa đặt lại form tạo và không hỗ trợ gỡ `provider_id: null` ở cả Backend lẫn OpenAPI (`BUG_FE_US_39_PROVIDER_RESET_05`, `BUG_BE_US_39_PROVIDER_UNLINK_01`).
+- Qua kiểm thử tích hợp đầu-cuối, phát hiện `FeeCatalogPage.tsx` còn hiển thị nhà cung cấp ngừng hoạt động, chưa đặt lại đầy đủ trạng thái biểu mẫu tạo mới, đồng thời Backend và hợp đồng OpenAPI chưa hỗ trợ gỡ liên kết `provider_id: null` (`BUG_FE_US_39_PROVIDER_RESET_05`, `BUG_BE_US_39_PROVIDER_UNLINK_01`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) lọc `activeProviders` và bổ sung gửi `provider_id: null` trên Frontend; commit `ad9f935` (`13/12/2026`) kiểm tra `req.model_fields_set` trong `PATCH /fee-types/{id}` và bổ sung `nullable: true` trong `docs/openapi.yaml`.
+- Cập nhật giao diện `FeeCatalogPage.tsx` chỉ lọc hiển thị `activeProviders`, đặt lại sạch trạng thái biểu mẫu tạo mới và gửi tường minh `provider_id: null` khi bỏ chọn nhà cung cấp.
+- Điều chỉnh endpoint `PATCH /api/v1/fee-types/{id}` kiểm tra `req.model_fields_set` để cho phép gỡ liên kết `provider_id: null`, đồng thời bổ sung `nullable: true` trong `docs/openapi.yaml` để đồng bộ hợp đồng API.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần rà soát chốt đồng bộ đặc tả với mã nguồn `HEAD`.
+- Đặc tả cần được rà soát toàn diện về hạch toán thu hộ bù trừ số dư có, ngữ nghĩa gỡ liên kết và luồng giao diện trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Xác nhận khớp 100% giữa `service_providers.py`, `fee_types.py`, `ServiceProvidersPage.tsx`, `FeeCatalogPage.tsx` và `docs/openapi.yaml`.
+- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-39`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc đối soát và bộ kiểm thử tích hợp `test_us39_service_providers.py`.

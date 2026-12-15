@@ -140,31 +140,35 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có thiết kế Backend cho quản lý nhân khẩu, import Excel và tìm kiếm Omnibox.
+- Chưa có thiết kế Backend cho quản lý nhân khẩu, import Excel và tìm kiếm Omnibox.
 
 #### Nội dung mới
-Thiết kế và triển khai `residents.py` (`3b1bdb5`), `import_service.py`/`import_data.py` (`ebe45f3`) và `search.py` (`0fd743a`) từ `23–24/11/2026`, lúc đầu chưa có lọc trạng thái chủ hộ đang hoạt động, chưa tách `fields_set` cho quy tắc tuổi 14, chưa nhận query `reason` khi xóa mềm và chưa chuẩn hóa biển số dấu `'-'`/`. '` trong `global_search`.
+- Thiết kế và triển khai `ResidentsRouter` (`routers/residents.py`, `schemas/resident.py`) đáp ứng các thao tác CRUD, phân trang và xóa mềm nhân khẩu.
+- Thiết kế `ImportDataRouter` (`routers/import_data.py`) kết hợp `ImportService` (`services/import_service.py`) thực hiện kiểm tra hợp lệ 2 pha và ghi giao dịch ACID từ tệp `.xlsx`.
+- Thiết kế `SearchRouter` (`routers/search.py`, `schemas/search.py`) cung cấp tìm kiếm đa thực thể `global_search` xếp hạng độ liên quan qua `_calc_relevance_score`.
 
 ### v1.1
 
 #### Nội dung cũ
-Tồn tại các sai sót đồng bộ ràng buộc chủ hộ, khóa cập nhật khi sang tuổi 14, thiếu `reason` xóa logic, thiếu tìm kiếm biển số chuẩn hóa và thiếu `sanitize_ip_address` (`BUG_BE_US_05_HEAD_STATUS_FILTER_01`..`BUG_BE_US_23_PLATE_SEARCH_04`).
+- Qua kiểm thử tích hợp phát hiện các sai sót: thiếu lọc trạng thái chủ hộ đang hoạt động (`BUG_BE_US_05_HEAD_STATUS_FILTER_01`), ép kiểm tra quy tắc tuổi 14 ngay cả khi không sửa ngày sinh/CCCD (`BUG_BE_US_05_PATCH_AGE14_LOCK_02`), thiếu tham số `reason` khi xóa logic (`BUG_BE_US_06_DELETE_REASON_03`), thiếu chuẩn hóa dấu `'-'`/`. '` trên biển số trong `global_search` (`BUG_BE_US_23_PLATE_SEARCH_04`), và thiếu `sanitize_ip_address`.
 
 #### Nội dung mới
-Commit `908061d` (`24/11/2026`) xử lý triệt để toàn bộ các lỗi trên và bổ sung `IntegrityError` guard cho `create_resident` và `update_resident`.
+- Bổ sung lọc trạng thái chủ hộ đang hoạt động (`THUONG_TRU`, `TAM_VANG`) khớp partial index `ux_residents_one_head`, tách kiểm tra quy tắc tuổi 14 qua `model_fields_set` và bổ sung `IntegrityError` guard cho `create_resident` và `update_resident`.
+- Bổ sung tham số query `reason` tùy chọn khi xóa logic, chuẩn hóa biển số bỏ `' '`, `'-'`, `'.'` trong `global_search` và áp dụng đồng bộ `sanitize_ip_address`.
 
 ### v1.2
 
 #### Nội dung cũ
-Tài liệu OpenAPI chưa khai báo `residence_status`, `include_deleted` trên `/households/{id}/residents` và tham số `reason` tùy chọn trên `DELETE /residents/{id}`.
+- Tài liệu OpenAPI chưa khai báo `residence_status`, `include_deleted` trên `/households/{id}/residents` và tham số `reason` tùy chọn trên `DELETE /residents/{id}`.
 
 #### Nội dung mới
-Commit `df5a494` (`28/11/2026`) cập nhật đầy đủ các tham số truy vấn vào `docs/openapi.yaml`.
+- Cập nhật đầy đủ các tham số truy vấn trên vào `docs/openapi.yaml` để đồng bộ hợp đồng API với cài đặt của `ResidentsRouter`.
 
 ### v1.3
 
 #### Nội dung cũ
-`residents.py` mới dừng ở CRUD cơ bản, chưa có API biến động cư trú (`US-07`, `US-11`).
+- `residents.py` mới dừng ở CRUD cơ bản, chưa có API biến động cư trú (`US-07`, `US-11`).
 
 #### Nội dung mới
-Trong Sprint 3 (`23ea199`, `28c1d4a`), mở rộng `residents.py` với `GET/POST /residents/{resident_id:int}/events` (được mô tả chi tiết tại thiết kế cụm Biến động Cư trú).
+- Trong giai đoạn Sprint 3, mở rộng `residents.py` với `GET/POST /residents/{resident_id:int}/events` (được mô tả chi tiết tại thiết kế cụm Biến động Cư trú).
+- Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), `docs/openapi.yaml`, lược đồ CSDL và kiểm thử tích hợp.

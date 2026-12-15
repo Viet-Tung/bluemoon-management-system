@@ -60,23 +60,25 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Chưa có giao diện chính thức cho Portal Cư dân và Xét duyệt hồ sơ (các màn hình mẫu `53bfd3f`/`b474be5` đã dọn ở `fb3a1f4`).
+- Chưa có thiết kế giao diện chính thức cho Portal Cư dân và màn hình Xét duyệt hồ sơ; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
 
 #### Nội dung mới
-Commit `140d0b3` (`07/12/2026`) hoàn thiện `PortalPage.tsx` và `ChangeRequestsReviewPage.tsx` nối API thật kèm `2ce5c37` gắn phân quyền route. Phiên bản này còn kiểm tra CCCD theo tuổi 14 ngay cả khi không sửa ngày sinh/CCCD, bỏ sót `evidenceInput` chưa bấm thêm, và hiển thị thiếu badge 4 trạng thái cư trú cùng tên loại xe tiếng Việt.
+- Thiết lập thiết kế Frontend ban đầu cho cụm Cổng Cư dân và Hồ sơ gồm màn hình `PortalPage.tsx` (3 tab `household`, `requests`, `campaigns` cho `RESIDENT`), màn hình xét duyệt `ChangeRequestsReviewPage.tsx` (cho `ADMIN`), các hàm chuẩn hóa hiển thị tại `utils/format.ts` và cấu hình phân quyền route trong `App.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-Lỗi kiểm tra CCCD không cần thiết, rớt tệp minh chứng đang gõ dở, thiếu màu badge và tên loại xe tiếng Việt (`BUG_FE_US_34_PORTAL_EVIDENCE_02`).
+- Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện lỗi kiểm tra `CCCD` theo tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, rớt tệp minh chứng đang gõ dở trong `evidenceInput`, thiếu màu badge 4 trạng thái cư trú và thiếu tên loại xe tiếng Việt (`BUG_FE_US_34_PORTAL_EVIDENCE_02`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) bổ sung kiểm tra `dobChanged || cccdChanged`, tự gộp `pendingEvidence` vào `finalEvidenceFiles` và bổ sung `RESIDENCE_STATUS_VARIANTS` / `VEHICLE_TYPE_LABELS`.
+- Bổ sung điều kiện kiểm tra `(dobChanged || cccdChanged)` trước khi áp dụng quy tắc `CCCD >= 14` tuổi để không chặn nhầm các yêu cầu chỉnh sửa trường thông tin khác.
+- Tự động gộp `pendingEvidence` (`evidenceInput.trim()`) vào `finalEvidenceFiles` lúc gửi biểu mẫu để không mất minh chứng đang nhập dở, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần chốt đồng bộ tài liệu thiết kế Frontend khớp `HEAD`.
+- Thiết kế Frontend cần được rà soát đối chiếu đầy đủ quản lý trạng thái, phân quyền `RESIDENT`/`ADMIN` và ranh giới phạm vi Sprint 3 trước khi nghiệm thu.
 
 #### Nội dung mới
-Hoàn tất rà soát và đồng bộ Thiết kế Frontend cụm Cổng Cư dân Hồ sơ khớp hoàn toàn `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa `PortalPage.tsx` và `ChangeRequestsReviewPage.tsx` với đặc tả `RESIDENT_PORTAL_PROFILE.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.

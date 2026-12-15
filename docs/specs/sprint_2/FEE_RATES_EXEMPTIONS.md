@@ -143,31 +143,35 @@ flowchart TD
 ### v1.0
 
 #### Nội dung cũ
-Chưa có chức năng quản lý lịch sử đơn giá theo ngày hiệu lực và chính sách miễn giảm phí.
+- Chưa có chức năng quản lý lịch sử đơn giá theo ngày hiệu lực (`US-14`) và chính sách miễn giảm phí (`US-15`, `US-16`).
 
 #### Nội dung mới
-Triển khai `FeeRate` + `GET/POST /fee-types/{id}/rates` (`0e583a4`) và `FeeExemption` + `fee_exemptions.py` (`84f4823`) ngày `23/11/2026`. Ở phiên bản đầu này còn các thiếu sót tích hợp: dùng trực tiếp `request.client.host` chưa qua `sanitize_ip_address` khi ghi `AuditLog`, và mô hình `FeeType` chưa khai báo khóa ngoại `ServiceProvider` hay kiểm tra `provider_id` tồn tại.
+- Thiết lập mô hình `FeeRate` và các endpoint `GET/POST /api/v1/fee-types/{id}/rates` quản lý lịch sử đơn giá theo khoảng hiệu lực (`effective_from`, `effective_to`), tự động khép đơn giá đang mở khi phát hành giá mới.
+- Thiết lập mô hình `FeeExemption` và router `fee_exemptions.py` (`GET/POST /api/v1/fee-exemptions`, `POST /api/v1/fee-exemptions/{id}/revoke`) phục vụ tạo, tra cứu và thu hồi chính sách miễn giảm phí.
 
 ### v1.1
 
 #### Nội dung cũ
-Ghi `ip_address` thô trong `fee_types.py`, `fee_exemptions.py` và thiếu ràng buộc khóa ngoại `ServiceProvider` trên `FeeType` (`BUG_BE_US_12_PROVIDER_FK_01`, `BUG_BE_US_04_IMPORT_IP_INET_02`).
+- Qua rà soát tích hợp phát hiện `fee_types.py` và `fee_exemptions.py` còn truyền trực tiếp `request.client.host` chưa qua `sanitize_ip_address` khi ghi `AuditLog`, đồng thời mô hình `FeeType` chưa khai báo khóa ngoại `ServiceProvider` hay kiểm tra `provider_id` tồn tại (`BUG_BE_US_12_PROVIDER_FK_01`, `BUG_BE_US_04_IMPORT_IP_INET_02`).
 
 #### Nội dung mới
-Commit `e9be116` (`24/11/2026`) bổ sung `sanitize_ip_address`, khai báo `ServiceProvider` với khóa ngoại `FeeType.provider_id`, kiểm tra tồn tại nhà cung cấp khi tạo/sửa khoản thu và bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_FEE_CODE`.
+- Bổ sung `sanitize_ip_address` cho các thao tác ghi `AuditLog` trong `fee_types.py` và `fee_exemptions.py`.
+- Khai báo `ServiceProvider` với khóa ngoại `FeeType.provider_id`, bổ sung kiểm tra tồn tại nhà cung cấp khi tạo/sửa khoản thu và bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_FEE_CODE`.
 
 ### v1.2
 
 #### Nội dung cũ
-Chưa có giao diện Frontend cho `US-14`, `US-15`, `US-16` kết nối API thực tế (bản mẫu `2902803` trước đó chỉ dùng `mockData` và đã xóa ở `fb3a1f4`).
+- Chưa có giao diện Frontend cho `US-14`, `US-15`, `US-16` kết nối API thực tế; trước đó mới có giao diện phác thảo cục bộ ban đầu sử dụng dữ liệu tĩnh.
 
 #### Nội dung mới
-Commit `67dd10f` (`26/11/2026`) xây dựng hoàn chỉnh modal lịch sử đơn giá trên `FeeCatalogPage.tsx` và trang `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`), nối `ApiClient.getFeeRates`, `createFeeRate`, `getFeeExemptions`, `createFeeExemption`, `revokeFeeExemption`.
+- Xây dựng hoàn chỉnh modal lịch sử đơn giá trên `FeeCatalogPage.tsx` và màn hình `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`) thay thế giao diện phác thảo cục bộ ban đầu.
+- Kết nối đầy đủ các phương thức `ApiClient.getFeeRates`, `createFeeRate`, `getFeeExemptions`, `createFeeExemption` và `revokeFeeExemption`.
 
 ### v1.3
 
 #### Nội dung cũ
-`FeeCatalogPage.tsx` chưa gắn liên kết nhà cung cấp thu hộ và khi chỉnh sửa khoản thu chưa hỗ trợ gỡ `provider_id: null`.
+- `FeeCatalogPage.tsx` chưa gắn liên kết nhà cung cấp thu hộ và khi chỉnh sửa khoản thu chưa hỗ trợ gỡ `provider_id: null`.
 
 #### Nội dung mới
-Các commit Sprint 3 (`1f5b297`, `1b5328e`, `3b951db`, `ad9f935`) bổ sung chọn `activeProviders` trên `FeeCatalogPage`, đặt lại state form tạo mới sau khi lưu, cho phép gửi `provider_id: null` và đồng bộ `openapi.yaml`.
+- Trong giai đoạn Sprint 3, bổ sung chọn `activeProviders` trên `FeeCatalogPage`, đặt lại state form tạo mới sau khi lưu, cho phép gửi `provider_id: null` và kiểm tra `provider.is_active` ở Backend.
+- Hoàn thiện rà soát đặc tả cuối Sprint, đồng bộ với `docs/openapi.yaml`, lược đồ CSDL (`fee_rates`, `fee_exemptions`) và bộ kiểm thử tích hợp (`test_us14_fee_rates.py`, `test_us15_fee_exemptions.py`).

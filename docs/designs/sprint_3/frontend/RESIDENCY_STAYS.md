@@ -63,23 +63,24 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Chưa có giao diện Frontend cho quản lý biến động cư trú, tạm trú và tạm vắng.
+- Chưa có thiết kế giao diện Frontend quản lý biến động cư trú, tạm trú và tạm vắng.
 
 #### Nội dung mới
-Commit `84eb6d0` (`07/12/2026`) xây dựng mới hoàn toàn `TemporaryStaysPage.tsx` (`1.431` dòng) và mở rộng `ResidentsPage.tsx`; commit `2ce5c37` tích hợp tuyến đường `/temporary-stays` (`ADMIN`) vào `App.tsx`, `Sidebar.tsx` và `DashboardPage.tsx`. Ở bản này, nút mở modal biến động trên `ResidentsPage.tsx` còn hiện cả trên nhân khẩu đã xóa mềm.
+- Thiết lập thiết kế Frontend ban đầu cho cụm Biến động Cư trú gồm màn hình `TemporaryStaysPage.tsx` (3 tab `expiring`, `stays`, `absences` cùng 3 modal nghiệp vụ), phần mở rộng modal ghi nhận biến động nhân khẩu trên `ResidentsPage.tsx`, và tích hợp tuyến đường `/temporary-stays` (`ADMIN`) vào `App.tsx`, `Sidebar.tsx` và `DashboardPage.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-Nút lịch sử/biến động trên `ResidentsPage.tsx` hiển thị cả với bản ghi `is_deleted = true` gây lỗi `404` (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
+- Qua kiểm thử tích hợp trên `ResidentsPage.tsx`, phát hiện nút lịch sử/biến động vẫn hiển thị đối với các bản ghi `is_deleted = true`, dẫn đến thao tác gọi API gặp lỗi `404` (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) bổ sung điều kiện `!r.is_deleted` ẩn nút thao tác biến động cho nhân khẩu đã xóa mềm.
+- Bổ sung điều kiện hiển thị `!r.is_deleted` để ẩn nút thao tác biến động cư trú cho nhân khẩu đã xóa mềm trên `ResidentsPage.tsx`, bảo đảm nhất quán với quy tắc truy vấn của Backend.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần chốt tài liệu thiết kế Frontend đồng bộ mã nguồn `HEAD`.
+- Thiết kế Frontend cần được rà soát toàn diện về quản lý trạng thái 3 tab, bộ lọc hộ gia đình và tích hợp API trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Xác nhận `TemporaryStaysPage.tsx` và `ResidentsPage.tsx` khớp hoàn toàn với đặc tả `RESIDENCY_STAYS.md v1.3`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa `TemporaryStaysPage.tsx` và `ResidentsPage.tsx` với đặc tả `RESIDENCY_STAYS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.

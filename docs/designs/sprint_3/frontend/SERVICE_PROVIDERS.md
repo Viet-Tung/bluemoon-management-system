@@ -59,23 +59,24 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Chưa có giao diện Frontend quản lý nhà cung cấp thu hộ và đối soát theo kỳ.
+- Chưa có thiết kế giao diện Frontend quản lý nhà cung cấp thu hộ và đối soát theo kỳ.
 
 #### Nội dung mới
-Commit `1f5b297` (`07/12/2026`) triển khai `ServiceProvidersPage.tsx` (`618` dòng) và bổ sung chọn nhà cung cấp trên `FeeCatalogPage.tsx`; commit `2ce5c37` gắn tuyến `/service-providers` vào `App.tsx` và `Sidebar.tsx`.
+- Thiết lập thiết kế Frontend ban đầu cho cụm Nhà cung cấp Thu hộ gồm màn hình `ServiceProvidersPage.tsx` (2 tab `providers` và `settlements`), tích hợp chọn/gỡ nhà cung cấp trên `FeeCatalogPage.tsx` và cấu hình tuyến `/service-providers` (`ADMIN`, `ACCOUNTANT`) tại `App.tsx` và `Sidebar.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-`FeeCatalogPage.tsx` hiển thị cả nhà cung cấp ngừng hoạt động, thiếu reset đầy đủ state form tạo và chưa gửi `provider_id: null` khi bỏ chọn nhà cung cấp (`BUG_FE_US_39_PROVIDER_RESET_05`).
+- Qua kiểm thử tích hợp trên `FeeCatalogPage.tsx`, phát hiện danh sách chọn hiển thị cả nhà cung cấp ngừng hoạt động, thiếu đặt lại đầy đủ trạng thái biểu mẫu tạo mới và chưa gửi `provider_id: null` khi bỏ chọn nhà cung cấp thu hộ (`BUG_FE_US_39_PROVIDER_RESET_05`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) lọc `activeProviders`, reset các field tạo mới và gửi `provider_id: null` khi gỡ liên kết.
+- Lọc chỉ hiển thị `activeProviders` (`is_active = true`) trong danh sách chọn của biểu mẫu khoản thu, đặt lại toàn bộ các trường tạo mới để tránh sót dữ liệu cũ và gửi tường minh `provider_id: null` khi gỡ liên kết.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần chốt đồng bộ tài liệu thiết kế Frontend khớp `HEAD`.
+- Thiết kế Frontend cần được rà soát đối chiếu đầy đủ trạng thái màn hình, kiểm tra nhà cung cấp ngừng hoạt động và tích hợp API trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Xác nhận `ServiceProvidersPage.tsx` và `FeeCatalogPage.tsx` khớp hoàn toàn đặc tả `SERVICE_PROVIDERS.md v1.3`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa `ServiceProvidersPage.tsx` và `FeeCatalogPage.tsx` với đặc tả `SERVICE_PROVIDERS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.

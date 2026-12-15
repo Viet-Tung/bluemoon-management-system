@@ -110,31 +110,36 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có cổng thông tin cư dân và luồng phê duyệt yêu cầu chỉnh sửa thông tin (bản mẫu `53bfd3f`/`b474be5` trước đây đã bị dọn ở `fb3a1f4`).
+- Chưa có đặc tả chính thức cho cổng thông tin cư dân và luồng phê duyệt yêu cầu chỉnh sửa thông tin; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
 
 #### Nội dung mới
-Frontend hoàn thiện `PortalPage.tsx` và `ChangeRequestsReviewPage.tsx` (`140d0b3`, `07/12/2026`); Backend khởi tạo `models/portal.py`, `schemas/portal.py`, `routers/portal.py` (`38e171b`, `12/12/2026`). Ở bản Backend đầu tiên, chưa chặn tạo/duyệt đối với hộ `INACTIVE`, nhân khẩu `DA_CHUYEN_DI`/`DA_QUA_DOI` và chưa chặn thay đổi quan hệ `'CHỦ HỘ'` qua `proposed_data`.
+- Thiết lập đặc tả ban đầu cho cụm Cổng Cư dân và Hồ sơ (`US-33`, `US-34`), quy định cơ chế xác định hộ duy nhất từ JWT token (`_require_resident_household`) nhằm ngăn ngừa lỗ hổng IDOR.
+- Định nghĩa các thành phần Backend `models/portal.py`, `schemas/portal.py`, `routers/portal.py` cùng hai màn hình `PortalPage.tsx` (dành cho `RESIDENT`) và `ChangeRequestsReviewPage.tsx` (dành cho `ADMIN`).
 
 ### v1.1
 
 #### Nội dung cũ
-Thiếu các ràng buộc hộ hoạt động, trạng thái nhân khẩu cư trú và khóa đổi quan hệ `'CHỦ HỘ'` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`).
+- Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các ràng buộc hộ hoạt động (`INACTIVE`), trạng thái nhân khẩu cư trú (`DA_CHUYEN_DI`/`DA_QUA_DOI`) và thiếu cơ chế khóa đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời luồng xuất biên lai cho cư dân chưa giữ khóa dòng xuyên suốt lúc dựng PDF.
 
 #### Nội dung mới
-Commit `28c1d4a` (`12/12/2026`) bổ sung `_is_head_relationship`, chặn chỉnh sửa nhân khẩu ngoài `THUONG_TRU`/`TAM_VANG` khi tạo/duyệt và chặn duyệt khi hộ `INACTIVE`; đồng thời sửa `get_portal_payment_receipt` giữ khóa `FOR UPDATE` xuyên suốt khi xuất PDF.
+- Bổ sung hàm chuẩn hóa `_is_head_relationship` để ngăn cư dân tự gán hoặc gỡ nhãn quan hệ `'CHỦ HỘ'` trái luồng nghiệp vụ Đổi chủ hộ.
+- Bổ sung kiểm tra hộ `ACTIVE` và nhân khẩu thuộc trạng thái `THUONG_TRU`/`TAM_VANG` ở cả bước tạo lẫn duyệt đề nghị, kết hợp khóa dòng `.with_for_update()` để tránh phê duyệt/từ chối trùng lặp.
+- Quy định giữ khóa dòng `FOR UPDATE` xuyên suốt quá trình dựng PDF trong `get_portal_payment_receipt` nhằm bảo toàn chính xác số lần in và watermark `BẢN SAO`.
 
 ### v1.2
 
 #### Nội dung cũ
-`PortalPage.tsx` còn bắt CCCD tuổi 14 ngay cả khi không sửa ngày sinh/CCCD, bỏ sót chuỗi chưa thêm trong `evidenceInput`, hiển thị thiếu badge 4 trạng thái cư trú và thiếu nhãn Việt hóa `vehicle_type` (`BUG_FE_US_34_PORTAL_EVIDENCE_02`).
+- Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện hệ thống bắt buộc kiểm tra `CCCD` theo điều kiện tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, bỏ sót chuỗi minh chứng chưa bấm thêm trong `evidenceInput`, hiển thị thiếu badge 4 trạng thái cư trú và thiếu nhãn Việt hóa cho `vehicle_type` (`BUG_FE_US_34_PORTAL_EVIDENCE_02`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) kiểm tra `(dobChanged || cccdChanged)` trước khi ép CCCD, tự gộp `evidenceInput.trim()` lúc gửi đề nghị, bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`.
+- Điều chỉnh logic kiểm chuẩn trên biểu mẫu chỉ bắt buộc `CCCD` tuổi `>= 14` khi `(dobChanged || cccdChanged)` nhằm cho phép cập nhật bình thường các trường thông tin khác.
+- Tự động gộp `evidenceInput.trim()` vào danh sách minh chứng lúc gửi đề nghị để không làm thất thoát tệp đang nhập, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần chốt phiên bản đặc tả thống nhất giữa Backend, Frontend và ranh giới phạm vi Sprint 3 (`US-33`/`US-34` tách bạch với `US-35` Sprint 4).
+- Đặc tả cần được rà soát thống nhất giữa Backend, Frontend và ranh giới phạm vi Sprint 3 (`US-33`/`US-34` tách bạch với `US-35` Sprint 4) trước khi nghiệm thu.
 
 #### Nội dung mới
-Rà soát và đồng bộ toàn văn đặc tả khớp hoàn toàn mã nguồn `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` (cùng các endpoint liên thông `US-20`, `US-40`) tách biệt khỏi `US-35` thuộc Sprint 4.
+- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc chống IDOR/whitelist và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`.

@@ -63,23 +63,26 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Chưa có màn hình quầy thu ngân chính thức (bản mẫu `94d9975` trước đây đã dọn ở `fb3a1f4`).
+- Chưa có thiết kế màn hình Quầy thu ngân chính thức; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
 
 #### Nội dung mới
-Commits `0855047`, `7f0ba96` (`07/12/2026`) và `2ce5c37` xây dựng `CashierPage.tsx`, `utils/format.ts` và `utils/householdLookup.ts` nối API Sprint 3. Ở bản này còn lỗi hiển thị nhãn `(Bản sao)` khi `p.print_count >= 1`, không tự về `'auto'` khi hết nợ, thiếu ref đồng bộ hộ đang mở và ưu tiên sai từ khóa làm mới công nợ sau khi hủy biên lai.
+- Thiết lập thiết kế Frontend ban đầu cho cụm Thu ngân, Biên lai Điện tử và Công nợ gồm màn hình `CashierPage.tsx` (3 tab `counter`, `receipts`, `debts`), các tiện ích `utils/format.ts` và `utils/householdLookup.ts`, cùng các phương thức tích hợp trong `ApiClient`.
 
 ### v1.1
 
 #### Nội dung cũ
-Sai nhãn `(Bản sao)` ở lần in 1, lệch `allocationMode` khi `unpaid_items = 0`, thiếu `selectedHouseholdRef`/`preferredHidRef` và nút xem nhanh Omnibox cho `TREASURER` mở nhầm căn hộ không gắn hộ (`BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_23_TREASURER_PREVIEW_04`).
+- Qua kiểm thử tích hợp Frontend, phát hiện các lỗi: hiển thị sai nhãn `(Bản sao)` ngay từ lần in đầu tiên (`p.print_count >= 1`), giữ nguyên `allocationMode` lệch khi `unpaid_items = 0`, thiếu tham chiếu giữ hộ ổn định (`selectedHouseholdRef`/`preferredHidRef`) và nút xem nhanh Omnibox cho `TREASURER` mở nhầm căn hộ chưa gắn hộ (`BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_23_TREASURER_PREVIEW_04`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) sửa điều kiện `p.print_count > 1`, đặt lại `allocationMode = 'auto'` khi `unpaid_items.length === 0`, dùng `preferredHidRef`/`selectedHouseholdRef` để giữ đúng hộ và kiểm tra `household_id` trước khi hiện nút `Mở tại Quầy thu ngân` trên `Header.tsx`.
+- Điều chỉnh điều kiện hiển thị nhãn bản sao thành `p.print_count > 1` để chỉ gắn `(Bản sao)` từ lần in thứ 2 trở đi, đồng bộ với logic đánh dấu PDF ở Backend.
+- Đặt lại `allocationMode = 'auto'` khi `unpaid_items.length === 0` để tránh kẹt chế độ chọn khoản thủ công khi hết nợ, đồng thời dùng `preferredHidRef` và `selectedHouseholdRef` để giữ đúng ngữ cảnh hộ đang chọn qua các lần tải lại.
+- Bổ sung kiểm tra `household_id` trước khi hiển thị nút `Mở tại Quầy thu ngân` trên `Header.tsx` nhằm tránh điều hướng đến căn hộ không có hộ đang cư trú.
 
 ### v1.2
 
 #### Nội dung cũ
-Sau khi hủy biên lai trên `CashierPage.tsx`, luồng tải lại công nợ ưu tiên `debouncedSearch` trước mã căn hộ/mã hộ (`BUG_FE_US_18_CANCEL_SYNC_KW_02`).
+- Qua kiểm thử tích hợp luồng hủy biên lai trên `CashierPage.tsx`, phát hiện thao tác tải lại công nợ sau khi hủy ưu tiên từ khóa `debouncedSearch` trước mã căn hộ/mã hộ, có thể nạp nhầm hộ khác nếu từ khóa tìm kiếm đang mở rộng (`BUG_FE_US_18_CANCEL_SYNC_KW_02`).
 
 #### Nội dung mới
-Commit `33ac191` (`13/12/2026`) sửa thứ tự `refreshKw = activeHh.apartment_code || activeHh.household_code || debouncedSearch || activeHh.head_name || ''`.
+- Cập nhật thứ tự ưu tiên từ khóa làm mới công nợ thành `refreshKw = activeHh.apartment_code || activeHh.household_code || debouncedSearch || activeHh.head_name || ''` để tải lại chính xác hộ vừa hủy biên lai.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3, xác nhận đồng bộ với đặc tả `CASHIER_RECEIPTS_DEBTS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.

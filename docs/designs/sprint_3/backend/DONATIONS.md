@@ -149,23 +149,26 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có mô hình và API quản lý đợt vận động và phiếu đóng góp tự nguyện.
+- Chưa có thiết kế mô hình, schema và API Backend quản lý đợt vận động và phiếu đóng góp tự nguyện.
 
 #### Nội dung mới
-Commit `85a0352` (`12/12/2026`) triển khai `models/donation.py`, `schemas/donation.py`, `routers/donations.py` và bổ sung `list_portal_campaigns` tại `routers/portal.py`. Bản đầu này chưa bọc `IntegrityError` quanh giao dịch `create_donation`.
+- Thiết lập thiết kế Backend ban đầu cho cụm Quỹ Đóng góp Tự nguyện với `models/donation.py`, `schemas/donation.py`, `routers/donations.py` và hàm `load_campaigns_page(..., exclude_draft=True)` phục vụ `list_portal_campaigns` trong `routers/portal.py`.
+- Thiết kế tách biệt dữ liệu `donation_campaigns`/`donations` khỏi bảng công nợ và tích hợp bộ sinh số chứng từ `DocumentCounter` (`counter_code="DONATION"`, `prefix="QT"`).
 
 ### v1.1
 
 #### Nội dung cũ
-`create_donation` chưa bắt `IntegrityError` quanh `flush()` + `AuditLog` + `commit()` (`BUG_BE_US_41_DONATION_CONFLICT_04`).
+- Qua rà soát xử lý ngoại lệ và kiểm thử tích hợp Backend, phát hiện hàm `create_donation` chưa bắt `IntegrityError` quanh thao tác `flush()`, ghi `AuditLog` và hoàn tất giao dịch CSDL (`BUG_BE_US_41_DONATION_CONFLICT_04`).
 
 #### Nội dung mới
-Commit `05e1ba3` (`12/12/2026`) bổ sung `try/except IntegrityError` trả `409 CONFLICT` trong `donations.py` và hoàn thiện test xung đột.
+- Bổ sung khối `try/except IntegrityError` bao quanh thao tác `flush()`, `_write_audit_log` và hoàn tất giao dịch trong `routers/donations.py` để hoàn tác an toàn và trả về `409 CONFLICT` khi phát sinh xung đột dữ liệu.
+- Bổ sung kịch bản kiểm thử xung đột đồng thời tương ứng trong `test_us40_41_donations.py`.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần chốt đồng bộ thiết kế Backend khớp phiên bản ổn định tại `HEAD`.
+- Thiết kế Backend cần được rà soát đối chiếu toàn diện với đặc tả tính năng và hợp đồng API trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Hoàn tất rà soát và đồng bộ tài liệu Thiết kế Backend cụm Quỹ Đóng góp Tự nguyện khớp hoàn toàn `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `DONATIONS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`.

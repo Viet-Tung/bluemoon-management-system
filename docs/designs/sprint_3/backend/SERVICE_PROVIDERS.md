@@ -140,31 +140,33 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có router nhà cung cấp thu hộ và bảng đối soát `provider_settlements`.
+- Chưa có thiết kế router nhà cung cấp thu hộ và bảng đối soát theo kỳ `provider_settlements`.
 
 #### Nội dung mới
-Commit `1b5328e` (`12/12/2026`) triển khai `ProviderSettlement`, `schemas/service_provider.py`, `routers/service_providers.py` và bổ sung kiểm tra `provider.is_active` trong `fee_types.py`.
+- Thiết lập thiết kế Backend ban đầu cho cụm Nhà cung cấp Thu hộ gồm `ProviderSettlement` trong `models/fee.py`, schema `schemas/service_provider.py`, router `routers/service_providers.py` và kiểm tra ràng buộc `provider.is_active` trong `routers/fee_types.py`.
 
 ### v1.1
 
 #### Nội dung cũ
-Hàm `sync_provider_settlements` và `reconcile_provider_settlement` chỉ cộng `InvoiceItem.paid_amount`, làm thiếu phần công nợ thu hộ đã được bù trừ bởi `Invoice.credit_applied` (`BUG_BE_US_19_CREDIT_FIFO_01`).
+- Qua rà soát hạch toán đối soát và kiểm thử tích hợp Backend, phát hiện hàm `sync_provider_settlements` và `reconcile_provider_settlement` chỉ cộng `InvoiceItem.paid_amount`, làm thiếu phần công nợ thu hộ đã được bù trừ bởi `Invoice.credit_applied` (`BUG_BE_US_19_CREDIT_FIFO_01`).
 
 #### Nội dung mới
-Commits `b99d0e5` và `eaf7ddd` (`12/12/2026`) bổ sung `compute_pass_through_collections` gọi `compute_item_credit_breakdowns` dùng chung toàn hệ thống.
+- Bổ sung `compute_pass_through_collections` gọi hàm dùng chung `compute_item_credit_breakdowns` từ `services/credit_allocation.py` để cộng chính xác cả tiền mặt thu qua biên lai lẫn phần thu hộ khấu trừ từ số dư có theo thứ tự FIFO.
 
 ### v1.2
 
 #### Nội dung cũ
-Endpoint `PATCH /api/v1/fee-types/{id}` bỏ qua giá trị `provider_id: null` và `openapi.yaml` thiếu `nullable: true` (`BUG_BE_US_39_PROVIDER_UNLINK_01`).
+- Qua kiểm thử tích hợp cấu hình khoản thu hộ, phát hiện endpoint `PATCH /api/v1/fee-types/{id}` bỏ qua giá trị `provider_id: null` và `docs/openapi.yaml` thiếu thuộc tính `nullable: true` (`BUG_BE_US_39_PROVIDER_UNLINK_01`).
 
 #### Nội dung mới
-Commit `ad9f935` (`13/12/2026`) kiểm tra `if "provider_id" in req.model_fields_set` trong `fee_types.py` và thêm `nullable: true` vào `FeeTypeUpdate.provider_id` trong `docs/openapi.yaml`.
+- Cập nhật `routers/fee_types.py` kiểm tra tường minh `if "provider_id" in req.model_fields_set` để phân biệt trường không truyền với giá trị `provider_id: null` khi gỡ liên kết nhà cung cấp.
+- Bổ sung `nullable: true` cho thuộc tính `FeeTypeUpdate.provider_id` trong `docs/openapi.yaml` để đồng bộ hợp đồng API.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần chốt đồng bộ thiết kế Backend khớp `HEAD`.
+- Thiết kế Backend cần được rà soát toàn diện về hạch toán thu hộ, khóa đối soát `.with_for_update()` và ngữ nghĩa gỡ liên kết trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Hoàn tất rà soát và đồng bộ tài liệu Thiết kế Backend cụm Nhà cung cấp Thu hộ.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `SERVICE_PROVIDERS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us39_service_providers.py`.

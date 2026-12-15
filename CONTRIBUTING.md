@@ -121,7 +121,8 @@ Thiết lập 3 nhánh Git Flow rút gọn, cú pháp commit, quy trình 5 bư�
 
 ### v2.1
 #### Nội dung cũ
-Mục 3 và Mục 4 tham chiếu tới tên mẫu gộp `DETAIL_DESIGN_TEMPLATE.md`.
+- Mục 3 và Mục 4 tham chiếu tới tên mẫu gộp `DETAIL_DESIGN_TEMPLATE.md`.
+- Chưa tách rõ bộ quy ước Tag Sprint, Labels, cấm `force-push` nhánh chung, cổng `Spec-First` và danh mục mẫu chuẩn `docs/convenience/` ở phiên bản hoàn thiện quy trình.
 #### Nội dung mới
-Cập nhật tham chiếu sang hai mẫu tách biệt Backend/Frontend là `DETAIL_DESIGN_BE_TEMPLATE.md` và `DETAIL_DESIGN_FE_TEMPLATE.md`.
-- Bổ sung quy ước Tag Sprint, Labels, cấm `force-push` nhánh chung, cổng `Spec-First` và tham chiếu bộ mẫu `docs/convenience/`.
+- Cập nhật tham chiếu sang hai mẫu tách biệt Backend/Frontend là `DETAIL_DESIGN_BE_TEMPLATE.md` và `DETAIL_DESIGN_FE_TEMPLATE.md`.
+- Bổ sung quy ước Tag Sprint, Labels, cấm `force-push` nhánh chung, cổng `Spec-First` và tham chiếu đầy đủ bộ mẫu `docs/convenience/`.

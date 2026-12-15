@@ -57,23 +57,24 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Giao diện khởi tạo mẫu tại `53bfd3f` chỉ đọc `ApiClient.getAuditLogs()` không có bộ lọc ngày/đối tượng/user và thiếu modal đối chiếu `old_value`/`new_value`.
+- Giao diện phác thảo cục bộ ban đầu chỉ đọc danh sách đơn giản từ `ApiClient.getAuditLogs()`, chưa có bộ lọc ngày/đối tượng/người thực hiện và thiếu modal đối chiếu `old_value`/`new_value`.
 
 #### Nội dung mới
-Khởi tạo màn hình thực tế `AuditLogsPage.tsx` nối API phân trang `PAGE_SIZE = 20`, bộ lọc máy chủ và Modal chi tiết JSON tại commit `8746ca4` (`26/11/2026`). Ở bản này, việc gõ lọc gọi API ngay không qua debounce, danh sách gợi ý `<datalist>` chưa khớp hoàn toàn các action thực tế (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`), và `DashboardPage.tsx` còn hiển thị trạng thái tiếng Anh.
+- Thiết kế và triển khai màn hình `AuditLogsPage.tsx` (`/admin/audit-logs`) kết nối API phân trang `PAGE_SIZE = 20`, 5 bộ lọc máy chủ (`action`, `entity_type`, `user_id`, `from`, `to`), thanh tìm nhanh cục bộ và Modal xem chi tiết JSON `old_value`/`new_value`.
 
 ### v1.1
 
 #### Nội dung cũ
-Thiếu debounce `300ms` khi gõ bộ lọc, sai lệch danh sách gợi ý `<datalist>` và nhãn trạng thái sao lưu tiếng Anh (`BUG_FE_US_32_AUDIT_DEBOUNCE_04`).
+- Qua kiểm thử giao diện (`BUG_FE_US_32_AUDIT_DEBOUNCE_04`), phát hiện các ô lọc văn bản gọi API ngay khi gõ không qua debounce `300ms`, danh sách gợi ý `<datalist>` chứa mã hành động chưa khớp hoàn toàn Backend (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`), và `DashboardPage.tsx` còn hiển thị trạng thái sao lưu bằng tiếng Anh.
 
 #### Nội dung mới
-Commits `8884b88`, `4180f21` (`27/11/2026`) bổ sung `debouncedAction`/`debouncedEntityType`/`debouncedUserId` (`300ms`), chuẩn hóa `AUDIT_ACTION_OPTIONS`/`AUDIT_ENTITY_OPTIONS` và Việt hóa `BACKUP_STATUS_META`.
+- Bổ sung cặp state trễ `debouncedAction`, `debouncedEntityType`, `debouncedUserId` (`300ms`, tự động đặt `page = 1`) giúp tránh gửi yêu cầu liên tục khi người dùng đang gõ.
+- Chuẩn hóa hằng số gợi ý `AUDIT_ACTION_OPTIONS` và `AUDIT_ENTITY_OPTIONS` đồng bộ với Backend, đồng thời Việt hóa bảng nhãn `BACKUP_STATUS_META` trên `DashboardPage.tsx`.
 
 ### v1.2
 
 #### Nội dung cũ
-Tài liệu cần xác nhận đồng bộ trạng thái ổn định sau tích hợp Sprint 3.
+- Chưa rà soát đối chiếu trạng thái ổn định cuối Sprint của tài liệu thiết kế giao diện sau giai đoạn tích hợp Sprint 3.
 
 #### Nội dung mới
-Xác nhận `AuditLogsPage.tsx` giữ nguyên cấu trúc ổn định đến `HEAD`, tuân thủ hoàn toàn `AUDIT_LOG.md v1.3`.
+- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `AuditLogsPage.tsx` và luồng tích hợp `ApiClient.getAuditLogs` đồng bộ hoàn toàn với đặc tả `AUDIT_LOG.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.

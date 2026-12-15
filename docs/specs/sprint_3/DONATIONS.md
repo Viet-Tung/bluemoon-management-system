@@ -111,23 +111,26 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có phân hệ quản lý đợt vận động và phiếu thu đóng góp tự nguyện (bản mẫu `1bb669f` đã bị dọn ở `fb3a1f4`).
+- Chưa có đặc tả chính thức cho phân hệ quản lý đợt vận động và phiếu thu đóng góp tự nguyện; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
 
 #### Nội dung mới
-Frontend triển khai `DonationsPage.tsx` (`b57e9d4`, `07/12/2026`); Backend triển khai `models/donation.py`, `schemas/donation.py`, `routers/donations.py` và endpoint `/portal/donation-campaigns` (`85a0352`, `12/12/2026`). Ở bản Backend đầu tiên, `create_donation` chưa bọc `IntegrityError` quanh `flush()`/`commit()` và docstring `generate_next_document_no` ghi nhầm tiền tố mẫu `'QD00000001'`.
+- Thiết lập đặc tả ban đầu cho cụm Quỹ Đóng góp Tự nguyện (`US-40`, `US-41`), quy định tách biệt hoàn toàn dữ liệu quyên góp khỏi hóa đơn công nợ bắt buộc và áp dụng cách ly bảo mật cho cư dân (`WL-026`).
+- Định nghĩa các thành phần triển khai chính gồm `models/donation.py`, `schemas/donation.py`, `routers/donations.py`, endpoint `/portal/donation-campaigns`, màn hình `DonationsPage.tsx` và tab `campaigns` trên `PortalPage.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-Thiếu bắt `IntegrityError` khi tạo phiếu đóng góp và sai tiền tố mẫu `'QD'` trong docstring `DocumentCounter` (`BUG_BE_US_41_DONATION_CONFLICT_04`).
+- Qua rà soát thiết kế và kiểm thử tích hợp Backend, phát hiện `create_donation` chưa bắt ngoại lệ `IntegrityError` quanh thao tác lưu và hoàn tất giao dịch CSDL, đồng thời docstring hàm `generate_next_document_no` ghi sai tiền tố mẫu `'QD'` thay cho `'QT'` (`BUG_BE_US_41_DONATION_CONFLICT_04`).
 
 #### Nội dung mới
-Commit `05e1ba3` (`12/12/2026`) bọc `try/except IntegrityError` trả `409 CONFLICT` trong `donations.py`, sửa docstring `'QT00000001'` trong `models/payment.py` và bổ sung test xung đột trong `test_us40_41_donations.py`.
+- Bổ sung xử lý `try/except IntegrityError` trả về `409 CONFLICT` trong `routers/donations.py` để bảo vệ toàn vẹn giao dịch khi ghi nhận phiếu thu và nhật ký kiểm toán dưới tranh chấp đồng thời.
+- Hiệu chỉnh docstring tiền tố mẫu thành `'QT00000001'` trong `models/payment.py` cho đúng chuẩn bộ sinh mã `DocumentCounter`, đồng thời bổ sung kịch bản kiểm thử xung đột trong `test_us40_41_donations.py`.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần đối chiếu chốt đồng bộ tài liệu giữa `DonationsPage.tsx`, `PortalPage.tsx`, `donations.py` và `portal.py` tại `HEAD`.
+- Đặc tả cần được rà soát đối chiếu nhất quán giữa `DonationsPage.tsx`, `PortalPage.tsx`, `donations.py`, `portal.py` và làm rõ ranh giới phạm vi Sprint 3 trước khi nghiệm thu.
 
 #### Nội dung mới
-Hoàn tất rà soát và đồng bộ đặc tả khớp 100% mã nguồn `HEAD`, tách bạch rõ `US-42` thuộc phạm vi Sprint 4.
+- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3, tách bạch rõ báo cáo quyết toán phường (`US-42`) thuộc phạm vi Sprint 4.
+- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-40`, `US-41`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`.

@@ -165,31 +165,36 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có API quản lý nhân khẩu, import Excel hàng loạt và tìm kiếm đa thực thể.
+- Chưa có API quản lý nhân khẩu (`US-05`, `US-06`), import Excel hàng loạt (`US-04`) và tìm kiếm đa thực thể (`US-23`).
 
 #### Nội dung mới
-Triển khai `residents.py`/`schemas/resident.py` (`3b1bdb5`), `import_data.py`/`services/import_service.py` (`ebe45f3`) và `search.py` (`0fd743a`) trong các ngày `23–24/11/2026`. Bản `v1.0` này còn các thiếu sót tích hợp: `create_resident` chưa lọc `residence_status IN ('THUONG_TRU', 'TAM_VANG')` khi kiểm tra Chủ hộ, `update_resident` ép kiểm tra `>= 14` tuổi mọi lúc ngay cả khi không sửa ngày sinh/CCCD, `delete_resident` chưa nhận tham số `reason`, `search.py` chưa chuẩn hóa dấu `'-'`/`. '` trên biển số và các router truyền IP thô chưa qua `sanitize_ip_address`.
+- Thiết lập router `residents.py` và `schemas/resident.py` đáp ứng các thao tác tạo, cập nhật, xem chi tiết, lọc danh sách và xóa mềm nhân khẩu theo hộ gia đình.
+- Triển khai `import_data.py` và `services/import_service.py` cho phép nạp dữ liệu căn hộ, hộ gia đình, cư dân và nhân khẩu từ tệp `.xlsx` theo giao dịch ACID.
+- Khởi tạo router `search.py` cung cấp tìm kiếm toàn cục Omnibox (`GET /api/v1/search`) trên 4 nhóm thực thể `HOUSEHOLD`, `APARTMENT`, `RESIDENT`, `VEHICLE`.
 
 ### v1.1
 
 #### Nội dung cũ
-Tồn tại các lỗi kiểm tra chủ hộ, khóa sửa trẻ sang tuổi 14, thiếu `reason` xóa mềm, thiếu chuẩn hóa biển số ở `global_search` và thiếu `sanitize_ip_address` (`BUG_BE_US_05_HEAD_STATUS_FILTER_01`, `BUG_BE_US_05_PATCH_AGE14_LOCK_02`, `BUG_BE_US_06_DELETE_REASON_03`, `BUG_BE_US_23_PLATE_SEARCH_04`, `BUG_BE_US_04_IMPORT_IP_INET_02`).
+- Qua kiểm thử tích hợp phát hiện 5 vấn đề: `create_resident` chưa lọc `residence_status IN ('THUONG_TRU', 'TAM_VANG')` khi kiểm tra Chủ hộ (`BUG_BE_US_05_HEAD_STATUS_FILTER_01`); `update_resident` ép kiểm tra `>= 14` tuổi mọi lúc ngay cả khi không sửa ngày sinh/CCCD (`BUG_BE_US_05_PATCH_AGE14_LOCK_02`); `delete_resident` chưa nhận tham số `reason` (`BUG_BE_US_06_DELETE_REASON_03`); `search.py` chưa chuẩn hóa dấu `'-'`/`. '` trên biển số (`BUG_BE_US_23_PLATE_SEARCH_04`); và các router truyền IP thô chưa qua `sanitize_ip_address` (`BUG_BE_US_04_IMPORT_IP_INET_02`).
 
 #### Nội dung mới
-Commit `908061d` (`24/11/2026`) khắc phục đồng bộ toàn bộ 5 vấn đề trên và bổ sung test kiểm chứng cho `US-04`/`US-05`.
+- Bổ sung lọc trạng thái Chủ hộ đang hoạt động khớp với partial index `ux_residents_one_head`, chỉ kiểm tra quy tắc CCCD tuổi `>= 14` khi request có sửa `date_of_birth` hoặc `cccd`.
+- Hỗ trợ tham số query `reason` tùy chọn khi xóa logic nhân khẩu, chuẩn hóa bỏ `' '`, `'-'`, `'.'` trên biển số ở `global_search`, áp dụng `sanitize_ip_address` đồng bộ và bổ sung bộ test kiểm chứng cho `US-04`/`US-05`.
 
 ### v1.2
 
 #### Nội dung cũ
-Chưa có màn hình quản lý nhân khẩu kết nối API thực tế, thanh tìm kiếm `Header` còn giữ nguyên tiền tố tiêu đề khi điều hướng, chưa chặn tìm kiếm khi `must_change_password = true` và `ResidenceStatus` thiếu `DA_QUA_DOI` (`BUG_FE_US_23_OMNIBOX_PREFIX_01`, `BUG_FE_US_29_OMNIBOX_PW_LOCK_02`, `BUG_FE_US_05_DA_QUA_DOI_03`).
+- Chưa có màn hình quản lý nhân khẩu kết nối API thực tế; trong quá trình tích hợp giao diện phát hiện thanh tìm kiếm `Header` giữ nguyên tiền tố tiêu đề khi điều hướng (`BUG_FE_US_23_OMNIBOX_PREFIX_01`), chưa chặn tìm kiếm khi `must_change_password = true` (`BUG_FE_US_29_OMNIBOX_PW_LOCK_02`) và `ResidenceStatus` thiếu `DA_QUA_DOI` (`BUG_FE_US_05_DA_QUA_DOI_03`).
 
 #### Nội dung mới
-Xây dựng `ResidentsPage.tsx`, `ExcelImportModal.tsx` (`40f3dbb`) và tích hợp Omnibox (`0971acd`) ngày `26/11/2026`, sau đó sửa lỗi bóc tiền tố tiêu đề, khóa Omnibox theo cờ đổi mật khẩu và bổ sung trạng thái `DA_QUA_DOI` cùng cập nhật `openapi.yaml` tại `704945d`, `d8388a6` (`27/11/2026`) và `df5a494` (`28/11/2026`).
+- Xây dựng hoàn chỉnh `ResidentsPage.tsx`, `ExcelImportModal.tsx` và tích hợp thanh tìm kiếm Omnibox trên `Header.tsx`.
+- Bổ sung cơ chế bóc tiền tố tiêu đề khi điều hướng `?q=`, khóa Omnibox theo cờ đổi mật khẩu lần đầu, bổ sung trạng thái `DA_QUA_DOI` và đồng bộ các tham số lọc/xóa vào `docs/openapi.yaml`.
 
 ### v1.3
 
 #### Nội dung cũ
-Màn hình `ResidentsPage` chưa có chức năng ghi nhận và xem lịch sử biến động cư trú (`US-07`/`US-11`); hộp thoại xem nhanh Omnibox cho `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả căn hộ/cư dân không gắn `household_id`.
+- Màn hình `ResidentsPage` chưa có chức năng ghi nhận và xem lịch sử biến động cư trú (`US-07`/`US-11`); hộp thoại xem nhanh Omnibox cho `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả căn hộ/cư dân không gắn `household_id`.
 
 #### Nội dung mới
-Trong Sprint 3, mở rộng `ResidentsPage.tsx` (`84eb6d0`) và sửa điều kiện hiển thị biến động trên nhân khẩu chưa xóa mềm cùng điều kiện mở quầy thu ngân trong `Header.tsx` (`3b951db`, `12/12/2026`).
+- Trong giai đoạn Sprint 3, mở rộng `ResidentsPage.tsx` với chức năng biến động cư trú, chỉ hiển thị thao tác biến động trên nhân khẩu chưa xóa mềm và siết điều kiện mở quầy thu ngân theo `household_id` trong `Header.tsx`.
+- Hoàn thiện rà soát đặc tả cuối Sprint, đối chiếu đồng bộ với `docs/openapi.yaml`, lược đồ CSDL và toàn bộ `89` ca kiểm thử tích hợp.

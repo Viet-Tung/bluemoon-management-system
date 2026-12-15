@@ -182,31 +182,38 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có phân hệ Quầy thu ngân, sinh số biên lai, xuất PDF `DOC-02` và báo cáo nợ đọng (các màn hình mẫu `94d9975` trước đây đã bị dọn ở `fb3a1f4`).
+- Chưa có đặc tả chính thức cho phân hệ Quầy thu ngân, sinh số biên lai, xuất PDF biểu mẫu `DOC-02` và báo cáo nợ đọng; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
 
 #### Nội dung mới
-Frontend triển khai `CashierPage.tsx` (`7f0ba96`, `07/12/2026`); Backend triển khai `models/payment.py`, `routers/cashier.py` (`d87f8ca`), `routers/reports.py`, `services/debt_report.py`, `services/receipt_pdf.py` (`34bddd7`, `12/12/2026`). Ở bản Backend đầu tiên, còn các thiếu sót về trừ `credit_applied`, khóa `FOR UPDATE` chung outer join, kiểm tra `CREDIT_ALREADY_APPLIED` khi hủy, tái kiểm tra idempotency, múi giờ lọc ngày `+07:00`, giữ khóa khi in PDF và vị trí cột ReportLab `SPAN`.
+- Thiết lập đặc tả ban đầu cho cụm Thu ngân, Biên lai Điện tử và Công nợ (`US-18`, `US-19`, `US-20`, `US-21`, `US-22`), chuẩn hóa luồng nghiệp vụ, hợp đồng API và cấu trúc dữ liệu trên `document_counters`, `payments`, `payment_allocations` và `household_credit_ledger`.
+- Xác định giao diện thao tác trên `CashierPage.tsx` cùng các thành phần Backend `models/payment.py`, `routers/cashier.py`, `routers/reports.py`, `services/debt_report.py` và `services/receipt_pdf.py`.
 
 ### v1.1
 
 #### Nội dung cũ
-Phát sinh 4 nhóm lỗi tích hợp Backend trên quầy thu, báo cáo nợ và xuất PDF (`BUG_BE_US_19_CREDIT_FIFO_01`..`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`).
+- Qua rà soát thiết kế và kiểm thử tích hợp Backend trên quầy thu, báo cáo nợ và xuất PDF, phát hiện 4 nhóm khiếm khuyết (`BUG_BE_US_19_CREDIT_FIFO_01`..`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`): chưa khấu trừ `Invoice.credit_applied` vào công nợ từng dòng, dùng `with_for_update()` chung outer join, thiếu kiểm tra `CREDIT_ALREADY_APPLIED` khi hủy và tái kiểm tra idempotency sau khi khóa dòng, lệch múi giờ lọc ngày `+07:00`, chưa giữ khóa khi dựng PDF và đặt sai vị trí cột nhãn `SPAN` trong ReportLab.
 
 #### Nội dung mới
-Commits `b99d0e5`, `eaf7ddd` và `28c1d4a` (`12/12/2026`) tạo `services/credit_allocation.py`, siết bắt buộc `Idempotency-Key` `8..100` ký tự, dùng `with_for_update(of=...)`, bổ sung kiểm tra `CREDIT_ALREADY_APPLIED`, dùng `_VN_TZ` trong `list_payments`, giữ khóa khi render PDF kèm `print_count_override`, mở `expose_headers` trên `main.py` và đặt nhãn `SPAN` về cột `0`.
+- Bổ sung `services/credit_allocation.py` (`compute_item_credit_breakdowns`) làm nguồn tính chung phần công nợ sau khấu trừ `credit_applied` theo FIFO nhằm đảm bảo nhất quán giữa quầy thu ngân, gạch nợ và báo cáo nợ.
+- Siết bắt buộc header `Idempotency-Key` độ dài `8..100` ký tự kèm tái kiểm tra sau bước khóa dòng `with_for_update(of=InvoiceItem)`, tránh xung đột outer join trên PostgreSQL và ngăn thu trùng dưới tải đồng thời.
+- Bổ sung chốt bảo vệ `CREDIT_ALREADY_APPLIED` khi hủy biên lai có số dư có đã tiêu thụ, và chuẩn hóa múi giờ `_VN_TZ` (`+07:00`) trong `list_payments` để lọc ngày chính xác.
+- Quy định giữ khóa dòng khi dựng PDF qua `render_payment_receipt_pdf` kèm `print_count_override` để đồng bộ số lần in và dấu `BẢN SAO`, mở `expose_headers` trên `main.py`, và đặt nhãn tổng cộng tại cột `0` của vùng `SPAN` trên biểu mẫu PDF.
 
 ### v1.2
 
 #### Nội dung cũ
-`CashierPage.tsx` hiển thị sai nhãn `(Bản sao)` ở lần in `print_count >= 1`, không tự reset `allocationMode`, đồng bộ nợ hộ chưa dùng ref ổn định và sau hủy biên lai chưa ưu tiên tìm theo mã căn/mã hộ (`BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_18_CANCEL_SYNC_KW_02`).
+- Qua kiểm thử tích hợp giao diện `CashierPage.tsx`, phát hiện hiển thị sai nhãn `(Bản sao)` ở lần in `print_count >= 1`, không tự đặt lại `allocationMode`, đồng bộ nợ hộ chưa dùng tham chiếu ổn định và sau hủy biên lai chưa ưu tiên tìm theo mã căn/mã hộ (`BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_18_CANCEL_SYNC_KW_02`).
 
 #### Nội dung mới
-Commits `3b951db` (`12/12/2026`) và `33ac191` (`13/12/2026`) sửa điều kiện `p.print_count > 1`, đồng bộ `allocationMode`/`selectedHouseholdRef`, thêm `preferredHidRef` khi chuyển từ danh sách nợ, và ưu tiên `apartment_code || household_code` khi làm mới công nợ sau hủy biên lai.
+- Điều chỉnh điều kiện nhãn bản sao thành `p.print_count > 1` để phân biệt đúng bản gốc lần đầu và bản in lại từ lần thứ 2 trở đi.
+- Đồng bộ trạng thái qua `allocationMode` và `selectedHouseholdRef`, bổ sung `preferredHidRef` khi chuyển từ danh sách nợ sang quầy thu nhằm giữ đúng hộ đang chọn.
+- Ưu tiên từ khóa `apartment_code || household_code` khi làm mới công nợ sau hủy biên lai để tải đúng hộ vừa thao tác.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần chốt đồng bộ mô tả khả năng xuất file `XLSX`/`PDF` báo cáo công nợ ở Backend và tài liệu khớp mã nguồn `HEAD`.
+- Đặc tả cần được rà soát toàn diện về khả năng xuất tệp `XLSX`/`PDF` báo cáo công nợ ở Backend (tách bạch với chế độ `format=json` trên giao diện) và đối chiếu các quy tắc nghiệp vụ trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Hoàn tất rà soát và đồng bộ tài liệu Đặc tả cụm Thu ngân Biên lai Công nợ khớp 100% mã nguồn `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-18`..`US-22`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc hạch toán/khóa giao dịch và bộ kiểm thử tích hợp (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`).

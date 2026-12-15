@@ -63,23 +63,26 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Bản mẫu `ResidentsPage.tsx` ở `f8e4d27`/`f9536d4` gọi endpoint không chuẩn `getResidents()` và đã bị xóa tại `fb3a1f4`.
+- Giao diện phác thảo cục bộ ban đầu (`ResidentsPage.tsx`) sử dụng lời gọi hàm chưa chuẩn `getResidents()` thay vì endpoint phân trang nhân khẩu theo hộ gia đình.
 
 #### Nội dung mới
-Commits `40f3dbb` và `0971acd` (`26/11/2026`) xây dựng mới hoàn toàn `ResidentsPage.tsx`, `ExcelImportModal.tsx` và tích hợp Omnibox trên `Header.tsx`. Ở bản này, `Header` truyền nguyên chuỗi tiêu đề có tiền tố khi nhảy trang, Omnibox chưa chặn khi chưa đổi mật khẩu và `ResidenceStatus` thiếu `DA_QUA_DOI`.
+- Xây dựng hoàn chỉnh màn hình hai cột `ResidentsPage.tsx` (`/residents`) và modal tái sử dụng `ExcelImportModal.tsx` thay thế giao diện phác thảo cục bộ ban đầu.
+- Tích hợp thanh tìm kiếm toàn cục Omnibox trên `Header.tsx` kết nối `ApiClient.globalSearch` với debounce `300ms` và modal xem nhanh cho vai trò `TREASURER`.
 
 ### v1.1
 
 #### Nội dung cũ
-Sai tiền tố điều hướng `?q=`, Omnibox vẫn hoạt động khi `must_change_password = true`, thiếu `DA_QUA_DOI` (`BUG_FE_US_23_OMNIBOX_PREFIX_01`, `BUG_FE_US_29_OMNIBOX_PW_LOCK_02`, `BUG_FE_US_05_DA_QUA_DOI_03`).
+- Qua kiểm thử giao diện phát hiện 3 vấn đề: `Header` truyền nguyên chuỗi tiêu đề kèm tiền tố nhãn vào query `?q=` khi điều hướng (`BUG_FE_US_23_OMNIBOX_PREFIX_01`), Omnibox vẫn hoạt động khi `must_change_password = true` (`BUG_FE_US_29_OMNIBOX_PW_LOCK_02`), và `ResidenceStatus` thiếu giá trị `DA_QUA_DOI` (`BUG_FE_US_05_DA_QUA_DOI_03`).
 
 #### Nội dung mới
-Commits `704945d` và `d8388a6` (`27/11/2026`) bổ sung `extractSearchKeyword`, điều kiện `!user?.must_change_password` cho `canSearch`, và thêm `DA_QUA_DOI` vào `types/index.ts` cùng bộ lọc/badge `ResidentsPage`.
+- Bổ sung hàm `extractSearchKeyword` trong `Header.tsx` để loại bỏ tiền tố nhãn trước khi điều hướng `?q=`, đồng thời bổ sung điều kiện `!user?.must_change_password` cho `canSearch`.
+- Thêm giá trị `DA_QUA_DOI` vào `ResidenceStatus` trong `types/index.ts`, cùng bộ lọc và badge hiển thị trên `ResidentsPage.tsx`.
 
 ### v1.2
 
 #### Nội dung cũ
-`ResidentsPage` chưa hiển thị tab/modal ghi nhận biến động cư trú và modal xem nhanh Omnibox của `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả không có `household_id`.
+- `ResidentsPage` chưa hiển thị tab/modal ghi nhận biến động cư trú và modal xem nhanh Omnibox của `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả không có `household_id`.
 
 #### Nội dung mới
-Sprint 3 mở rộng `ResidentsPage.tsx` (`84eb6d0`) với modal biến động cư trú và ẩn nút thao tác trên dòng đã xóa mềm, đồng thời `3b951db` (`12/12/2026`) siết điều kiện `canOpenCashierFromPreview` trên `Header.tsx`.
+- Trong giai đoạn Sprint 3, mở rộng `ResidentsPage.tsx` với modal biến động cư trú và ẩn nút thao tác trên dòng đã xóa mềm, đồng thời siết điều kiện `canOpenCashierFromPreview` theo `household_id` trên `Header.tsx`.
+- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.

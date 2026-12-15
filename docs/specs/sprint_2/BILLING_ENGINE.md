@@ -114,31 +114,38 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có động cơ tính phí, quản lý kỳ thu và bảng kê giấy báo nộp phí.
+- Chưa có động cơ tính phí, quản lý kỳ thu và bảng kê giấy báo nộp phí.
 
 #### Nội dung mới
-Khởi tạo mô hình `BillingPeriod`/`Invoice`/`InvoiceItem` và tính phí gửi xe bước đầu ở `48e4091`, mở rộng động cơ tính phí tổng hợp tại `b262422` (`24/11/2026`) và chi tiết hóa đơn tại `4017018` (`24/11/2026`). Phiên bản `v1.0` này còn các thiếu sót nghiêm trọng: cố định `credit_applied = Decimal("0")` chưa kết nối `household_credit_ledger`, chưa lọc chu kỳ khoản thu `QUARTERLY`/`YEARLY`, thiếu tính phí `PER_PERSON`, ghi đè map phí gửi xe nếu có nhiều khoản cùng loại xe, không lọc `apartment_area > 0` cùng giới hạn `start_date <= period_end_date`, và IP `AuditLog` chưa qua `sanitize_ip_address`.
+- Khởi tạo mô hình `BillingPeriod`, `Invoice`, `InvoiceItem` phục vụ vòng đời kỳ thu (`DRAFT` $\rightarrow$ `OPEN` $\rightarrow$ `CLOSED`) cho `US-17` và tra cứu bảng kê giấy báo nộp phí cho `US-47`.
+- Thiết lập động cơ tổng hợp tính phí bước đầu theo kỳ thu (tính phí gửi xe, phí dịch vụ, miễn giảm, công nợ kỳ trước) và các endpoint `/api/v1/billing-periods*`, `/api/v1/invoices*`.
 
 ### v1.1
 
 #### Nội dung cũ
-Động cơ tính phí thiếu khấu trừ `credit_applied`, thiếu lọc chu kỳ, thiếu `PER_PERSON`, ghi đè map xe và chưa kiểm tra căn hộ hợp lệ (`BUG_BE_US_17_BILLING_GAPS_04`).
+- Qua rà soát và kiểm thử động cơ tính phí (`BUG_BE_US_17_BILLING_GAPS_04`), phát hiện các khoảng trống nghiệp vụ: `credit_applied` cố định bằng `Decimal("0")` do chưa kết nối `household_credit_ledger`, chưa lọc chu kỳ khoản thu `QUARTERLY`/`YEARLY`, thiếu nhánh tính phí `PER_PERSON`, ghi đè map `parking_fee_types` khi có nhiều khoản phí cùng loại xe, chưa lọc `apartment_area > 0` cùng giới hạn `start_date <= period_end_date`, và IP `AuditLog` chưa qua `sanitize_ip_address`.
 
 #### Nội dung mới
-Commit `b6aa5a4` (`24/11/2026`) bổ sung `HouseholdCreditLedger`, hạch toán và hoàn tác `APPLIED` khi chạy lại tính phí, thêm `_is_fee_applicable_for_period`, bổ sung nhánh `PER_PERSON`, đổi `parking_fee_types` thành `Dict[str, List[FeeType]]`, lọc occupancy `start_date <= period_end_date` và bỏ qua hộ chưa có căn hộ hợp lệ, kèm `sanitize_ip_address`.
+- Bổ sung mô hình `HouseholdCreditLedger`, hạch toán bút toán âm `APPLIED` tương ứng `credit_applied` khi sinh hóa đơn và hoàn tác các bút toán `APPLIED` cũ khi chạy lại `generate_invoices`.
+- Bổ sung `_is_fee_applicable_for_period` kiểm tra chu kỳ `MONTHLY`/`QUARTERLY`/`YEARLY`, thêm nhánh tính phí theo nhân khẩu `PER_PERSON`, và chuyển `parking_fee_types` thành `Dict[str, List[FeeType]]` tránh ghi đè.
+- Lọc `ApartmentOccupancy` theo `start_date <= period_end_date`, bỏ qua hộ chưa gắn căn hộ hợp lệ (`apartment_area > 0`) và chuẩn hóa gọi `sanitize_ip_address` khi ghi `AuditLog`.
 
 ### v1.2
 
 #### Nội dung cũ
-Giao diện cũ `BillingPeriodsPage.tsx` dùng `setTimeout` mô phỏng (`2902803`) đã bị gỡ bỏ ở `fb3a1f4`.
+- Giao diện phác thảo cục bộ ban đầu (`BillingPeriodsPage.tsx`) mới sử dụng bộ đếm `setTimeout` mô phỏng luồng tính phí, chưa tích hợp API thực tế và thiếu mẫu in giấy báo nộp phí.
+- Tài liệu `docs/openapi.yaml` chưa khai báo tham số lọc `year` trên endpoint `/billing-periods`.
 
 #### Nội dung mới
-Commit `8947263` bổ sung `.print-portal-root` trong `index.css`; commit `67dd10f` (`26/11/2026`) xây dựng hoàn chỉnh `BillingPage.tsx` 3 tab (`periods`, `utilities`, `invoices`) kèm `invoicePrintSheet` qua `createPortal`; commit `df5a494` (`28/11/2026`) đồng bộ tham số lọc `year` trên `/billing-periods` vào `docs/openapi.yaml`.
+- Bổ sung lớp `.print-portal-root` và quy tắc `@media print` trong `index.css` để cô lập biểu mẫu khi in.
+- Xây dựng hoàn chỉnh màn hình `BillingPage.tsx` gồm 3 tab (`periods`, `utilities`, `invoices`) thay thế giao diện phác thảo cục bộ ban đầu, kèm bản in `invoicePrintSheet` qua `createPortal`.
+- Đồng bộ tham số lọc `year` trên `GET /api/v1/billing-periods` vào `docs/openapi.yaml`.
 
 ### v1.3
 
 #### Nội dung cũ
-Giai đoạn Sprint 2 chưa kiểm chứng đồng bộ `credit_applied` và gạch nợ khi kết hợp thu tiền ở quầy thu ngân.
+- Giai đoạn Sprint 2 chưa kiểm chứng đồng bộ khấu trừ `credit_applied` và gạch nợ hóa đơn khi kết hợp với luồng thu tiền tại quầy thu ngân.
 
 #### Nội dung mới
-Giai đoạn Sprint 3 bổ sung hoàn chỉnh thanh toán tại quầy và tái kiểm tra tương tác với `invoices.credit_applied` (`eaf7ddd`, `12/12/2026`).
+- Trong giai đoạn Sprint 3, bổ sung hoàn chỉnh nghiệp vụ thanh toán tại quầy và tái kiểm thử tương tác ACID với `invoices.credit_applied` và `household_credit_ledger`.
+- Hoàn thiện rà soát đặc tả cuối Sprint, đối chiếu đồng bộ với `docs/openapi.yaml`, lược đồ CSDL và bộ kiểm thử tích hợp (`58` ca đạt `passed`).

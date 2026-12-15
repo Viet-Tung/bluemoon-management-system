@@ -155,31 +155,32 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có thiết kế router và schema cho endpoint truy xuất nhật ký thao tác `US-32`.
+- Chưa có thiết kế router và schema cho endpoint truy xuất nhật ký thao tác `US-32`.
 
 #### Nội dung mới
-Thiết kế `AuditLogsRouter`, `AuditLogResponse` và `AuditLogPage` tại commit `3feb71b` (`04/11/2026`), khi đó còn dùng `datetime.combine` chưa có `tzinfo=timezone.utc` và chưa có validator `coerce_ip_to_str`.
+- Thiết kế và thiết lập `AuditLogsRouter` (`routers/audit_logs.py`), `AuditLogResponse` và `AuditLogPage` (`schemas/audit_log.py`) cho endpoint `GET /api/v1/audit-logs` phân quyền `ADMIN`.
 
 ### v1.1
 
 #### Nội dung cũ
-`AuditLog.ip_address` khai báo `String(50)` và `AuditLogResponse` chưa chuyển đối tượng `INET` sang chuỗi.
+- Qua rà soát lược đồ ORM, cột `AuditLog.ip_address` khai báo `String(50)` chưa khớp kiểu `INET` của PostgreSQL và schema `AuditLogResponse` chưa chuyển đối tượng `INET` sang chuỗi JSON.
 
 #### Nội dung mới
-Cập nhật `INET().with_variant(String(50), "sqlite")` trong `models/user.py` và bổ sung `coerce_ip_to_str` trong `schemas/audit_log.py` tại commit `5fd8b3c` (`21/11/2026`).
+- Cập nhật cột `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` trong `models/user.py` để đồng bộ PostgreSQL và SQLite kiểm thử.
+- Bổ sung `@field_validator("ip_address", mode="before")` (`coerce_ip_to_str`) trong `schemas/audit_log.py` để chuẩn hóa giá trị IP thành chuỗi.
 
 ### v1.2
 
 #### Nội dung cũ
-Bộ lọc ngày `from`/`to` dùng `datetime` naive gây lệch chuẩn UTC khi truy vấn `timestamptz`.
+- Bộ lọc ngày `from`/`to` sử dụng `datetime.combine` dạng naive không gắn múi giờ, gây lệch chuẩn UTC khi truy vấn cột `timestamptz`.
 
 #### Nội dung mới
-Bổ sung `tzinfo=timezone.utc` cho `start_dt` và `end_dt` trong `audit_logs.py` tại commit `5a9ce51` (`24/11/2026`).
+- Bổ sung `tzinfo=timezone.utc` cho `start_dt` và `end_dt` trong `audit_logs.py` nhằm bảo đảm truy vấn khoảng thời gian đúng chuẩn UTC.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần chốt đồng bộ mô tả sơ đồ lớp và danh sách gợi ý trường lọc khớp với bản Frontend Sprint 2.
+- Chưa rà soát hoàn thiện sơ đồ lớp, sơ đồ trình tự và đối chiếu đồng bộ danh sách gợi ý trường lọc với bản thiết kế Frontend Sprint 2.
 
 #### Nội dung mới
-Rà soát và đồng bộ tài liệu thiết kế Backend với mã nguồn hiện hành tại `HEAD` và đặc tả `AUDIT_LOG.md v1.3`.
+- Hoàn tất rà soát tài liệu thiết kế Backend cuối Sprint, bảo đảm đồng bộ với đặc tả `AUDIT_LOG.md` (`v1.3`), hợp đồng API `docs/openapi.yaml`, bảng `audit_logs` trong CSDL và kết quả kiểm thử tích hợp.

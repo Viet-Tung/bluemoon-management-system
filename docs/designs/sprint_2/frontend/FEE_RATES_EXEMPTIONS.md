@@ -57,23 +57,24 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Bản mẫu `FeeCatalogPage.tsx` ở `2902803` dùng `mockData` và chưa có modal lịch sử đơn giá hay `FeeExemptionsPage.tsx` (đã dọn ở `fb3a1f4`).
+- Giao diện phác thảo cục bộ ban đầu (`FeeCatalogPage.tsx`) mới sử dụng dữ liệu tĩnh cục bộ, chưa có modal lịch sử đơn giá và chưa có màn hình `FeeExemptionsPage.tsx`.
 
 #### Nội dung mới
-Commit `67dd10f` (`26/11/2026`) triển khai hoàn chỉnh modal lịch sử đơn giá trong `FeeCatalogPage.tsx` và trang `FeeExemptionsPage.tsx` kết nối trực tiếp API `/fee-types/{id}/rates` và `/fee-exemptions`.
+- Triển khai hoàn chỉnh modal lịch sử đơn giá trong `FeeCatalogPage.tsx` và xây dựng màn hình `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`), thay thế giao diện phác thảo cục bộ ban đầu.
+- Kết nối trực tiếp các endpoint `/api/v1/fee-types/{id}/rates` và `/api/v1/fee-exemptions` thông qua `ApiClient`.
 
 ### v1.1
 
 #### Nội dung cũ
-Màn hình `FeeCatalogPage.tsx` chưa chọn nhà cung cấp thu hộ và khi đóng form tạo mới không đặt lại đầy đủ các trường chọn mặc định.
+- Màn hình `FeeCatalogPage.tsx` chưa chọn nhà cung cấp thu hộ và khi đóng form tạo mới không đặt lại đầy đủ các trường chọn mặc định.
 
 #### Nội dung mới
-Commits Sprint 3 (`1f5b297`, `3b951db`) bổ sung `activeProviders` cho khoản thu hộ và cho phép gỡ `provider_id: null` khi chỉnh sửa, giữ nguyên ổn định hoàn toàn phần modal lịch sử đơn giá và `FeeExemptionsPage.tsx`.
+- Trong giai đoạn Sprint 3, bổ sung danh sách `activeProviders` cho khoản thu hộ, đặt lại đầy đủ các trường form tạo mới khi đóng và cho phép gửi `provider_id: null` khi chỉnh sửa, giữ ổn định hoàn toàn phần modal lịch sử đơn giá và `FeeExemptionsPage.tsx`.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần chốt phiên bản thiết kế Frontend đồng bộ `HEAD`.
+- Chưa rà soát hoàn thiện phiên bản thiết kế Frontend cuối Sprint đồng bộ với đặc tả và hợp đồng API.
 
 #### Nội dung mới
-Xác nhận `FeeCatalogPage.tsx` và `FeeExemptionsPage.tsx` tại `HEAD` khớp hoàn toàn với đặc tả `FEE_RATES_EXEMPTIONS.md v1.3`.
+- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `FeeCatalogPage.tsx` và `FeeExemptionsPage.tsx` khớp hoàn toàn với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml`, CSDL và kiểm thử tích hợp.

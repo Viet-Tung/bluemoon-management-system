@@ -87,31 +87,36 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có đặc tả và API tra cứu nhật ký thao tác `US-32`.
+- Chưa có đặc tả và API tra cứu nhật ký thao tác `US-32`.
 
 #### Nội dung mới
-Khởi tạo router `audit_logs.py` (`GET /api/v1/audit-logs`), schema `AuditLogResponse`/`AuditLogPage` và `1.034` dòng kiểm thử đen `test_us32_audit_log.py` tại commit `3feb71b` (`04/11/2026`). Tại phiên bản `v1.0` này còn hạn chế: bộ lọc `from`/`to` tạo `datetime.combine` dạng naive chưa gắn múi giờ UTC, cột `AuditLog.ip_address` khai báo `String(50)` chưa khớp kiểu `INET` của PostgreSQL và schema chưa có bộ chuyển đổi `coerce_ip_to_str`.
+- Khởi tạo đặc tả nghiệp vụ `US-32` cùng router `backend/app/routers/audit_logs.py` cung cấp endpoint `GET /api/v1/audit-logs` phân quyền `ADMIN`.
+- Thiết lập schema `AuditLogResponse`, `AuditLogPage` và bộ kiểm thử `test_us32_audit_log.py` (`1.034` dòng) bao phủ lọc, phân trang và kiểm soát truy cập bất biến WORM.
 
 ### v1.1
 
 #### Nội dung cũ
-Giao diện mới chỉ là bản mẫu tĩnh đọc mock tại `53bfd3f`; schema `AuditLogResponse` chưa chuyển đổi kiểu `INET` từ PostgreSQL.
+- Giao diện trước đó mới là giao diện phác thảo cục bộ ban đầu chưa thuộc phạm vi tích hợp chính thức.
+- Cột `AuditLog.ip_address` khai báo kiểu `String(50)` chưa tương thích kiểu `INET` của PostgreSQL và schema `AuditLogResponse` chưa chuyển đổi đối tượng `INET` sang chuỗi JSON.
 
 #### Nội dung mới
-Gỡ giao diện ngoài phạm vi Sprint 1 tại `fb3a1f4`, nâng cấp `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` và thêm validator `coerce_ip_to_str` trong `schemas/audit_log.py` tại commit `5fd8b3c`.
+- Thu hồi giao diện phác thảo cục bộ ban đầu ngoài phạm vi Sprint 1 để chuẩn bị lộ trình tích hợp màn hình chính thức kết nối API.
+- Nâng cấp cột `AuditLog.ip_address` trong `models/user.py` sang `INET().with_variant(String(50), "sqlite")` và bổ sung validator `coerce_ip_to_str` trong `schemas/audit_log.py`.
 
 ### v1.2
 
 #### Nội dung cũ
-Bộ lọc ngày `from` và `to` trong `audit_logs.py` tạo `datetime.combine` không gắn `tzinfo=timezone.utc` (`BUG_BE_US_32_AUDIT_TZ_01`).
+- Qua kiểm thử truy vấn khoảng thời gian, bộ lọc ngày `from` và `to` trong `audit_logs.py` tạo `datetime.combine` dạng naive không gắn `tzinfo=timezone.utc`, gây sai lệch múi giờ khi đối chiếu cột `timestamptz` (`BUG_BE_US_32_AUDIT_TZ_01`).
 
 #### Nội dung mới
-Bổ sung `tzinfo=timezone.utc` cho `start_dt` và `end_dt` trong `backend/app/routers/audit_logs.py` tại commit `5a9ce51` (`24/11/2026`), đồng thời chuẩn hóa `sanitize_ip_address` khi ghi `audit_logs`.
+- Bổ sung `tzinfo=timezone.utc` cho `start_dt` và `end_dt` trong `backend/app/routers/audit_logs.py` nhằm bảo đảm truy vấn khoảng ngày theo chuẩn UTC.
+- Chuẩn hóa gọi `sanitize_ip_address` khi ghi nhận địa chỉ IP vào bảng `audit_logs`.
 
 ### v1.3
 
 #### Nội dung cũ
-Màn hình `AuditLogsPage.tsx` gọi API ngay khi gõ lọc, gợi ý `<datalist>` chứa mã hành động chưa khớp Backend (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`) và dashboard còn hiện nhãn sao lưu tiếng Anh (`BUG_FE_US_32_AUDIT_DEBOUNCE_04`).
+- Chưa có màn hình quản trị nhật ký thao tác kết nối API thực tế; trong quá trình tích hợp giao diện phát hiện `AuditLogsPage.tsx` gọi API trực tiếp mỗi khi gõ lọc, gợi ý `<datalist>` chứa mã hành động chưa khớp Backend (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`) và dashboard còn hiển thị nhãn trạng thái sao lưu bằng tiếng Anh (`BUG_FE_US_32_AUDIT_DEBOUNCE_04`).
 
 #### Nội dung mới
-Xây dựng hoàn chỉnh `AuditLogsPage.tsx` tại `8746ca4` (`26/11/2026`), sau đó hoàn thiện debounce `300ms`, đồng bộ danh sách gợi ý `AUDIT_ACTION_OPTIONS`/`AUDIT_ENTITY_OPTIONS` và Việt hóa trạng thái sao lưu tại `8884b88`, `4180f21` (`27/11/2026`).
+- Xây dựng hoàn chỉnh màn hình `AuditLogsPage.tsx` (`/admin/audit-logs`) kết nối `GET /api/v1/audit-logs`, bổ sung debounce `300ms` cho các ô lọc văn bản, đồng bộ danh sách gợi ý `AUDIT_ACTION_OPTIONS`/`AUDIT_ENTITY_OPTIONS` và Việt hóa trạng thái sao lưu.
+- Hoàn thiện rà soát đặc tả cuối Sprint, đồng bộ với `docs/openapi.yaml`, lược đồ CSDL `audit_logs` và bộ kiểm thử tích hợp (`82` ca đạt `passed`).

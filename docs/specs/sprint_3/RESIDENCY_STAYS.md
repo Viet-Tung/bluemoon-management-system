@@ -155,31 +155,35 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có giao diện và API quản lý biến động nhân khẩu, tạm trú và tạm vắng.
+- Chưa có đặc tả chính thức cho giao diện và API quản lý biến động nhân khẩu, khai báo tạm trú, tạm vắng và cảnh báo hết hạn.
 
 #### Nội dung mới
-Frontend hoàn thành `TemporaryStaysPage.tsx` và mở rộng `ResidentsPage.tsx` tại `84eb6d0` (`07/12/2026`); Backend khởi tạo `models/residency.py`, `routers/residents.py` (events), `routers/temporary_stays.py` tại `23ea199` (`12/12/2026`). Ở bản Backend đầu tiên, `create_residency_event` thiếu kiểm tra máy trạng thái/chủ hộ, `create_temporary_stay` thiếu kiểm tra căn hộ đang có hộ khác cư trú và `end_temporary_stay`/`return_temporary_absence` gắn `with_for_update()` chung với `joinedload`.
+- Thiết lập đặc tả ban đầu cho cụm Biến động Cư trú (`US-07`, `US-08`, `US-09`, `US-10`), định nghĩa mô hình dữ liệu `models/residency.py`, các endpoint nghiệp vụ trong `routers/residents.py` và `routers/temporary_stays.py`.
+- Quy định màn hình chuyên trách `TemporaryStaysPage.tsx` và phần mở rộng modal biến động nhân khẩu trên `ResidentsPage.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-Thiếu các chốt bảo vệ chuyển trạng thái nhân khẩu, kiểm tra occupancy khác hộ và xung đột `FOR UPDATE` với outer join (`BUG_BE_US_07_RESIDENCY_GUARDS_01`, `BUG_BE_US_08_STAY_LOCK_CONFLICT_02`).
+- Qua rà soát máy trạng thái và kiểm thử tích hợp PostgreSQL, phát hiện thiếu các chốt bảo vệ chuyển trạng thái nhân khẩu/chủ hộ trên `create_residency_event`, thiếu kiểm tra occupancy khác hộ khi đăng ký tạm trú và gọi `.with_for_update()` chung với `joinedload` gây xung đột outer join (`BUG_BE_US_07_RESIDENCY_GUARDS_01`, `BUG_BE_US_08_STAY_LOCK_CONFLICT_02`).
 
 #### Nội dung mới
-Commit `28c1d4a` (`12/12/2026`) bổ sung đầy đủ kiểm tra trạng thái hộ/nhân khẩu/chủ hộ trên `residents.py`, chặn căn hộ đã có hộ khác trên `temporary_stays.py`, tách `with_for_update()` khỏi `joinedload` và chuẩn hóa `effective_date = max(date.today(), stay.start_date)`.
+- Bổ sung đầy đủ chốt bảo vệ trạng thái hộ (`ACTIVE`), nhân khẩu (`DA_QUA_DOI`, `TRO_VE`), chặn `CHUYEN_DI`/`QUA_DOI` đối với Chủ hộ đang hoạt động và kiểm tra `effective_date >= date_of_birth` trên `routers/residents.py` nhằm ngăn sai lệch dữ liệu cư trú.
+- Bổ sung kiểm tra căn hộ đã có hộ khác cư trú trong `create_temporary_stay` trên `routers/temporary_stays.py` để bảo toàn tính duy nhất của hộ cư trú tại căn hộ.
+- Tách truy vấn khóa dòng `.with_for_update()` khỏi `joinedload` trong `end_temporary_stay` và `return_temporary_absence` để tránh lỗi outer join trên PostgreSQL, đồng thời chuẩn hóa ngày hiệu lực `effective_date = max(date.today(), stay.start_date)`.
 
 ### v1.2
 
 #### Nội dung cũ
-`ResidentsPage.tsx` còn hiện nút thao tác biến động cư trú đối với dòng nhân khẩu đã xóa mềm (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
+- Qua kiểm thử tích hợp Frontend trên `ResidentsPage.tsx`, phát hiện nút mở modal biến động cư trú vẫn hiển thị đối với các dòng nhân khẩu đã xóa mềm (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) bổ sung điều kiện `!r.is_deleted` cho nút mở modal biến động cư trú trên `ResidentsPage.tsx`.
+- Bổ sung điều kiện `!r.is_deleted` cho nút mở modal biến động cư trú trên `ResidentsPage.tsx` để ngăn thao tác trên bản ghi nhân khẩu đã xóa mềm.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần chốt phiên bản tài liệu khớp hoàn toàn với mã nguồn hiện hành tại `HEAD`.
+- Đặc tả cần được rà soát toàn diện về máy trạng thái, cơ chế khóa dòng PostgreSQL và luồng giao diện trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Rà soát và đồng bộ toàn bộ User Story, API contract, quy tắc khóa PostgreSQL và giao diện khớp phiên bản ổn định cuối Sprint 3.
+- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-07`..`US-10`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc khóa PostgreSQL và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.

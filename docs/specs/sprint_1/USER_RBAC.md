@@ -201,10 +201,11 @@ Tuân thủ đặc tả tại [docs/openapi.yaml](../../openapi.yaml) và [docs/
 ### v1.0
 
 #### Nội dung cũ
-Chưa có đặc tả và mã nguồn phân hệ Đăng nhập, Đổi mật khẩu, Quản lý tài khoản và Vai trò.
+- Chưa có đặc tả và thiết kế triển khai cho phân hệ Đăng nhập, Đổi mật khẩu, Quản lý tài khoản và Vai trò (`US-28`, `US-29`, `US-30`, `US-31`).
 
 #### Nội dung mới
-Triển khai đồng bộ Backend cho 4 User Story `US-28`, `US-29`, `US-30`, `US-31` (`routers/auth.py`, `routers/users.py`, `routers/roles.py`, `schemas/auth.py`, `schemas/user.py`) qua các commit `1a8a958`, `820b371`, `62974de`, `e2d7272`. Bản `v1.0` này tồn tại các điểm chưa chuẩn sẽ được vá ở các đợt sau: `auth.login` trả số lần thử còn lại gây lộ username; `logout` chưa thu hồi token; `require_roles` chưa chặn `must_change_password`; `/users/{userId}` thiếu `:int`; `PATCH /users/{userId}` chưa chặn tự khóa; `create_user` chưa bắt `IntegrityError` và `users.py` định nghĩa bản sao hàm `generate_secure_temporary_password`.
+- Thiết lập đặc tả và cấu trúc Backend đồng bộ cho 4 User Story `US-28`, `US-29`, `US-30`, `US-31` (`routers/auth.py`, `routers/users.py`, `routers/roles.py`, `schemas/auth.py`, `schemas/user.py`).
+- Định nghĩa các luồng xác thực JWT, khóa tạm sau 5 lần đăng nhập sai, đổi mật khẩu cá nhân đáp ứng độ mạnh mật khẩu, quản trị tài khoản nhân sự kèm mật khẩu tạm thời và phân quyền 4 vai trò chuẩn (`ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) có ghi vết `AuditLog`.
 
 ### v1.1
 
@@ -213,40 +214,45 @@ Triển khai đồng bộ Backend cho 4 User Story `US-28`, `US-29`, `US-30`, `U
 - Đường dẫn `/api/v1/users/{userId}` chưa gắn bộ chuyển đổi kiểu `:int`.
 
 #### Nội dung mới
-Cưỡng chế `403 PASSWORD_CHANGE_REQUIRED` trong `core/rbac_middleware.py` tại commit `ee293e2` (`BUG_BE_US_31_PASSWORD_GUARD_01`) và gắn `:int` cho `{userId}` trên router `users.py` tại commit `a20c32e` (`BUG_BE_US_30_INT_PATH_02`).
+- Xử lý `BUG_BE_US_31_PASSWORD_GUARD_01`: cưỡng chế trả `403 PASSWORD_CHANGE_REQUIRED` trong `core/rbac_middleware.py` đối với các endpoint nghiệp vụ ngoài cụm `/auth`.
+- Xử lý `BUG_BE_US_30_INT_PATH_02`: gắn path converter `{userId:int}` cho các route quản trị tài khoản trên `routers/users.py`.
 
 ### v1.2
 
 #### Nội dung cũ
-Frontend dùng dữ liệu giả `INITIAL_USERS` lưu trong `localStorage`, hiển thị thanh chuyển vai trò demo và chưa gắn đầy đủ luồng API `/auth`, `/users`, `/roles`.
+- Giao diện xác thực và quản trị tài khoản mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa khôi phục phiên qua máy chủ khi tải lại trang và chưa gắn đầy đủ luồng API `/auth`, `/users`, `/roles`.
 
 #### Nội dung mới
-Khởi tạo `LoginPage`, `ChangePasswordModal`, `UsersManagementPage` ban đầu trên dữ liệu giả (`eac402f`, `d21c109`, `53bfd3f`), sau đó thay toàn bộ mock data bằng API Backend thật qua `ApiClient`, sửa luồng `AuthContext` khôi phục phiên qua `/auth/me` và dọn dẹp component ngoài Sprint 1 (commits `c0632f1`, `d3f8025`, `fb3a1f4`, `92394d6`, `260b79e`; xử lý `BUG_FE_US_28_AUTH_SESSION_01`).
+- Khởi tạo `LoginPage`, `ChangePasswordModal` và `UsersManagementPage` từ bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu chuyển sang kết nối API Backend thực tế thông qua `ApiClient`.
+- Xử lý `BUG_FE_US_28_AUTH_SESSION_01`: chuẩn hóa luồng `AuthContext` khôi phục phiên người dùng qua `GET /api/v1/auth/me` và thống nhất phạm vi thành phần giao diện thuộc Sprint 1.
 
 ### v1.3
 
 #### Nội dung cũ
-- `POST /api/v1/auth/login` trả thông điệp kèm số lần thử còn lại cho username tồn tại (`Bạn còn X lần thử`), gây rò rỉ danh sách tài khoản.
-- Modal đổi mật khẩu lần đầu cho phép đóng tự do, ẩn ô nhập mật khẩu cũ và thiếu `refreshUser()`; route `/admin/users` thiếu lớp `RoleRoute`.
+- `POST /api/v1/auth/login` trả thông điệp kèm số lần thử còn lại cho username tồn tại (`"Bạn còn X lần thử"`), gây nguy cơ dò quét danh sách tài khoản.
+- Modal đổi mật khẩu lần đầu cho phép đóng tự do, ẩn ô nhập mật khẩu cũ và thiếu `refreshUser()`; tuyến `/admin/users` thiếu lớp `RoleRoute`.
 
 #### Nội dung mới
-- Thống nhất thông điệp `401 INVALID_CREDENTIALS` tại commit `3e1d878` (`BUG_BE_US_28_ENUMERATION_02`).
-- Khóa nút đóng modal khi lần đầu đăng nhập, hiện ô mật khẩu cũ, bổ sung `refreshUser()` và bảo vệ `/admin/users` bằng `RoleRoute` tại commit `d81b49a` (`BUG_FE_US_29_FIRST_LOGIN_03`, `BUG_FE_US_01_RBAC_DECIMAL_04`).
+- Xử lý `BUG_BE_US_28_ENUMERATION_02`: thống nhất thông điệp `401 INVALID_CREDENTIALS` tại `POST /api/v1/auth/login` để ngăn dò quét username.
+- Xử lý `BUG_FE_US_29_FIRST_LOGIN_03` và `BUG_FE_US_01_RBAC_DECIMAL_04`: khóa nút đóng modal (`preventClose`) khi đăng nhập lần đầu, hiển thị ô mật khẩu cũ/tạm thời, bổ sung `refreshUser()` và bảo vệ `/admin/users` bằng `RoleRoute(['ADMIN'])`.
 
 ### v1.4
 
 #### Nội dung cũ
-- Token sau `/auth/logout` vẫn dùng tiếp được do chưa có cơ chế thu hồi.
-- `PATCH /api/v1/users/{userId}` cho phép `ADMIN` gửi `is_active: false` tự khóa chính mình và `create_user` chưa bắt `IntegrityError` đồng thời.
+- Token sau `POST /api/v1/auth/logout` vẫn sử dụng tiếp được do chưa có cơ chế thu hồi.
+- `PATCH /api/v1/users/{userId:int}` cho phép `ADMIN` gửi `is_active: false` tự khóa chính mình và `create_user` chưa bắt `IntegrityError` khi tạo trùng đồng thời.
 
 #### Nội dung mới
-Tại commit `5a9ce51` (`BUG_BE_US_28_TOKEN_REVOKE_01`, `BUG_BE_US_30_SELF_LOCK_PATCH_03`): bổ sung danh sách thu hồi JWT, chặn `CANNOT_LOCK_SELF` ngay trong `PATCH /api/v1/users/{userId:int}`, bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_USERNAME` và bổ sung `AuditLog` khi khóa/mở khóa qua `PATCH`.
+- Xử lý `BUG_BE_US_28_TOKEN_REVOKE_01`: bổ sung danh sách thu hồi JWT trong `core/security.py` để vô hiệu hóa token ngay sau khi đăng xuất.
+- Xử lý `BUG_BE_US_30_SELF_LOCK_PATCH_03`: chặn `409 CANNOT_LOCK_SELF` ngay trong `PATCH /api/v1/users/{userId:int}`, bổ sung `AuditLog` khi khóa/mở khóa qua `PATCH` và bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_USERNAME` trong `create_user`.
 
 ### v1.5
 
 #### Nội dung cũ
-- `AppShell` vẫn mount `<Outlet />` và `Header` vẫn bật tìm kiếm nhanh khi `must_change_password = true`, làm phát sinh lỗi `403`.
-- Màn hình `UsersManagementPage` thiếu bộ lọc tìm kiếm theo vai trò/trạng thái ở phía server.
+- `AppShell` vẫn mount `<Outlet />` và `Header` vẫn bật tìm kiếm nhanh Omnibox khi `must_change_password = true`, làm phát sinh lỗi `403`.
+- Màn hình `UsersManagementPage` thiếu bộ lọc tìm kiếm theo vai trò và trạng thái kích hoạt ở phía server.
 
 #### Nội dung mới
-Nâng cấp bộ lọc `q`, `role`, `is_active` và phân trang trên `UsersManagementPage` (`8746ca4`), chặn render `<Outlet />` khi `must_change_password` (`5b5cbe7`), tắt tìm kiếm nhanh Omnibox trên `Header` khi `must_change_password` (`d8388a6`; `BUG_FE_US_29_BACKGROUND_QUERIES_01`), và mở rộng định tuyến `App.tsx` / `Sidebar.tsx` cho các vai trò qua Sprint 3 (`0971acd`, `2ce5c37`).
+- Nâng cấp bộ lọc `q`, `role`, `is_active` phía server và phân trang `PAGE_SIZE = 20` trên `UsersManagementPage`.
+- Xử lý `BUG_FE_US_29_BACKGROUND_QUERIES_01`: chặn render `<Outlet />` trong `AppShell` và vô hiệu hóa tìm kiếm nhanh Omnibox trên `Header` khi `must_change_password = true`.
+- Mở rộng định tuyến `App.tsx` / `Sidebar.tsx` cho đầy đủ các vai trò (đồng bộ qua Sprint 3), kèm rà soát đối chiếu đặc tả với `docs/openapi.yaml`, CSDL và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

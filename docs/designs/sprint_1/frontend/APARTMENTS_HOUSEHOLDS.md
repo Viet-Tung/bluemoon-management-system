@@ -66,19 +66,20 @@ flowchart TD
 ### v1.0
 
 #### Nội dung cũ
-Giao diện căn hộ mới là bản mẫu cục bộ, chưa kết nối API Backend `/apartments`, `/households`.
+- Giao diện quản lý căn hộ mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa kết nối API Backend `/api/v1/apartments` và `/api/v1/households`.
 
 #### Nội dung mới
-Xây dựng `ApartmentsPage`, tích hợp `ApiClient` thật và loại bỏ mock data (commits `0d63ef0`, `c0632f1`, `fb3a1f4`, `92394d6`).
+- Xây dựng hoàn chỉnh trang `ApartmentsPage` (`/apartments`) với hai tab Căn hộ và Hộ gia đình, tích hợp `ApiClient` kết nối thực tế tới cụm API `/api/v1/apartments` và `/api/v1/households`.
 
 ### v1.1
 
 #### Nội dung cũ
 - Trường diện tích `area_m2` dùng state số nguyên làm mất dấu thập phân khi nhập liệu.
-- Thiếu modal sửa thông tin hộ và đổi chủ hộ trên tab Hộ gia đình; route `/apartments` chưa có `RoleRoute`.
+- Thiếu modal sửa thông tin hộ và đổi chủ hộ trên tab Hộ gia đình; tuyến `/apartments` chưa có lớp bảo vệ `RoleRoute`.
 
 #### Nội dung mới
-Tại commit `d81b49a` (`BUG_FE_US_01_RBAC_DECIMAL_04`): chuyển `aptArea`/`editArea` sang state chuỗi kết hợp `parseFloat`, bổ sung modal sửa hộ & đổi chủ hộ và gắn `RoleRoute(['ADMIN', 'ACCOUNTANT'])`.
+- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04` (nhập liệu): chuyển `aptArea`/`editArea` sang state chuỗi kết hợp `parseFloat` khi gửi yêu cầu để giữ chính xác giá trị thập phân của `area_m2`.
+- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04` (nghiệp vụ & phân quyền): bổ sung modal sửa thông tin hộ (`editHhOpen`), modal đổi chủ hộ (`changeHeadOpen`) và gắn `RoleRoute(['ADMIN', 'ACCOUNTANT'])` bảo vệ tuyến `/apartments`.
 
 ### v1.2
 
@@ -87,4 +88,5 @@ Tại commit `d81b49a` (`BUG_FE_US_01_RBAC_DECIMAL_04`): chuyển `aptArea`/`edi
 - Điều hướng từ Omnibox truyền `?q=` còn nguyên tiền tố chữ gây rỗng kết quả; modal thêm hộ không reset `headDob` và `headGender`.
 
 #### Nội dung mới
-Hoàn thiện chi tiết hộ và tìm kiếm (`8746ca4`, `0971acd`), cho phép `ACCOUNTANT` tải danh sách tầng, tách tiền tố chuỗi Omnibox (`704945d`), reset `headDob`/`headGender` sau khi tạo hộ thành công (`40cc6e5`; `BUG_FE_US_01_APARTMENT_FLOOR_SEARCH_02`) và đồng bộ đặc tả `APARTMENTS_HOUSEHOLDS.md v1.4`.
+- Mở rộng quyền tải danh sách tầng tham chiếu cho cả `ADMIN` và `ACCOUNTANT` thông qua `fetchAllPages`, đồng thời hoàn thiện luồng xem chi tiết và lọc danh sách hộ gia đình.
+- Xử lý `BUG_FE_US_01_APARTMENT_FLOOR_SEARCH_02`: tách tiền tố chuỗi điều hướng Omnibox (`?tab=&q=`), reset đầy đủ `headDob` (`1990-01-01`) và `headGender` (`NAM`) sau khi tạo hộ thành công, kèm rà soát đồng bộ thiết kế Frontend với đặc tả `APARTMENTS_HOUSEHOLDS.md` (`v1.4`), `docs/openapi.yaml` và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

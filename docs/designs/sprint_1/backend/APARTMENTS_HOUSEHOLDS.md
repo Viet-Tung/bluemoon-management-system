@@ -229,32 +229,34 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có thiết kế chi tiết cho phân hệ Căn hộ, Hộ gia đình và Lịch sử cư trú.
+- Chưa có thiết kế chi tiết cho phân hệ Căn hộ, Hộ gia đình và Lịch sử cư trú (`US-01`, `US-02`, `US-03`).
 
 #### Nội dung mới
-Thiết kế model `Apartment`, `Household`, `ApartmentOccupancy`, schema và router `apartments.py`, `households.py` qua các commit `b88bfc0`, `2a63338`, `109e76e`, `469561d`, `60239d4`. Tại bản `v1.0` này còn các điểm chưa chuẩn đối chiếu với PostgreSQL và `01_schema.sql`: `check_household_has_debt` kiểm tra sai nhãn `'PARTIALLY_PAID'`, `'OVERDUE'`; `create_household` gán cứng `Role(id=4)`; thiếu bắt `IntegrityError` và `sanitize_ip_address`; `01_schema.sql` dùng khoảng đóng `'[]'` trên `apartment_occupancies`.
+- Thiết kế các lớp ORM `Apartment`, `Household`, `ApartmentOccupancy`, `Resident` (`models/property.py`), các Pydantic schema (`schemas/apartment.py`, `schemas/household.py`) và cặp router `apartments.py`, `households.py` đáp ứng `US-01`, `US-02`, `US-03`.
+- Thiết lập luồng giao dịch ACID cho tạo hộ gia đình kèm chủ hộ và tài khoản `RESIDENT`, đổi chủ hộ (`PUT /head`), ngừng quản lý hộ (`POST /deactivate`) với kiểm tra công nợ (`check_household_has_debt`), và chuyển nhượng căn hộ (`POST /transfer`) có ghi nhận `AuditLog`.
 
 ### v1.1
 
 #### Nội dung cũ
-Ràng buộc exclusion constraint trong `database/01_schema.sql` sử dụng khoảng đóng `'[]'` (`daterange(start_date, end_date, '[]')`) chặn việc chuyển nhượng căn hộ trong cùng một ngày (`effective_date == start_date`).
+- Ràng buộc exclusion constraint trong `database/01_schema.sql` sử dụng khoảng đóng `'[]'` (`daterange(start_date, end_date, '[]')`) chặn việc chuyển nhượng căn hộ trong cùng một ngày (`effective_date == start_date`).
 
 #### Nội dung mới
-Tại commit `f88ab52` (`BUG_DB_US_03_SAME_DAY_TRANSFER_05`): sửa `01_schema.sql` thành khoảng nửa mở `'[)'` (hàm `transfer_household` trong `households.py` đã kiểm tra `effective_date < start_date` từ trước, chỉ cập nhật chú thích).
+- Xử lý `BUG_DB_US_03_SAME_DAY_TRANSFER_05`: cập nhật `database/01_schema.sql` sang khoảng nửa mở `daterange(start_date, end_date, '[)')` để cho phép chuyển nhượng căn hộ trong cùng ngày (`effective_date == start_date`), đồng bộ với kiểm tra `effective_date < old_occupancy.start_date` trong `transfer_household` (`routers/households.py`).
 
 ### v1.2
 
 #### Nội dung cũ
-- Hàm `check_household_has_debt` kiểm tra sai trạng thái `'PARTIALLY_PAID'`, `'OVERDUE'` thay vì `'PARTIAL'` theo `01_schema.sql`.
-- Tạo hộ mới gán cứng `Role(id=4)` gây lỗi `GENERATED ALWAYS AS IDENTITY` trên PostgreSQL; `apartments.py` và `households.py` thiếu bắt `IntegrityError` khi ghi đồng thời và thiếu `sanitize_ip_address`.
+- Hàm `check_household_has_debt` kiểm tra sai trạng thái `'PARTIALLY_PAID'`, `'OVERDUE'` thay vì `'PARTIAL'` theo `database/01_schema.sql`.
+- Thao tác tạo hộ mới gán cứng `Role(id=4)` gây lỗi `GENERATED ALWAYS AS IDENTITY` trên PostgreSQL; `apartments.py` và `households.py` thiếu bắt `IntegrityError` khi ghi đồng thời và thiếu `sanitize_ip_address`.
 
 #### Nội dung mới
-Tại commit `908061d` (`BUG_BE_US_01_APARTMENT_DEBT_CHECK_04`): sửa `check_household_has_debt` dùng `UNPAID`/`PARTIAL` và `total_due > paid_amount`, truy vấn/tạo `Role(code="RESIDENT")` không gán cứng ID, và bắt `IntegrityError` trả `409`.
+- Xử lý `BUG_BE_US_01_APARTMENT_DEBT_CHECK_04`: chuẩn hóa `check_household_has_debt` kiểm tra hóa đơn có `status IN ('UNPAID', 'PARTIAL')` hoặc `total_due > paid_amount` theo đúng bảng `invoices` trong `01_schema.sql`.
+- Bỏ gán cứng `Role(id=4)` bằng truy vấn hoặc khởi tạo `Role(code="RESIDENT")`, bổ sung bắt `IntegrityError` trả `409` trong `apartments.py` và `households.py`, và chuẩn hóa địa chỉ IP qua `sanitize_ip_address` trước khi ghi `AuditLog`.
 
 ### v1.3
 
 #### Nội dung cũ
-Cần đồng bộ chính xác chữ ký hàm router `households.py`, giá trị `relationship_to_head` và kết quả trả về `new_household` của `transfer_household` với đặc tả nguồn `APARTMENTS_HOUSEHOLDS.md v1.4`.
+- Tài liệu thiết kế cần đồng bộ chính xác chữ ký các hàm trong `routers/households.py`, giá trị `relationship_to_head` và kết quả trả về `new_household` của `transfer_household` với đặc tả nguồn `APARTMENTS_HOUSEHOLDS.md` (`v1.4`).
 
 #### Nội dung mới
-Rà soát và chốt nhất quán toàn bộ lớp ORM, phương thức router `apartments.py`, `households.py` và thiết kế CSDL đồng bộ với `APARTMENTS_HOUSEHOLDS.md v1.4`.
+- Rà soát thiết kế chuẩn xác trước nghiệm thu Sprint 1: đồng bộ toàn bộ lớp ORM, phương thức router `apartments.py`, `households.py` (gồm chữ ký hàm, `relationship_to_head`, phản hồi `new_household` của `transfer_household`) và thiết kế CSDL khớp với đặc tả `APARTMENTS_HOUSEHOLDS.md` (`v1.4`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông.

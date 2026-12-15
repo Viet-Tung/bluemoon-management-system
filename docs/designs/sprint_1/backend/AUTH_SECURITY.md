@@ -246,33 +246,37 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có thiết kế chi tiết lớp lõi bảo mật, giao dịch CSDL ACID và dịch vụ sao lưu.
+- Chưa có thiết kế chi tiết lớp lõi bảo mật, giao dịch CSDL ACID và dịch vụ sao lưu (`US-44`, `US-45`, `US-46`).
 
 #### Nội dung mới
-Thiết kế module `core/config.py`, `core/database.py`, `core/security.py`, `core/rbac_middleware.py`, `models/user.py`, `schemas/{common.py, system.py}`, `services/backup_service.py`, `routers/system.py` và `main.py` tại các commit `30739fb`, `82f34f9`, `0486ac6`. Tại bản `v1.0` này `Settings` còn mặc định `postgres:postgres@localhost`, `AuditLog.ip_address` khai báo `String(50)`, `SystemRouter` chỉ ghi bản ghi `QUEUED` chưa nối `BackgroundTasks`/`pg_dump`, và chưa có cơ chế thu hồi token hay `sanitize_ip_address`.
+- Thiết kế các module lõi `core/config.py`, `core/database.py`, `core/security.py`, `core/rbac_middleware.py` và điểm lắp ghép ứng dụng `main.py` với xử lý ngoại lệ tập trung, khung phản hồi `Error`/`PageMeta` và cô lập phiên ACID qua `get_db`/`get_db_context`.
+- Thiết kế các mô hình `Role`, `User`, `AuditLog`, `BackupJob` (`models/user.py`), schema `schemas/{common.py, system.py}`, dịch vụ `services/backup_service.py` và router `routers/system.py` (`POST/GET /api/v1/system/backups`).
 
 ### v1.1
 
 #### Nội dung cũ
-- `Settings` chưa tự động nạp `.env` gốc và sử dụng mặc định `localhost`.
-- `AuditLog.ip_address` dùng `String(50)` thay vì kiểu `INET` của PostgreSQL.
+- `Settings` chưa tự động nạp `.env` gốc dự án và sử dụng mặc định hostname `localhost`.
+- `AuditLog.ip_address` khai báo `String(50)` trên ORM thay vì kiểu `INET` của PostgreSQL.
 - `SystemRouter.create_backup` chưa gọi chạy nền `execute_pg_backup_job`.
 
 #### Nội dung mới
-Tích hợp cấu hình kết nối với hạ tầng Docker PostgreSQL 16 (`compose.yaml` do Database Specialist bổ sung tại `9c99cb3` cùng chuỗi kết nối `bluemoon_app@localhost`); tại commit `5fd8b3c`, Backend nạp `.env` gốc trong `core/config.py`, sửa host `127.0.0.1`, chuyển `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` và nối `BackgroundTasks` gọi `execute_pg_backup_job` chạy `pg_dump`.
+- Tích hợp cấu hình kết nối với hạ tầng Docker PostgreSQL 16 (`compose.yaml` do Database Specialist quản trị với chuỗi kết nối `bluemoon_app`); xử lý `BUG_BE_US_44_ENV_AUTOLOAD_01` bằng cơ chế tự nạp `.env` gốc trước `backend/.env` (`override=False`) trong `core/config.py` và chuẩn hóa host `127.0.0.1`.
+- Xử lý `BUG_BE_US_44_INET_TYPE_02`: chuyển kiểu `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` đồng nhất với `database/01_schema.sql`.
+- Xử lý `BUG_BE_US_45_PG_DUMP_03`: nối `BackgroundTasks` trong `SystemRouter.create_backup` gọi `execute_pg_backup_job` chạy `pg_dump` ở chế độ nền.
 
 ### v1.2
 
 #### Nội dung cũ
-Chưa có danh sách thu hồi token khi đăng xuất và chưa lọc chuỗi IP không hợp lệ trước khi chèn kiểu `INET`.
+- Chưa có danh sách thu hồi token JWT khi đăng xuất và chưa lọc chuỗi IP không hợp lệ trước khi chèn vào cột kiểu `INET`.
 
 #### Nội dung mới
-Tại commit `5a9ce51`: bổ sung `_REVOKED_TOKENS`/`_REVOKED_LOCK`, `revoke_token`, `is_token_revoked` vào `core/security.py` và `sanitize_ip_address` vào `core/rbac_middleware.py`.
+- Xử lý `BUG_BE_US_28_TOKEN_REVOKE_01`: bổ sung `_REVOKED_TOKENS`, `_REVOKED_LOCK`, `revoke_token` và `is_token_revoked` vào `core/security.py` để vô hiệu hóa JWT đã đăng xuất.
+- Xử lý `BUG_BE_US_44_TESTCLIENT_INET_02`: bổ sung hàm `sanitize_ip_address` vào `core/rbac_middleware.py` để trích lọc địa chỉ IPv4/IPv6 hợp lệ trước khi ghi vào cột `audit_logs.ip_address`.
 
 ### v1.3
 
 #### Nội dung cũ
-Tài liệu thiết kế chưa phản ánh tham số lọc `status` tại `GET /api/v1/system/backups`, ranh giới sở hữu `compose.yaml` thuộc Database Specialist, cột `password_changed_at` và vòng đời `SessionLocal()` trong `execute_pg_backup_job`.
+- Tài liệu thiết kế chưa phản ánh tham số lọc `status` tại `GET /api/v1/system/backups`, ranh giới sở hữu `compose.yaml` thuộc Database Specialist, cột `password_changed_at` và vòng đời `SessionLocal()` trong `execute_pg_backup_job`.
 
 #### Nội dung mới
-Rà soát và chốt nhất quán toàn bộ lớp, phương thức (`status_filter` ở `GET /api/v1/system/backups`, `request` trên `get_current_user`), `Error`/`PageMeta`/`BackupJobPage` và cấu trúc CSDL đồng bộ với đặc tả `AUTH_SECURITY.md v1.5`.
+- Rà soát thiết kế chuẩn xác trước nghiệm thu Sprint 1: đồng bộ toàn bộ lớp, phương thức (`status_filter` tại `GET /api/v1/system/backups`, tham số `request` trên `get_current_user`), ranh giới sở hữu `compose.yaml`, cột `password_changed_at`, vòng đời `SessionLocal()` trong `execute_pg_backup_job`, các schema `Error`/`PageMeta`/`BackupJobPage` và thiết kế CSDL khớp với đặc tả `AUTH_SECURITY.md` (`v1.5`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông.

@@ -57,15 +57,17 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Chưa có giao diện Frontend quản lý phương tiện và chỉ số công tơ điện nước.
+- Chưa có giao diện Frontend quản lý phương tiện và chỉ số công tơ điện nước.
 
 #### Nội dung mới
-Commits `4aafbcf` và `67dd10f` (`26/11/2026`) hoàn thiện `VehiclesPage.tsx` và tab `utilities` trong `BillingPage.tsx` kết nối đầy đủ tới API Sprint 2.
+- Thiết kế và hoàn thiện màn hình `VehiclesPage.tsx` (`/vehicles`) hỗ trợ tra cứu, đăng ký, cập nhật và hủy đăng ký phương tiện theo phân quyền `ADMIN`/`ACCOUNTANT`.
+- Triển khai tab `utilities` trong `BillingPage.tsx` (`/billing`) phục vụ lọc, nhập mới và chỉnh sửa chỉ số công tơ điện nước (`UtilityReading`) kết nối đầy đủ tới API Sprint 2.
 
 ### v1.1
 
 #### Nội dung cũ
-Thanh tìm kiếm Omnibox trên `Header.tsx` trước khi sửa chuyển `?q=` còn dính tiền tố `Biển số ` khiến ô lọc `plateSearch` trên `/vehicles` không tự khớp biển số.
+- Thanh tìm kiếm Omnibox trên `Header.tsx` khi điều hướng sang `/vehicles?q=...` còn giữ tiền tố `Biển số ` khiến ô lọc `plateSearch` trên `/vehicles` không tự khớp biển số xe.
 
 #### Nội dung mới
-Commit `704945d` (`27/11/2026`) chuẩn hóa bóc tách tiền tố từ Omnibox, đồng bộ trơn tru luồng tìm kiếm chuyển thẳng sang `/vehicles?q=...`.
+- Chuẩn hóa cơ chế bóc tách tiền tố nhãn từ Omnibox (`extractSearchKeyword`), bảo đảm luồng tìm kiếm chuyển thẳng sang `/vehicles?q=...` điền đúng biển số vào `plateSearch`.
+- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), thiết kế Backend (`v1.2`), `docs/openapi.yaml` và kiểm thử tích hợp.

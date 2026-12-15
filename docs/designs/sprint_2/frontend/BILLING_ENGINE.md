@@ -59,15 +59,16 @@ flowchart LR
 ### v1.0
 
 #### Nội dung cũ
-Bản mẫu `BillingPeriodsPage.tsx` ở `2902803` dùng `setTimeout` mô phỏng chạy tính phí và đã bị gỡ bỏ ở `fb3a1f4`.
+- Giao diện phác thảo cục bộ ban đầu (`BillingPeriodsPage.tsx`) mới sử dụng bộ đếm `setTimeout` mô phỏng quy trình tính phí và chưa kết nối API thực tế.
 
 #### Nội dung mới
-Commit `8947263` thêm lớp `.print-portal-root` trong `index.css`; commit `67dd10f` (`26/11/2026`) triển khai hoàn chỉnh `BillingPage.tsx` (`1.660` dòng) hợp nhất 3 tab kỳ thu, chỉ số công tơ và giấy báo nộp phí kèm in qua `createPortal`.
+- Bổ sung lớp `.print-portal-root` cùng quy tắc `@media print` trong `index.css` để cô lập trang in khỏi overlay giao diện.
+- Triển khai hoàn chỉnh màn hình `BillingPage.tsx` (`1.660` dòng) thay thế giao diện phác thảo cục bộ ban đầu, hợp nhất 3 tab kỳ thu (`periods`), chỉ số công tơ (`utilities`) và giấy báo nộp phí (`invoices`) kèm in phiếu `invoicePrintSheet` qua `createPortal`.
 
 ### v1.1
 
 #### Nội dung cũ
-Chưa có tài liệu đối chiếu giữa cơ chế in qua `.print-portal-root` tại Frontend với hợp đồng OpenAPI `/invoices`.
+- Chưa có tài liệu đối chiếu giữa cơ chế in qua `.print-portal-root` tại Frontend với hợp đồng OpenAPI `/invoices`.
 
 #### Nội dung mới
-Chốt đồng bộ kiến trúc thành phần và ghi rõ giới hạn hiện hành (in phiếu theo từng hóa đơn chọn qua trình duyệt, không có endpoint xuất PDF hàng loạt) khớp đặc tả `BILLING_ENGINE.md v1.3`.
+- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đối chiếu đồng bộ kiến trúc thành phần và làm rõ phạm vi hiện hành (in phiếu theo từng hóa đơn được chọn qua trình duyệt, không tách endpoint xuất PDF hàng loạt trên server) khớp với đặc tả `BILLING_ENGINE.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.

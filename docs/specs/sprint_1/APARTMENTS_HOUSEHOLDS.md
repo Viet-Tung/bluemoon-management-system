@@ -165,43 +165,46 @@ Tuân thủ đặc tả tại [docs/openapi.yaml](../../openapi.yaml) và [docs/
 ### v1.0
 
 #### Nội dung cũ
-Chưa có đặc tả và mã nguồn phân hệ quản lý Căn hộ, Hộ gia đình và Chuyển nhượng.
+- Chưa có đặc tả và thiết kế triển khai cho phân hệ quản lý Căn hộ, Hộ gia đình và Chuyển nhượng (`US-01`, `US-02`, `US-03`).
 
 #### Nội dung mới
-Triển khai Backend cho `US-01`, `US-02`, `US-03` (`models/property.py`, `routers/apartments.py`, `routers/households.py`, `schemas/apartment.py`, `schemas/household.py`) qua các commit `b88bfc0`, `2a63338`, `109e76e`, `469561d`, `60239d4`. Tại bản `v1.0` này còn các điểm chưa chuẩn đối chiếu với PostgreSQL và `01_schema.sql`: `check_household_has_debt` kiểm tra sai nhãn `'PARTIALLY_PAID'`, `'OVERDUE'` (bảng `invoices` dùng `'UNPAID'`, `'PARTIAL'`, `'PAID'`); `create_household` gán cứng `Role(id=4)` gây xung đột `GENERATED ALWAYS AS IDENTITY`; thiếu bắt `IntegrityError` đồng thời và thiếu `sanitize_ip_address`; `01_schema.sql` còn dùng `'[]'` trên `apartment_occupancies`.
+- Thiết lập đặc tả nghiệp vụ và kiến trúc Backend ban đầu cho cụm Căn hộ Hộ gia đình (`US-01`, `US-02`, `US-03`) gồm `models/property.py`, `schemas/apartment.py`, `schemas/household.py`, `routers/apartments.py` và `routers/households.py`.
+- Xác định mô hình phân tách căn hộ vật lý (`apartments`) với hộ gia đình (`households`) thông qua lịch sử cư trú `apartment_occupancies`, cùng các luồng giao dịch ACID cho khai báo hộ mới, đổi chủ hộ (`PUT /api/v1/households/{id}/head`), ngừng quản lý hộ (`POST /api/v1/households/{id}/deactivate`) có kiểm tra công nợ và chuyển nhượng căn hộ (`POST /api/v1/households/{id}/transfer`).
 
 ### v1.1
 
 #### Nội dung cũ
-Giao diện quản lý căn hộ mới ở trạng thái khung mẫu dùng dữ liệu giả cục bộ.
+- Giao diện quản lý căn hộ mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa kết nối API Backend `/api/v1/apartments` và `/api/v1/households`.
 
 #### Nội dung mới
-Xây dựng trang `ApartmentsPage`, kết nối API Backend thật `/apartments`, `/households` và loại bỏ toàn bộ mock data (commits `0d63ef0`, `c0632f1`, `fb3a1f4`, `92394d6`).
+- Xây dựng hoàn chỉnh trang `ApartmentsPage` (`/apartments`), tích hợp `ApiClient` kết nối thực tế tới các endpoint `/api/v1/apartments` và `/api/v1/households`, đồng bộ hiển thị dữ liệu trực tiếp từ máy chủ.
 
 ### v1.2
 
 #### Nội dung cũ
-- Giao diện `/apartments` dùng state kiểu số nguyên làm mất ký tự thập phân khi gõ `area_m2`, thiếu thao tác sửa thông tin hộ và đổi chủ hộ trên UI, và thiếu `RoleRoute`.
-- CSDL sử dụng khoảng đóng `'[]'` trong `EXCLUDE USING gist` trên `apartment_occupancies` khiến không thể chuyển nhượng cùng ngày (`effective_date == start_date`).
+- Giao diện `/apartments` dùng state kiểu số nguyên làm mất ký tự thập phân khi nhập `area_m2`, thiếu thao tác sửa thông tin hộ và đổi chủ hộ trên UI, đồng thời route `/apartments` thiếu lớp bảo vệ `RoleRoute`.
+- Ràng buộc `EXCLUDE USING gist` trên bảng `apartment_occupancies` trong `database/01_schema.sql` sử dụng khoảng đóng `'[]'`, làm chặn thao tác chuyển nhượng trong cùng một ngày (`effective_date == start_date`).
 
 #### Nội dung mới
-- Tại commit `d81b49a` (`BUG_FE_US_01_RBAC_DECIMAL_04`): đổi `area_m2` sang chuỗi trên form, bổ sung modal sửa hộ/đổi chủ hộ và gắn `RoleRoute`.
-- Tại commit `f88ab52` (`BUG_DB_US_03_SAME_DAY_TRANSFER_05`): sửa `database/01_schema.sql` từ `'[]'` thành `daterange(start_date, end_date, '[)')` (mã nguồn `households.py` trước đó đã kiểm tra `req.effective_date < old_occupancy.start_date`, nên chỉ cập nhật chú thích đồng bộ).
+- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04`: chuyển state nhập liệu `area_m2` sang chuỗi trên form để giữ giá trị thập phân, bổ sung modal sửa hộ và đổi chủ hộ trên `ApartmentsPage`, đồng thời gắn `RoleRoute(['ADMIN', 'ACCOUNTANT'])` bảo vệ tuyến đường.
+- Xử lý `BUG_DB_US_03_SAME_DAY_TRANSFER_05`: cập nhật `database/01_schema.sql` từ `'[]'` sang khoảng nửa mở `daterange(start_date, end_date, '[)')` để hỗ trợ chuyển nhượng cùng ngày (`effective_date == start_date`), thống nhất với điều kiện kiểm tra `req.effective_date < old_occupancy.start_date` trong `routers/households.py`.
 
 ### v1.3
 
 #### Nội dung cũ
-- `check_household_has_debt` kiểm tra sai nhãn trạng thái `'PARTIALLY_PAID'`, `'OVERDUE'` thay vì `'PARTIAL'` theo `01_schema.sql`.
-- Tạo hộ mới gán cứng `Role(id=4)` gây lỗi `GENERATED ALWAYS AS IDENTITY` trên PostgreSQL và thiếu bắt `IntegrityError` đồng thời cho căn hộ/hộ trùng mã.
+- Hàm `check_household_has_debt` kiểm tra sai nhãn trạng thái `'PARTIALLY_PAID'`, `'OVERDUE'` thay vì `'PARTIAL'` theo `database/01_schema.sql`.
+- Thao tác tạo hộ mới gán cứng `Role(id=4)` gây xung đột `GENERATED ALWAYS AS IDENTITY` trên PostgreSQL; `apartments.py` và `households.py` thiếu bắt `IntegrityError` khi ghi đồng thời và thiếu `sanitize_ip_address`.
 
 #### Nội dung mới
-Tại commit `908061d` (`BUG_BE_US_01_APARTMENT_DEBT_CHECK_04`): chuẩn hóa kiểm tra hóa đơn `UNPAID`/`PARTIAL` và `total_due > paid_amount`, bỏ gán cứng `Role(id=4)` và bắt `IntegrityError` trả `409`.
+- Xử lý `BUG_BE_US_01_APARTMENT_DEBT_CHECK_04`: chuẩn hóa `check_household_has_debt` kiểm tra hóa đơn có `status IN ('UNPAID', 'PARTIAL')` hoặc `total_due > paid_amount` theo đúng cột bảng `invoices` trong `01_schema.sql`.
+- Thay thế gán cứng `Role(id=4)` bằng truy vấn hoặc khởi tạo `Role(code="RESIDENT")`, bổ sung bắt `IntegrityError` trả `409` cho thao tác tạo căn hộ/hộ trùng mã hoặc căn hộ đã có cư trú, và chuẩn hóa IP qua `sanitize_ip_address`.
 
 ### v1.4
 
 #### Nội dung cũ
 - Tài khoản `ACCOUNTANT` không tải được bộ lọc tầng đầy đủ trên trang Căn hộ.
-- Điều hướng từ Omnibox giữ nguyên tiền tố chuỗi trong `?q=` làm rỗng kết quả; modal tạo hộ không reset ngày sinh/giới tính chủ hộ.
+- Điều hướng từ thanh tìm kiếm Omnibox giữ nguyên tiền tố chuỗi trong `?q=` làm rỗng kết quả; modal tạo hộ không reset ngày sinh và giới tính chủ hộ (`headDob`, `headGender`) sau khi lưu.
 
 #### Nội dung mới
-Tại các commit `8746ca4`, `0971acd`, `704945d`, `40cc6e5` (`BUG_FE_US_01_APARTMENT_FLOOR_SEARCH_02`): mở rộng quyền tải danh sách tầng căn hộ cho Kế toán, bóc tách tiền tố tìm kiếm Omnibox, reset `headDob`/`headGender` và hoàn thiện xem chi tiết hộ.
+- Xử lý `BUG_FE_US_01_APARTMENT_FLOOR_SEARCH_02`: mở rộng quyền tải danh sách tầng căn hộ cho vai trò `ACCOUNTANT`, bóc tách tiền tố tìm kiếm Omnibox trong tham số `?tab=&q=`, reset đầy đủ `headDob`/`headGender` khi hoàn tất tạo hộ và hoàn thiện xem chi tiết hộ.
+- Rà soát chuẩn xác đặc tả trước nghiệm thu Sprint 1, bảo đảm đồng bộ với `docs/openapi.yaml`, lược đồ CSDL `01_schema.sql` và kết quả kiểm thử liên thông.

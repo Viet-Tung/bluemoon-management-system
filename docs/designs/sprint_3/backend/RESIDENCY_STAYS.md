@@ -175,23 +175,26 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có mô hình và API quản lý biến động nhân khẩu, tạm trú và tạm vắng.
+- Chưa có thiết kế mô hình, schema và router Backend quản lý biến động nhân khẩu, tạm trú và tạm vắng.
 
 #### Nội dung mới
-Commit `23ea199` (`12/12/2026`) khởi tạo `models/residency.py`, `schemas/residency.py`, `routers/temporary_stays.py` và mở rộng `routers/residents.py`. Bản đầu này thiếu các bước kiểm tra chuyển trạng thái trên `create_residency_event`, thiếu kiểm tra hộ khác cư trú trong `create_temporary_stay`, và gọi `.with_for_update()` chung với `joinedload` trong `end_temporary_stay` / `return_temporary_absence`.
+- Thiết lập thiết kế Backend ban đầu cho cụm Biến động Cư trú gồm `models/residency.py` (`TemporaryResidence`, `TemporaryAbsence`, `ResidencyEvent`), `schemas/residency.py`, `routers/temporary_stays.py` và các endpoint biến động nhân khẩu tại `routers/residents.py`.
 
 ### v1.1
 
 #### Nội dung cũ
-Tồn tại các lỗ hổng máy trạng thái và xung đột PostgreSQL `FOR UPDATE` trên outer join (`BUG_BE_US_07_RESIDENCY_GUARDS_01`, `BUG_BE_US_08_STAY_LOCK_CONFLICT_02`).
+- Qua rà soát luồng chuyển trạng thái và kiểm thử tích hợp PostgreSQL, phát hiện thiếu các chốt bảo vệ máy trạng thái nhân khẩu/chủ hộ trên `create_residency_event`, thiếu kiểm tra cư trú hộ khác trong `create_temporary_stay` và gọi `.with_for_update()` chung với `joinedload` gây xung đột outer join (`BUG_BE_US_07_RESIDENCY_GUARDS_01`, `BUG_BE_US_08_STAY_LOCK_CONFLICT_02`).
 
 #### Nội dung mới
-Commit `28c1d4a` (`12/12/2026`) bổ sung đầy đủ chốt bảo vệ trên `residents.py`, kiểm tra `other_household_occupancy` trên `create_temporary_stay`, tách `with_for_update()` khỏi `joinedload` và đảm bảo `effective_date = max(date.today(), stay.start_date)`.
+- Bổ sung đầy đủ các chốt bảo vệ trên `routers/residents.py` (kiểm tra hộ `ACTIVE`, máy trạng thái nhân khẩu, chặn chuyển đi/qua đời đối với Chủ hộ đang hoạt động, kiểm tra ngày hiệu lực và tự đóng `TemporaryAbsence` đang `ACTIVE`).
+- Bổ sung kiểm tra `other_household_occupancy` trên `create_temporary_stay` trong `routers/temporary_stays.py` để ngăn đăng ký tạm trú vào căn hộ đang có hộ khác cư trú.
+- Tách truy vấn khóa dòng `.with_for_update()` khỏi `joinedload` trong `end_temporary_stay` và `return_temporary_absence` để khóa bi quan an toàn trên PostgreSQL, đồng thời chuẩn hóa ngày hiệu lực `effective_date = max(date.today(), stay.start_date)`.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần chốt phiên bản thiết kế Backend đồng bộ mã nguồn `HEAD`.
+- Thiết kế Backend cần được rà soát toàn diện về máy trạng thái, cơ chế khóa dòng PostgreSQL và hợp đồng API trước khi nghiệm thu cuối Sprint 3.
 
 #### Nội dung mới
-Rà soát và đồng bộ tài liệu Thiết kế Backend cụm Biến động Cư trú khớp hoàn toàn `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3.
+- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `RESIDENCY_STAYS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.

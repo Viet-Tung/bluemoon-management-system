@@ -178,33 +178,35 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có thiết kế lớp ORM, Pydantic schema và router cho Danh mục Khoản thu.
+- Chưa có thiết kế lớp ORM, Pydantic schema và router cho Danh mục Khoản thu (`US-12`, `US-13`).
 
 #### Nội dung mới
-Thiết kế `FeeType`, `FeeTypeCreate`, `FeeTypeUpdate`, `FeeTypesRouter` cho `US-12` và `US-13` tại các commit `cfeabdc`, `bd07a37`. Tại bản `v1.0` này chưa có model `ServiceProvider` trong `models/fee.py`, `FeeType.provider_id` chưa gắn `ForeignKey("service_providers.id")`, router chưa kiểm tra `provider_id`, chưa bắt `IntegrityError` và chưa gắn `:int` cho `{id}`.
+- Thiết kế mô hình ORM `FeeType` (`models/fee.py`), các Pydantic schema (`FeeTypeCreate`, `FeeTypeUpdate`, `FeeType`, `FeeTypePage` trong `schemas/fee.py`) và router `FeeTypesRouter` (`routers/fee_types.py`) cho `US-12` và `US-13`, tuân thủ quy tắc không xóa cứng (`deactivate`) và ghi nhận `AuditLog`.
 
 ### v1.1
 
 #### Nội dung cũ
-Tham số đường dẫn `{id}` trong `routers/fee_types.py` chưa có converter `:int`.
+- Tham số đường dẫn `{id}` trong `routers/fee_types.py` chưa có path converter `:int`.
 
 #### Nội dung mới
-Bổ sung `:int` cho toàn bộ endpoint `/api/v1/fee-types/{id:int}` tại commit `a20c32e`.
+- Xử lý `BUG_BE_US_30_INT_PATH_02`: bổ sung `{id:int}` cho toàn bộ endpoint `/api/v1/fee-types/{id:int}` trong `routers/fee_types.py` để chuẩn hóa ép kiểu tham số đường dẫn.
 
 ### v1.2
 
 #### Nội dung cũ
-- `fee_types.py` chưa kiểm tra sự tồn tại của `provider_id` trong `service_providers` và thiếu bắt `IntegrityError` trùng mã.
+- `routers/fee_types.py` chưa kiểm tra sự tồn tại của `provider_id` trong `service_providers` và thiếu bắt `IntegrityError` khi trùng mã.
 - Chưa có trường `current_unit_price` tính từ biểu giá hiện hành.
 
 #### Nội dung mới
-Tại commit `e9be116` (`BUG_BE_US_12_PROVIDER_VALIDATION_05`) và `0e583a4` (`US-14`): bổ sung model `ServiceProvider` cùng khóa ngoại `ForeignKey("service_providers.id")` cho `FeeType.provider_id`, mới kiểm tra **tồn tại** `if not provider:` (lưu ý chưa kiểm tra `provider.is_active`), bổ sung `sanitize_ip_address`, bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_FEE_CODE`, và bổ sung `get_current_unit_price` cùng property `current_unit_price`.
+- Xử lý `BUG_BE_US_12_PROVIDER_VALIDATION_05`: bổ sung model `ServiceProvider` cùng khóa ngoại `ForeignKey("service_providers.id")` cho `FeeType.provider_id`, kiểm tra sự tồn tại của `provider_id` trong `service_providers`, chuẩn hóa `sanitize_ip_address` và bắt `IntegrityError` trả `409 DUPLICATE_FEE_CODE`.
+- Bổ sung hàm `get_current_unit_price` và property `current_unit_price` trên `FeeType` phục vụ mở rộng đơn giá hiện hành (`US-14`).
 
 ### v1.3
 
 #### Nội dung cũ
 - Hàm `update_fee_type` dùng `if req.provider_id is not None:` nên không thể đặt `provider_id = NULL` để gỡ liên kết nhà cung cấp; `docs/openapi.yaml` thiếu `nullable: true` tại `FeeTypeUpdate.provider_id`.
-- Chưa siết kiểm tra `provider.is_active == True` ở tầng Backend khi liên kết nhà cung cấp.
+- Tầng Backend mới dừng ở mức kiểm tra tồn tại `provider_id`, chưa siết điều kiện `provider.is_active == True` khi liên kết nhà cung cấp.
 
 #### Nội dung mới
-Tại commit `1b5328e` và `ad9f935` (`BUG_BE_US_12_UNLINK_PROVIDER_02`): kiểm tra `provider.is_active` khi tạo/sửa `fee_types`, sử dụng `"provider_id" in req.model_fields_set` trong `routers/fee_types.py` để hỗ trợ truyền `null` gỡ liên kết, cập nhật `nullable: true` trong `docs/openapi.yaml` và đồng bộ đặc tả `FEE_CATALOG.md v1.4`.
+- Xử lý `BUG_BE_US_12_UNLINK_PROVIDER_02`: sử dụng `"provider_id" in req.model_fields_set` trong `routers/fee_types.py` để hỗ trợ truyền `provider_id: null` gỡ liên kết về `NULL`, đồng thời bổ sung `nullable: true` tại `FeeTypeUpdate.provider_id` trong `docs/openapi.yaml`.
+- Siết kiểm tra `provider.is_active == True` (`if not provider or not provider.is_active:`) khi tạo và cập nhật khoản thu hộ, kèm rà soát đồng bộ thiết kế Backend với đặc tả `FEE_CATALOG.md` (`v1.4`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

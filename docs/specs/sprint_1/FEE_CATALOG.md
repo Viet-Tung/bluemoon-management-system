@@ -130,44 +130,45 @@ Tuân thủ đặc tả tại [docs/openapi.yaml](../../openapi.yaml) và [docs/
 ### v1.0
 
 #### Nội dung cũ
-Chưa có đặc tả và mã nguồn danh mục khoản thu `US-12` và ngừng áp dụng khoản thu `US-13`.
+- Chưa có đặc tả và thiết kế triển khai cho danh mục khoản thu (`US-12`) và ngừng áp dụng khoản thu (`US-13`).
 
 #### Nội dung mới
-Triển khai Backend cho `US-12` và `US-13` (`models/fee.py`, `routers/fee_types.py`, `schemas/fee.py`) qua các commit `cfeabdc` và `bd07a37`. Bản `v1.0` này chưa có model `ServiceProvider` trong `models/fee.py`, cột `FeeType.provider_id` chưa gắn `ForeignKey("service_providers.id")`, router chưa kiểm tra `provider_id` tồn tại, chưa bắt `IntegrityError` trùng mã và tham số `{id}` chưa có `:int`.
+- Thiết lập đặc tả nghiệp vụ và kiến trúc Backend ban đầu cho `US-12` và `US-13` (`models/fee.py`, `schemas/fee.py`, `routers/fee_types.py`).
+- Định nghĩa mô hình `FeeType`, bộ enum chuẩn (`FeeGroup`, `CalcMethod`, `VehicleType`, `FeeCycle`, `FeeStatus`), cụm endpoint `/api/v1/fee-types` kèm quy tắc không xóa cứng (`status = INACTIVE`) và ghi nhận `AuditLog`.
 
 ### v1.1
 
 #### Nội dung cũ
-Tham số `{id}` trên đường dẫn `/api/v1/fee-types/{id}` chưa ép kiểu `:int`.
+- Tham số `{id}` trên các đường dẫn `/api/v1/fee-types/{id}` chưa ép kiểu `:int`.
 
 #### Nội dung mới
-Bổ sung converter `{id:int}` cho các route `/fee-types` tại commit `a20c32e` (`BUG_BE_US_30_INT_PATH_02`).
+- Xử lý `BUG_BE_US_30_INT_PATH_02`: bổ sung converter `{id:int}` cho toàn bộ route `/api/v1/fee-types/{id:int}` trong `routers/fee_types.py` để chuẩn hóa kiểm tra tham số đường dẫn.
 
 ### v1.2
 
 #### Nội dung cũ
-Frontend chưa có giao diện quản lý danh mục khoản thu kết nối API Backend thật.
+- Giao diện quản lý danh mục khoản thu mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa kết nối API Backend và chưa có lớp kiểm soát vai trò tuyến đường.
 
 #### Nội dung mới
-Xây dựng `FeeCatalogPage`, tích hợp `ApiClient` thật và gắn phân quyền `RoleRoute(['ADMIN', 'ACCOUNTANT'])` (commits `2902803`, `c0632f1`, `92394d6`, `d81b49a`).
+- Xây dựng trang `FeeCatalogPage` (`/fee-catalog`) kết nối thực tế với API `/api/v1/fee-types` qua `ApiClient` và bảo vệ tuyến bằng `RoleRoute(['ADMIN', 'ACCOUNTANT'])`.
 
 ### v1.3
 
 #### Nội dung cũ
-- `POST/PATCH /fee-types` chưa kiểm tra `provider_id` tồn tại trong `service_providers` và thiếu bắt `IntegrityError` trùng mã.
-- Giao diện chưa hiển thị cột `is_pass_through` và tải trang ít bản ghi.
+- `POST/PATCH /api/v1/fee-types` chưa kiểm tra `provider_id` tồn tại trong `service_providers` và thiếu bắt `IntegrityError` khi trùng mã khoản thu.
+- Giao diện chưa hiển thị cột thu hộ `is_pass_through`, đơn giá hiện hành và kích thước trang còn nhỏ.
 
 #### Nội dung mới
-- Tại commit `e9be116` (`BUG_BE_US_12_PROVIDER_VALIDATION_05`): bổ sung model `ServiceProvider` và khóa ngoại `ForeignKey("service_providers.id")` cho `FeeType.provider_id`, mới kiểm tra **tồn tại** `if not provider:` (lưu ý chưa kiểm tra `provider.is_active` ở giai đoạn này), bổ sung `sanitize_ip_address` và bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_FEE_CODE`.
-- Mở rộng `current_unit_price` + endpoint đơn giá `US-14` (`0e583a4`) và cập nhật `FeeCatalogPage` với `PAGE_SIZE = 50`, `is_pass_through`, nút quản lý biểu giá (`67dd10f`).
+- Xử lý `BUG_BE_US_12_PROVIDER_VALIDATION_05`: bổ sung model `ServiceProvider` cùng khóa ngoại `ForeignKey("service_providers.id")` cho `FeeType.provider_id`, xác minh `provider_id` tồn tại trong `service_providers`, chuẩn hóa `sanitize_ip_address` và bắt `IntegrityError` trả `409 DUPLICATE_FEE_CODE`.
+- Mở rộng `current_unit_price` cùng nhánh endpoint đơn giá (`US-14`), nâng cấp `FeeCatalogPage` với `PAGE_SIZE = 50`, cột `is_pass_through` và nút quản lý biểu giá `RatesModal`.
 
 ### v1.4
 
 #### Nội dung cũ
-- Giao diện `/fee-catalog` hiển thị cả nhà cung cấp đã ngừng hoạt động, không gửi `provider_id: null` khi gỡ liên kết nhà cung cấp, và không reset toàn bộ trường form sau khi tạo mới.
-- API `PATCH /api/v1/fee-types/{id}` dùng kiểm tra `if req.provider_id is not None:` nên bỏ qua yêu cầu đặt `provider_id = null`; `docs/openapi.yaml` chưa khai báo `nullable: true` cho `FeeTypeUpdate.provider_id`.
+- Giao diện `/fee-catalog` hiển thị cả nhà cung cấp đã ngừng hoạt động (`is_active = false`), không gửi `provider_id: null` khi gỡ liên kết nhà cung cấp và không reset toàn bộ trường form sau khi tạo mới.
+- Kiểm tra `provider_id` ở Backend mới dừng ở mức kiểm tra tồn tại mà chưa kiểm tra `provider.is_active == True`; `PATCH /api/v1/fee-types/{id:int}` dùng `if req.provider_id is not None:` nên bỏ qua yêu cầu đặt `provider_id = null`, đồng thời `docs/openapi.yaml` chưa khai báo `nullable: true` cho `FeeTypeUpdate.provider_id`.
 
 #### Nội dung mới
-- Tại commit `1f5b297` và `1b5328e` (mở rộng Sprint 3 `US-39`): liên kết danh sách nhà cung cấp dịch vụ trên UI và nâng cấp kiểm tra ở Backend từ chỉ kiểm tra tồn tại thành `if not provider or not provider.is_active:`.
-- Tại commit `3b951db` (`BUG_FE_US_12_FEE_CATALOG_FORM_01`): lọc `activeProviders` (`is_active`), gửi `provider_id: null` khi gỡ chọn, reset toàn bộ state form tạo mới.
-- Tại commit `ad9f935` (`BUG_BE_US_12_UNLINK_PROVIDER_02`): dùng `"provider_id" in req.model_fields_set` xử lý gỡ liên kết về `NULL` và bổ sung `nullable: true` trong `docs/openapi.yaml`.
+- Liên kết danh sách nhà cung cấp dịch vụ thu hộ (mở rộng `US-39`) trên UI và nâng cấp điều kiện kiểm tra ở Backend thành `if not provider or not provider.is_active:` để chặn gắn nhà cung cấp đã ngừng hoạt động.
+- Xử lý `BUG_FE_US_12_FEE_CATALOG_FORM_01`: lọc dropdown theo `activeProviders` (`is_active`), chủ động gửi `provider_id: null` khi gỡ chọn và reset toàn bộ 11 state form tạo mới sau khi lưu thành công.
+- Xử lý `BUG_BE_US_12_UNLINK_PROVIDER_02`: sử dụng `"provider_id" in req.model_fields_set` để xử lý gỡ liên kết về `NULL`, bổ sung `nullable: true` trong `docs/openapi.yaml`, kèm rà soát đồng bộ đặc tả với CSDL và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

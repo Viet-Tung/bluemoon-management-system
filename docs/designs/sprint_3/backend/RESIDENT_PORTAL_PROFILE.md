@@ -131,23 +131,26 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có mô hình, schema và router Cổng Cư dân và Xét duyệt thay đổi hồ sơ.
+- Chưa có thiết kế mô hình, schema và router Backend cho Cổng Cư dân và Xét duyệt thay đổi hồ sơ.
 
 #### Nội dung mới
-Commit `38e171b` (`12/12/2026`) khởi tạo `models/portal.py`, `schemas/portal.py` và `routers/portal.py`. Ở bản đầu tiên, chưa kiểm tra trạng thái hộ `INACTIVE`, trạng thái nhân khẩu đã rời/qua đời và chưa chặn thay đổi quan hệ `'CHỦ HỘ'` qua `proposed_data`.
+- Thiết lập thiết kế Backend ban đầu cho cụm Cổng Cư dân và Hồ sơ với `models/portal.py` (`ProfileChangeRequest`), `schemas/portal.py` và `routers/portal.py` (tách nhóm tag `Portal` cho `RESIDENT` và `Change requests` cho `ADMIN`).
+- Quy định cơ chế suy xuất hộ duy nhất từ JWT token (`_require_resident_household`) và chuẩn hóa kiểm duyệt whitelist trường hợp lệ (`_validate_and_normalize_proposed_data`).
 
 ### v1.1
 
 #### Nội dung cũ
-Thiếu các chốt bảo vệ hộ `INACTIVE`, nhân khẩu `DA_CHUYEN_DI`/`DA_QUA_DOI` và quan hệ `'CHỦ HỘ'` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`); đồng thời `get_portal_payment_receipt` commit trước khi render PDF (`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`).
+- Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các chốt bảo vệ hộ `INACTIVE`, nhân khẩu `DA_CHUYEN_DI`/`DA_QUA_DOI` và thiếu chặn đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời `get_portal_payment_receipt` kết thúc giao dịch tăng `print_count` trước khi dựng PDF (`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`).
 
 #### Nội dung mới
-Commit `28c1d4a` (`12/12/2026` theo AuthorDate) bổ sung `_is_head_relationship` cùng các kiểm tra trạng thái hộ/nhân khẩu ở cả `create_change_request` lẫn `approve_change_request`, và giữ khóa `FOR UPDATE` trên `get_portal_payment_receipt` gọi `build_receipt_pdf_response(..., print_count_override=...)` đã hoàn thiện trong `b99d0e5`/`eaf7ddd`.
+- Bổ sung `_is_head_relationship` (chuẩn hóa Unicode `NFD` -> ASCII) cùng các kiểm tra trạng thái hộ `ACTIVE` và nhân khẩu `THUONG_TRU`/`TAM_VANG` ở cả `create_change_request` lẫn `approve_change_request` nhằm khóa thao tác sai quy trình.
+- Giữ khóa dòng `.with_for_update()` xuyên suốt quá trình dựng PDF trên `get_portal_payment_receipt` thông qua `build_receipt_pdf_response(..., print_count_override=...)` để bảo toàn snapshot `print_count` và watermark `BẢN SAO`.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần chốt đồng bộ thiết kế Backend của cụm `US-33`, `US-34` tách biệt với các route liên thông (`US-20`, `US-40`) và Sprint 4 (`US-35`).
+- Thiết kế Backend cần được rà soát toàn diện cho cụm `US-33`, `US-34`, tách bạch rõ với các route liên thông (`US-20`, `US-40`) và hạng mục `US-35` thuộc Sprint 4 trước khi nghiệm thu.
 
 #### Nội dung mới
-Hoàn tất rà soát và đồng bộ thiết kế Backend khớp hoàn toàn `HEAD`.
+- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` với các route liên thông (`US-20`, `US-40`) và `US-35` ở Sprint 4.
+- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `RESIDENT_PORTAL_PROFILE.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`.

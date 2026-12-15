@@ -206,31 +206,35 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có kiến trúc động cơ tính phí tổng hợp và sổ cái số dư có.
+- Chưa có kiến trúc động cơ tính phí tổng hợp và sổ cái số dư có.
 
 #### Nội dung mới
-Khởi tạo mô hình ở `48e4091`, động cơ tính phí `b262422` và hóa đơn chi tiết `4017018` (`24/11/2026`). Ở `v1.0`, `generate_invoices` còn bỏ sót `HouseholdCreditLedger` (`credit_applied` gán cứng `0`), thiếu kiểm tra chu kỳ `QUARTERLY`/`YEARLY`, chưa tính `PER_PERSON`, ghi đè map nhiều phí xe và thiếu lọc `apartment_area > 0`.
+- Thiết lập kiến trúc gói `models/billing.py`, `schemas/billing.py`, `routers/billing.py` cùng các mô hình `BillingPeriod`, `Invoice`, `InvoiceItem`.
+- Xây dựng quy trình tổng hợp tính phí bước đầu (`generate_invoices`) và các endpoint tra cứu hóa đơn chi tiết (`GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`).
 
 ### v1.1
 
 #### Nội dung cũ
-Tồn tại các lỗ hổng công thức tính phí và thiếu `HouseholdCreditLedger` ORM (`BUG_BE_US_17_BILLING_GAPS_04`).
+- Qua kiểm thử động cơ tính phí (`BUG_BE_US_17_BILLING_GAPS_04`), phát hiện các lỗ hổng công thức và thiếu `HouseholdCreditLedger` ORM: `generate_invoices` còn gán cứng `credit_applied = 0`, thiếu kiểm tra chu kỳ `QUARTERLY`/`YEARLY`, chưa tính nhánh `PER_PERSON`, ghi đè map nhiều phí xe và thiếu lọc `apartment_area > 0`.
 
 #### Nội dung mới
-Commit `b6aa5a4` (`24/11/2026`) bổ sung `HouseholdCreditLedger`, hạch toán `APPLIED`, hoàn tác `APPLIED` khi chạy lại, bổ sung `_is_fee_applicable_for_period`, tính `PER_PERSON`, sửa `parking_fee_types` thành `Dict[str, List[FeeType]]`, lọc occupancy hợp lệ và chuẩn hóa `sanitize_ip_address`.
+- Bổ sung mô hình `HouseholdCreditLedger`, hạch toán bút toán âm `APPLIED` khi khấu trừ số dư có và hoàn tác các dòng `APPLIED` cũ khi chạy lại tính phí.
+- Bổ sung `_is_fee_applicable_for_period` lọc chu kỳ khoản thu, thêm nhánh tính phí `PER_PERSON` và đổi `parking_fee_types` thành `Dict[str, List[FeeType]]`.
+- Lọc occupancy hợp lệ (`apartment_area > 0`, `start_date <= period_end_date`) và chuẩn hóa gọi `sanitize_ip_address` khi ghi `AuditLog`.
 
 ### v1.2
 
 #### Nội dung cũ
-OpenAPI chưa khai báo bộ lọc `year` cho endpoint `GET /api/v1/billing-periods`.
+- Hợp đồng OpenAPI chưa khai báo bộ lọc `year` cho endpoint `GET /api/v1/billing-periods`.
 
 #### Nội dung mới
-Commit `df5a494` (`28/11/2026`) đồng bộ tham số `year` vào `docs/openapi.yaml`.
+- Đồng bộ tham số lọc `year` vào `docs/openapi.yaml` khớp với thiết kế `BillingRouter.list_billing_periods`.
 
 ### v1.3
 
 #### Nội dung cũ
-Chưa kiểm chứng đồng bộ khấu trừ `credit_applied` cùng luồng thu tiền mặt/chuyển khoản và hoàn trả hóa đơn khi hủy biên lai ở Sprint 3.
+- Chưa kiểm chứng đồng bộ khấu trừ `credit_applied` cùng luồng thu tiền mặt/chuyển khoản và hoàn trả hóa đơn khi hủy biên lai ở Sprint 3.
 
 #### Nội dung mới
-Hoàn tất kiểm chứng tương tác ACID với phân hệ Thu ngân (`eaf7ddd`, `12/12/2026`), bảo toàn nguyên vẹn thiết kế cốt lõi động cơ tính phí Sprint 2.
+- Hoàn tất kiểm chứng tương tác ACID với phân hệ Thu ngân khi thanh toán và hủy biên lai, bảo toàn thiết kế cốt lõi động cơ tính phí Sprint 2.
+- Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `BILLING_ENGINE.md` (`v1.3`), `docs/openapi.yaml`, lược đồ CSDL và kiểm thử tích hợp.

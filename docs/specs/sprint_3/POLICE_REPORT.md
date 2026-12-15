@@ -89,23 +89,26 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 ### v1.0
 
 #### Nội dung cũ
-Chưa có API truy xuất biến động cư trú `US-11` và giao diện in hồ sơ biến động.
+- Chưa có đặc tả cho API truy xuất biến động cư trú `US-11` và giao diện xem/in hồ sơ biến động phục vụ đối chiếu báo cáo Công an.
 
 #### Nội dung mới
-Frontend bổ sung `eventsPrintSheet` qua `createPortal` trong `ResidentsPage.tsx` (`84eb6d0`, `07/12/2026`); Backend bổ sung `GET /api/v1/residents/{resident_id}/events` (`list_residency_events`) tại commit `23ea199` (`12/12/2026`).
+- Thiết lập đặc tả ban đầu cho cụm Báo cáo Công an (`US-11`), quy định endpoint `GET /api/v1/residents/{resident_id}/events` (`list_residency_events`) truy vấn lịch sử `residency_events` sắp giảm dần theo `effective_date DESC, id DESC` cho `ADMIN` và `ACCOUNTANT`.
+- Thiết kế khối biểu mẫu in `eventsPrintSheet` kết xuất qua `createPortal` (`.print-portal-root`) trên `ResidentsPage.tsx`, kết hợp dữ liệu tra cứu tạm trú/tạm vắng tại `TemporaryStaysPage.tsx`.
 
 ### v1.1
 
 #### Nội dung cũ
-Trên `ResidentsPage.tsx`, người dùng vẫn mở được modal biến động ở các dòng nhân khẩu đã xóa mềm dù API trả `404 NOT_FOUND` (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
+- Qua kiểm thử tích hợp giao diện `ResidentsPage.tsx`, phát hiện nút mở modal biến động vẫn hiển thị ở các dòng nhân khẩu đã xóa mềm dù API từ chối bằng `404 NOT_FOUND` (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
 
 #### Nội dung mới
-Commit `3b951db` (`12/12/2026`) ẩn nút `Lịch sử & ghi nhận biến động cư trú` khi `r.is_deleted = true`.
+- Bổ sung quy tắc ẩn nút `Lịch sử & ghi nhận biến động cư trú` khi `r.is_deleted = true` (`!r.is_deleted`) trên `ResidentsPage.tsx` nhằm đồng bộ với điều kiện lọc nhân khẩu hiện hữu của Backend và ngăn thao tác phát sinh lỗi `404`.
 
 ### v1.2
 
 #### Nội dung cũ
-Cần ghi rõ mức độ đáp ứng thực tế của `US-11` tại `HEAD` để tránh hiểu nhầm có sẵn endpoint xuất tệp `DOC-03` tổng hợp.
+- Cần xác định rõ mức độ đáp ứng thực tế của `US-11` trong Sprint 3 giữa `list_residency_events` kèm in phiếu trình duyệt với hạng mục xuất tệp tổng hợp toàn khu `DOC-03` trước khi nghiệm thu.
 
 #### Nội dung mới
-Xác nhận và đối chiếu khớp hoàn toàn giữa `docs/openapi.yaml`, `routers/residents.py`, `routers/reports.py` và `ResidentsPage.tsx`.
+- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3.
+- Giữ nguyên ghi chú phạm vi cụ thể: triển khai Sprint 3 đáp ứng `US-11` thông qua `list_residency_events` (`GET /api/v1/residents/{resident_id}/events`), các API danh sách `temporary_stays.py` và cơ chế in trình duyệt `eventsPrintSheet` trên `ResidentsPage.tsx`; chưa có endpoint máy chủ xuất tệp Excel/PDF tổng hợp `DOC-03` trong `docs/openapi.yaml` hay `routers/reports.py`.
+- Xác nhận đồng bộ nhất quán giữa đặc tả, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.

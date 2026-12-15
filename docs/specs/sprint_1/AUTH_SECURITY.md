@@ -163,52 +163,56 @@ Tuân thủ đặc tả tại [docs/openapi.yaml](../../openapi.yaml) và [docs/
 ### v1.0
 
 #### Nội dung cũ
-Chưa có đặc tả chính thức và mã nguồn triển khai cụm Xác thực Bảo mật.
+- Chưa có đặc tả chính thức và thiết kế triển khai cho cụm Xác thực Bảo mật (`US-44`, `US-45`, `US-46`).
 
 #### Nội dung mới
-Khởi tạo kiến trúc bảo mật nền tảng `US-44`, mô hình `Role`, `User`, `AuditLog`, `BackupJob`, middleware RBAC/IDOR `US-44`, khung lỗi chuẩn và kết nối CSDL ACID `US-46` cùng endpoints sao lưu `US-45` tại các commit `30739fb`, `82f34f9`, `0486ac6`. Tại bản `v1.0` này còn các điểm chưa chuẩn được ghi nhận qua kiểm thử tích hợp: `Settings.DATABASE_URL` mặc định `postgres:postgres@localhost:5432` và chưa nạp `.env` gốc; `AuditLog.ip_address` dùng `String(50)` thay vì `INET`; `create_backup` chỉ ghi bản ghi `QUEUED` chưa chạy nền `pg_dump`; `require_roles` chưa chặn `must_change_password`; chưa có `_REVOKED_TOKENS` và `sanitize_ip_address`.
+- Khởi tạo đặc tả và kiến trúc bảo mật nền tảng (`US-44`) gồm các mô hình `Role`, `User`, `AuditLog`, `BackupJob`, cùng middleware xác thực JWT, kiểm soát RBAC `require_roles` và phòng chống truy cập chéo hộ IDOR `check_household_access`.
+- Thiết lập khung hợp đồng REST `/api/v1`, cấu trúc bao lỗi chuẩn `Error`/`PageMeta`, vòng đời phiên làm việc CSDL ACID (`get_db`, `get_db_context`) (`US-46`) và các endpoint sao lưu hệ thống `POST/GET /api/v1/system/backups` (`US-45`).
 
 ### v1.1
 
 #### Nội dung cũ
-- Cấu hình Backend chưa tự nạp `.env` gốc và mặc định dùng hostname `localhost`.
-- Trường `AuditLog.ip_address` khai báo `String(50)` trên ORM thay vì kiểu `INET` của `database/01_schema.sql`.
-- `POST /api/v1/system/backups` chỉ tạo bản ghi `QUEUED`, chưa chạy tiến trình `pg_dump` nền.
+- Cấu hình Backend chưa tự động nạp tệp `.env` gốc dự án và sử dụng mặc định hostname `localhost`.
+- Trường `AuditLog.ip_address` khai báo kiểu `String(50)` trên ORM thay vì kiểu `INET` của `database/01_schema.sql`.
+- `POST /api/v1/system/backups` chỉ tạo bản ghi `QUEUED`, chưa kích hoạt chạy tiến trình `pg_dump` ở chế độ nền.
 
 #### Nội dung mới
-- Bổ sung `compose.yaml` (`postgres:16`) tại commit `9c99cb3` (chuyển chuỗi mặc định sang user `bluemoon_app@localhost`).
-- Tại commit `5fd8b3c` (`BUG_BE_US_44_ENV_AUTOLOAD_01`, `BUG_BE_US_44_INET_TYPE_02`, `BUG_BE_US_45_PG_DUMP_03`): tự nạp `.env` gốc trong `core/config.py`, chuẩn hóa `127.0.0.1`, đổi kiểu `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")`, và nối `BackgroundTasks` gọi `execute_pg_backup_job` chạy `pg_dump`.
+- Tích hợp cấu hình kết nối với hạ tầng Docker PostgreSQL 16 (`compose.yaml` chuẩn hóa user `bluemoon_app`); xử lý `BUG_BE_US_44_ENV_AUTOLOAD_01` bằng cơ chế tự nạp `.env` gốc trong `core/config.py` và chuẩn hóa host `127.0.0.1`.
+- Xử lý `BUG_BE_US_44_INET_TYPE_02`: chuyển kiểu `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` đồng nhất với `database/01_schema.sql`.
+- Xử lý `BUG_BE_US_45_PG_DUMP_03`: nối `BackgroundTasks` gọi `execute_pg_backup_job` thực thi công cụ `pg_dump` xuất tệp sao lưu `.dump` bất đồng bộ.
 
 ### v1.2
 
 #### Nội dung cũ
-Frontend mới dừng ở giao diện mẫu dùng mock data cục bộ, chưa kết nối `/api/v1/system/backups`.
+- Giao diện quản trị sao lưu mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa kết nối API `/api/v1/system/backups`.
 
 #### Nội dung mới
-Khởi tạo design tokens (`d0f71ca`), khởi tạo `SystemBackupPage` ban đầu ở `53bfd3f` (`getBackupJobs()` trả mảng cùng delay mô phỏng `setTimeout`), sau đó thay toàn bộ mock data bằng `ApiClient` REST `/api/v1` thực tế và nối API phân trang `page: 1, page_size: 50` (commits `c0632f1`, `92394d6`).
+- Khởi tạo hệ thống design tokens giao diện và xây dựng màn hình `SystemBackupPage` (`/admin/backups`) từ bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu lên tích hợp `ApiClient` REST `/api/v1` thực tế, kết nối `GET/POST /api/v1/system/backups` với cấu hình phân trang ban đầu (`page: 1, page_size: 50`).
 
 ### v1.3
 
 #### Nội dung cũ
-Tuyến đường `/admin/backups` trên Frontend chưa chặn truy cập chéo vai trò ở tầng router.
+- Tuyến đường `/admin/backups` trên Frontend chưa chặn truy cập chéo vai trò ở tầng router.
 
 #### Nội dung mới
-Bổ sung `RoleRoute` với danh sách vai trò `['ADMIN']` bảo vệ `/admin/backups` và rà soát phân quyền giao diện tại commit `d81b49a` (`BUG_FE_US_01_RBAC_DECIMAL_04`).
+- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04`: bổ sung lớp bảo vệ `RoleRoute(['ADMIN'])` cho tuyến `/admin/backups` nhằm kiểm soát phân quyền giao diện ở tầng router.
 
 ### v1.4
 
 #### Nội dung cũ
-- JWT đã `logout` chưa bị chặn khi sử dụng lại trước hạn hết token.
-- `AuditLog.ip_address` nhận giá trị thô `'testclient'` hoặc chuỗi không chuẩn gây lỗi kiểu `INET` trên PostgreSQL.
+- JWT đã `logout` chưa bị chặn khi sử dụng lại trước thời điểm hết hạn token.
+- `AuditLog.ip_address` tiếp nhận giá trị thô `'testclient'` hoặc chuỗi không chuẩn gây lỗi kiểu `INET` trên PostgreSQL.
 
 #### Nội dung mới
-Tại commit `5a9ce51` (`BUG_BE_US_28_TOKEN_REVOKE_01`, `BUG_BE_US_44_TESTCLIENT_INET_02`): bổ sung cơ chế thu hồi token theo luồng an toàn `_REVOKED_TOKENS` + `_REVOKED_LOCK` trong `core/security.py` và bổ sung `sanitize_ip_address` trong `core/rbac_middleware.py`.
+- Xử lý `BUG_BE_US_28_TOKEN_REVOKE_01`: bổ sung cơ chế thu hồi token theo luồng an toàn `_REVOKED_TOKENS` + `_REVOKED_LOCK` trong `core/security.py`.
+- Xử lý `BUG_BE_US_44_TESTCLIENT_INET_02`: bổ sung hàm `sanitize_ip_address` trong `core/rbac_middleware.py` để chuẩn hóa địa chỉ IPv4/IPv6 trước khi ghi vào `audit_logs`.
 
 ### v1.5
 
 #### Nội dung cũ
 - `SystemBackupPage` giới hạn cố định 50 dòng không phân trang, đếm sai tổng số theo `jobs.length` và hiển thị thiếu phân biệt badge trạng thái.
-- `ApiClient` chưa thống nhất luồng xử lý hết phiên `401`.
+- `ApiClient` chưa thống nhất luồng xử lý hết phiên khi gặp mã `401`.
 
 #### Nội dung mới
-Tại các commit `8947263`, `8746ca4`, `5b5cbe7`, `8884b88` (`BUG_FE_US_45_BACKUP_PAGINATION_03`): chuẩn hóa callback `onUnauthorized` khi nhận `401` (trừ `/auth/login`), cập nhật phân trang `PAGE_SIZE = 20` hiển thị đúng `total` từ API và hoàn thiện badge trạng thái trên `SystemBackupPage`.
+- Chuẩn hóa callback `onUnauthorized` trong `ApiClient` khi nhận phản hồi `401` (ngoại trừ `/auth/login`) để tự động xóa token và chuyển về trạng thái chưa đăng nhập.
+- Xử lý `BUG_FE_US_45_BACKUP_PAGINATION_03`: cập nhật phân trang `PAGE_SIZE = 20`, hiển thị đúng `total` từ API, hoàn thiện badge phân biệt 4 trạng thái (`SUCCEEDED`, `RUNNING`, `QUEUED`, `FAILED`) trên `SystemBackupPage`, kèm rà soát đồng bộ đặc tả với `docs/openapi.yaml`, CSDL và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

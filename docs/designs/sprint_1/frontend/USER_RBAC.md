@@ -76,19 +76,21 @@ flowchart TD
 ### v1.0
 
 #### Nội dung cũ
-Frontend dùng dữ liệu giả `INITIAL_USERS` lưu trong `localStorage`, hiển thị nút chọn vai trò demo trên `LoginPage`, sai luồng khôi phục phiên F5 và chưa gắn đầy đủ API người dùng.
+- Giao diện xác thực và quản trị người dùng mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa khôi phục phiên qua máy chủ khi tải lại trang và chưa gắn đầy đủ luồng API `/auth`, `/users`, `/roles`.
 
 #### Nội dung mới
-Khởi tạo trang xác thực và quản trị người dùng ban đầu trên mock data (`eac402f`, `d21c109`, `53bfd3f`), chuyển đổi sang REST API thật và sửa triệt để luồng phiên `AuthContext` qua `GET /auth/me`, loại bỏ dữ liệu demo và thành phần ngoài Sprint 1 (commits `c0632f1`, `d3f8025`, `fb3a1f4`, `92394d6`, `260b79e`; `BUG_FE_US_28_AUTH_SESSION_01`).
+- Khởi tạo các màn hình `LoginPage`, `ChangePasswordModal` và `UsersManagementPage` từ bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu chuyển sang kết nối REST API thực tế qua `ApiClient`.
+- Xử lý `BUG_FE_US_28_AUTH_SESSION_01`: chuẩn hóa luồng khôi phục phiên `AuthContext` qua `GET /api/v1/auth/me` và thống nhất phạm vi thành phần giao diện thuộc Sprint 1.
 
 ### v1.1
 
 #### Nội dung cũ
 - `ChangePasswordModal` cho phép đóng modal khi bắt buộc đổi mật khẩu lần đầu, ẩn ô nhập mật khẩu tạm thời và không gọi `refreshUser()` sau khi thành công.
-- Tuyến `/admin/users` thiếu `RoleRoute`.
+- Tuyến `/admin/users` thiếu lớp bảo vệ `RoleRoute`.
 
 #### Nội dung mới
-Tại commit `d81b49a` (`BUG_FE_US_29_FIRST_LOGIN_03`, `BUG_FE_US_01_RBAC_DECIMAL_04`): bật `preventClose` cho lần đăng nhập đầu, yêu cầu nhập `oldPassword`, gọi `refreshUser()` sau đổi mật khẩu và gắn `RoleRoute(['ADMIN'])` bảo vệ `/admin/users`.
+- Xử lý `BUG_FE_US_29_FIRST_LOGIN_03`: bật `preventClose` cho lần đăng nhập đầu, yêu cầu nhập `oldPassword` và gọi `refreshUser()` sau khi đổi mật khẩu thành công.
+- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04`: gắn `RoleRoute(['ADMIN'])` bảo vệ tuyến `/admin/users` trong `App.tsx`.
 
 ### v1.2
 
@@ -97,4 +99,6 @@ Tại commit `d81b49a` (`BUG_FE_US_29_FIRST_LOGIN_03`, `BUG_FE_US_01_RBAC_DECIMA
 - `UsersManagementPage` thiếu bộ lọc theo `role` và `is_active` phía server.
 
 #### Nội dung mới
-Bổ sung bộ lọc `roleFilter`/`activeFilter` và thanh tìm kiếm debounce trên `UsersManagementPage` (`8746ca4`), chặn render `<Outlet />` trong `AppShell` (`5b5cbe7`), vô hiệu hóa `canSearch` trên `Header` khi `must_change_password = true` (`d8388a6`; `BUG_FE_US_29_BACKGROUND_QUERIES_01`), cập nhật tuyến RBAC qua Sprint 3 (`0971acd`, `2ce5c37`) và đồng bộ đặc tả `USER_RBAC.md v1.5`.
+- Bổ sung bộ lọc `roleFilter`, `activeFilter` phía server và thanh tìm kiếm debounce (`300ms`) trên `UsersManagementPage`.
+- Xử lý `BUG_FE_US_29_BACKGROUND_QUERIES_01`: chặn render `<Outlet />` trong `AppShell` và vô hiệu hóa `canSearch` trên `Header` khi `must_change_password = true`.
+- Cập nhật cấu hình định tuyến RBAC qua các vai trò (đồng bộ đến Sprint 3), kèm rà soát đối chiếu thiết kế Frontend với đặc tả `USER_RBAC.md` (`v1.5`), `docs/openapi.yaml` và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.

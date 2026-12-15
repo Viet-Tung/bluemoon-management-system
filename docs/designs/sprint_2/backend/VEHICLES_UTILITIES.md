@@ -171,23 +171,26 @@ erDiagram
 ### v1.0
 
 #### Nội dung cũ
-Chưa có thiết kế Backend cho quản lý xe và chỉ số tiện ích.
+- Chưa có thiết kế Backend cho quản lý xe và chỉ số tiện ích.
 
 #### Nội dung mới
-Thiết kế `Vehicle`/`vehicles.py` (`a9a69e4`), phần tính phí gửi xe (`48e4091`) và `UtilityReading` (`1a1ef22`). Bản `v1.0` này mới chuẩn hóa bỏ khoảng trắng biển số, `UtilityReading.apartment_code` trỏ sai tới `self.apartment`, chưa kiểm tra `METERED`/`PER_INDEX` khi tạo reading và chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán.
+- Thiết kế mô hình `Vehicle`, schema `vehicles` và `VehiclesRouter` (`routers/vehicles.py`) cho nghiệp vụ đăng ký, cập nhật và hủy đăng ký phương tiện.
+- Thiết kế phần tổng hợp tính phí gửi xe và mô hình/endpoint `UtilityReading` (`UtilityReadingsEndpoints` trong `routers/billing.py`) phục vụ ghi nhận và chỉnh sửa chỉ số công tơ điện nước.
 
 ### v1.1
 
 #### Nội dung cũ
-Lỗi trùng biến thể biển số khác dấu `'-'`/`. '`, sai thuộc tính `UtilityReading.apartment_code`, thiếu kiểm tra `METERED` và `PERIOD_HAS_PAYMENTS` (`BUG_BE_US_36_PLATE_NORM_02`, `BUG_BE_US_38_UTILITY_GUARD_03`).
+- Qua kiểm thử tích hợp phát hiện lỗi chuẩn hóa biển số mới bỏ khoảng trắng dẫn tới trùng biến thể biển số khác dấu `'-'`/`. '` (`BUG_BE_US_36_PLATE_NORM_02`), sai thuộc tính `UtilityReading.apartment_code` trỏ tới `self.apartment`, thiếu kiểm tra `METERED`/`PER_INDEX` khi tạo reading và chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán (`BUG_BE_US_38_UTILITY_GUARD_03`), kèm thiếu `sanitize_ip_address`.
 
 #### Nội dung mới
-Commits `e9be116` và `b6aa5a4` (`24/11/2026`) bổ sung `_canonical_plate`/`_sql_canonical_plate`, sửa `apartment_code`, cho phép `billing_period_id` nullable, kiểm tra `METERED`/`PER_INDEX` và chặn `409 PERIOD_HAS_PAYMENTS`, đồng thời thêm `sanitize_ip_address`.
+- Bổ sung `_canonical_plate` và `_sql_canonical_plate` chuẩn hóa bỏ `' '`, `'-'`, `'.'`, đồng thời chuẩn hóa `sanitize_ip_address` khi ghi `AuditLog`.
+- Sửa thuộc tính `UtilityReading.apartment_code` truy xuất qua `household.occupancies`, cập nhật `billing_period_id` nullable trên ORM, bổ sung kiểm tra `METERED`/`PER_INDEX` khi tạo và chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật chỉ số.
 
 ### v1.2
 
 #### Nội dung cũ
-Hợp đồng OpenAPI `GET /vehicles` chưa khai báo bộ lọc `plate_number` và `vehicle_type`.
+- Hợp đồng OpenAPI `GET /vehicles` chưa khai báo bộ lọc `plate_number` và `vehicle_type`.
 
 #### Nội dung mới
-Commit `df5a494` (`28/11/2026`) bổ sung các tham số lọc vào `docs/openapi.yaml` khớp hoàn toàn với mã nguồn hiện hành.
+- Bổ sung các tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml` khớp với thiết kế `VehiclesRouter`.
+- Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), lược đồ CSDL (`vehicles`, `utility_readings`) và kiểm thử tích hợp.
