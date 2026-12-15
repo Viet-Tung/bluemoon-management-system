@@ -5,7 +5,7 @@ umask 077
 
 usage() {
     cat >&2 <<'HELP'
-  backup_restore.sh backup DIRECTORY
+  backup_restore.sh backup DIRECTORY [MANUAL|SCHEDULED]
   backup_restore.sh counters > prior.json
   backup_restore.sh restore ARCHIVE NEW_DATABASE [PRIOR_JSON_FILE]
 
@@ -30,7 +30,8 @@ SQL
 
 backup() {
     require_source
-    local directory archive digest started
+    local directory archive digest started trigger=${2:-MANUAL}
+    [[ $trigger == MANUAL || $trigger == SCHEDULED ]] || usage
     mkdir -p -- "$1"
     directory=$(mktemp -d -- "$(cd -- "$1" && pwd -P)/bluemoon-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
     archive="$directory/bluemoon.dump"
@@ -39,24 +40,28 @@ backup() {
     # Chỉ công bố file .dump sau khi ghi và đọc được mục lục archive.
     if ! pg_dump -Fc -f "$archive.partial" ||
        ! pg_restore --list "$archive.partial" >/dev/null; then
-        sql -v started="$started" -v path="$archive" <<'SQL'
-INSERT INTO public.backup_jobs (status, requested_at, finished_at, file_path, error_message)
-VALUES ('FAILED', :'started', now(), :'path', 'pg_dump hoặc kiểm tra archive thất bại');
+        sql -v started="$started" -v path="$archive" -v trigger="$trigger" <<'SQL'
+INSERT INTO public.backup_jobs (job_type, trigger_type, status, requested_at, finished_at,
+                               file_path, storage_location, error_message)
+VALUES ('BACKUP', :'trigger', 'FAILED', :'started', now(), :'path', :'path',
+        'pg_dump hoặc kiểm tra archive thất bại');
 SQL
         fail "Sao lưu thất bại. Kiểm tra $directory."
     fi
     digest=$(sha256sum < "$archive.partial")
     printf '%s\n' "${digest%% *}" > "$archive.sha256"
     mv -- "$archive.partial" "$archive"
-    sql -v started="$started" -v path="$archive" -v bytes="$(wc -c < "$archive")" <<'SQL'
-INSERT INTO public.backup_jobs (status, requested_at, finished_at, file_path, size_bytes)
-VALUES ('SUCCEEDED', :'started', now(), :'path', :'bytes'::bigint);
+    sql -v started="$started" -v path="$archive" -v trigger="$trigger" -v bytes="$(wc -c < "$archive")" <<'SQL'
+INSERT INTO public.backup_jobs (job_type, trigger_type, status, requested_at, finished_at,
+                               file_path, storage_location, size_bytes, expires_at)
+VALUES ('BACKUP', :'trigger', 'SUCCEEDED', :'started', now(), :'path', :'path', :'bytes'::bigint,
+        now() + make_interval(days => COALESCE((SELECT retention_days FROM public.backup_policies), 30)));
 SQL
     printf '%s\n' "$archive"
 }
 
 restore() {
-    local archive=$1 target=$2 digest prior
+    local archive=$1 target=$2 digest prior started
     [[ $target =~ ^[a-z][a-z0-9_]{0,62}$ ]] || fail 'Tên DB đích phải gồm chữ thường, số hoặc dấu gạch dưới.'
     [[ -f $archive && -f $archive.sha256 ]] || fail 'Thiếu archive hoặc file .sha256.'
     digest=$(sha256sum < "$archive")
@@ -81,12 +86,16 @@ SQL
     )
     [[ $valid == t ]] || fail 'Thiếu hoặc sai mốc bộ đếm trước phục hồi.'
     # createdb từ chối DB đã tồn tại. Không chạy --clean và không tự đổi DB ứng dụng.
+    started=$(sql -d postgres -c 'SELECT now()')
     createdb --maintenance-db=postgres --template=template0 "$target"
     pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
         --dbname="$target" "$archive"
-    sql -d "$target" -v prior="$prior" -v digest="$digest" <<'SQL'
+    sql -d "$target" -v prior="$prior" -v digest="$digest" -v path="$archive" -v started="$started" <<'SQL'
 BEGIN;
 SELECT public.sync_document_counters(:'prior'::jsonb);
+-- Bản dump tạo trước khi ghi job thành công, nên không có ID nguồn trong DB đích.
+INSERT INTO public.backup_jobs (job_type, trigger_type, status, requested_at, finished_at, storage_location)
+VALUES ('RESTORE', 'MANUAL', 'SUCCEEDED', :'started', now(), :'path');
 INSERT INTO public.audit_logs(action, entity_type, entity_id, new_value)
 VALUES ('RESTORE_BACKUP', 'Database', current_database(),
         jsonb_build_object('archive_sha256', :'digest', 'prior', :'prior'::jsonb,
@@ -97,7 +106,7 @@ SQL
 }
 
 case ${1:-} in
-    backup)   [[ $# == 2 && -n $2 ]] || usage; backup "$2" ;;
+    backup)   [[ ( $# == 2 || $# == 3 ) && -n $2 ]] || usage; shift; backup "$@" ;;
     counters) [[ $# == 1 ]] || usage; counters ;;
     restore)  [[ $# == 3 || $# == 4 ]] || usage; shift; restore "$@" ;;
     *) usage ;;
