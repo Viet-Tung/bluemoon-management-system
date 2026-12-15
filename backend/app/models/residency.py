@@ -228,10 +228,24 @@ class ResidencyEvent(Base):
     resident: Mapped[Optional["Resident"]] = relationship(
         "Resident",
         foreign_keys=[resident_id],
+        lazy="joined",
     )
     temporary_residence: Mapped[Optional["TemporaryResidence"]] = relationship(
         "TemporaryResidence",
         back_populates="events",
         foreign_keys=[temporary_residence_id],
+        lazy="joined",
     )
-    creator: Mapped[Optional["User"]] = relationship("User", foreign_keys=[created_by])
+    creator: Mapped[Optional["User"]] = relationship("User", foreign_keys=[created_by], lazy="joined")
+
+    @property
+    def resident_name(self) -> Optional[str]:
+        if self.resident:
+            return self.resident.full_name
+        if self.temporary_residence:
+            return self.temporary_residence.full_name
+        return None
+
+    @property
+    def created_by_name(self) -> Optional[str]:
+        return self.creator.full_name if self.creator else None

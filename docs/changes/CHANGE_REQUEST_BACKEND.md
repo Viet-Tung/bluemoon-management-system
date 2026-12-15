@@ -92,7 +92,7 @@ Dù [CHANGE_REQUEST_DATABASE.md](./CHANGE_REQUEST_DATABASE.md) (`v1.1`, dòng 10
 4. `billing_periods` ([01_schema.sql#L381-L392](../../database/01_schema.sql#L381-L392)): thiếu `cycle`, và `due_date` vẫn đang nullable ([openapi.yaml#L7381-L7452](../openapi.yaml#L7381-L7452)).
 5. `utility_subscriptions` ([01_schema.sql#L522-L533](../../database/01_schema.sql#L522-L533)) & `utility_bills` ([01_schema.sql#L535-L551](../../database/01_schema.sql#L535-L551)): thiếu `created_by`, `updated_at` trên `utility_subscriptions` và `package_name`, `consumption`, `tier_breakdown`, `updated_at` trên `utility_bills` ([openapi.yaml#L7758-L7915](../openapi.yaml#L7758-L7915)).
 
-**Chốt phương án thực thi song song:** `TV5` đang thực hiện bổ sung 5 nhóm cột/ràng buộc trên vào tầng CSDL; trong thời gian chờ hợp nhất SQL từ `TV5`, tầng ORM (`backend/app/models/*.py`), Schema và Router của Backend **coi như 5 điểm này đã hiện diện theo đúng [openapi.yaml](../openapi.yaml)** để triển khai đồng bộ toàn bộ `CR-BE-02`..`CR-BE-07` và kiểm chứng trên SQLite test (lưu ý chỉ chạy kiểm thử tích hợp PostgreSQL trên các bảng trên sau khi `TV5` hợp nhất đủ SQL tương ứng).
+**Đã hợp nhất đồng bộ (`origin/develop @ fda0bf4`, PR #62):** `TV5` đã hoàn tất bổ sung đủ 5 nhóm cột/ràng buộc cùng trigger `snapshot_utility_bill()` vào [01_schema.sql](../../database/01_schema.sql) và [002_align_ssot.sql](../../database/migrations/002_align_ssot.sql); đồng thời siết `updateTemporaryStay` (`end_date > start_date`) trên [openapi.yaml](../openapi.yaml) khớp với DB `CHECK (end_date > start_date)`. Toàn bộ tầng ORM/API hiện đã đồng bộ 100% với CSDL để chạy kiểm thử cả SQLite và PostgreSQL.
 
 ---
 

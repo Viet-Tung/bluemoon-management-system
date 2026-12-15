@@ -1,19 +1,17 @@
 from datetime import date, datetime
 from enum import Enum
 from typing import List, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.common import PageMeta
 from app.schemas.fee import VehicleType
 
 
-# [THÊM] Helper dùng chung để đảm bảo logic chuẩn hóa đồng nhất giữa Create và Update
-def _normalize_plate_number(v: str) -> str:
-    # Xóa toàn bộ khoảng trắng (đầu, cuối và ở giữa) rồi viết hoa
+def _normalize_plate_number(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
     s = "".join(v.split()).upper()
-    if not s:
-        raise ValueError("Biển số xe không được để trống hoặc chỉ chứa khoảng trắng.")
-    return s
+    return s if s else None
 
 
 def _clean_optional_str(v: Optional[str]) -> Optional[str]:
@@ -31,22 +29,21 @@ class VehicleStatus(str, Enum):
 class VehicleBase(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
-    plate_number: str = Field(..., min_length=1, max_length=50, description="Biển số xe")
+    plate_number: Optional[str] = Field(default=None, max_length=50, description="Biển số xe (nullable đối với BICYCLE)")
     vehicle_type: VehicleType = Field(..., description="Loại phương tiện (MOTORBIKE, CAR, BICYCLE)")
     brand: Optional[str] = Field(default=None, max_length=100, description="Hãng sản xuất / nhãn hiệu xe")
     color: Optional[str] = Field(default=None, max_length=50, description="Màu sơn xe")
 
 
 class VehicleCreate(VehicleBase):
-    """Schema đăng ký phương tiện mới cho hộ gia đình (US-36)."""
+    """Schema đăng ký phương tiện mới cho hộ gia đình (US-36, AC-36.1, AC-36.3)."""
 
     household_id: int = Field(..., gt=0, description="ID hộ gia đình sở hữu phương tiện")
     registered_date: Optional[date] = Field(default=None, description="Ngày bắt đầu đăng ký gửi xe (mặc định hôm nay)")
 
-    # [SỬA] Dùng helper xóa toàn bộ khoảng trắng thay vì chỉ strip()
     @field_validator("plate_number")
     @classmethod
-    def validate_plate_number(cls, v: str) -> str:
+    def validate_plate_number(cls, v: Optional[str]) -> Optional[str]:
         return _normalize_plate_number(v)
 
     @field_validator("brand", "color")
@@ -54,25 +51,27 @@ class VehicleCreate(VehicleBase):
     def clean_optional_strings(cls, v: Optional[str]) -> Optional[str]:
         return _clean_optional_str(v)
 
+    @model_validator(mode="after")
+    def validate_plate_by_vehicle_type(self) -> "VehicleCreate":
+        if self.vehicle_type != VehicleType.BICYCLE and not self.plate_number:
+            raise ValueError("Xe máy (MOTORBIKE) và Ô tô (CAR) bắt buộc phải nhập biển số xe (AC-36.1).")
+        return self
+
 
 class VehicleUpdate(BaseModel):
     """Schema cập nhật thông tin phương tiện (US-36)."""
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
-    plate_number: Optional[str] = Field(default=None, min_length=1, max_length=50, description="Biển số xe mới")
+    plate_number: Optional[str] = Field(default=None, max_length=50, description="Biển số xe mới")
     vehicle_type: Optional[VehicleType] = Field(default=None, description="Loại phương tiện")
     brand: Optional[str] = Field(default=None, max_length=100, description="Nhãn hiệu")
     color: Optional[str] = Field(default=None, max_length=50, description="Màu sơn")
 
-    # [SỬA] Chặn client gửi tường minh {"plate_number": null} gây lỗi 500 ở DB (vì cột nullable=False)
     @field_validator("plate_number")
     @classmethod
-    def validate_plate_number_if_present(cls, v: Optional[str]) -> str:
-        if v is None:
-            raise ValueError("Biển số xe không được để trống (null).")
+    def validate_plate_number_if_present(cls, v: Optional[str]) -> Optional[str]:
         return _normalize_plate_number(v)
 
-    # [THÊM] Chặn client gửi tường minh {"vehicle_type": null}
     @field_validator("vehicle_type")
     @classmethod
     def validate_vehicle_type_if_present(cls, v: Optional[VehicleType]) -> VehicleType:
@@ -99,7 +98,7 @@ class Vehicle(BaseModel):
 
     id: int = Field(..., description="ID phương tiện")
     household_id: int = Field(..., description="ID hộ gia đình")
-    plate_number: str = Field(..., description="Biển số xe")
+    plate_number: Optional[str] = Field(default=None, description="Biển số xe (null nếu xe đạp không biển số)")
     vehicle_type: VehicleType = Field(..., description="Loại phương tiện")
     brand: Optional[str] = Field(default=None, description="Nhãn hiệu")
     color: Optional[str] = Field(default=None, description="Màu sơn")

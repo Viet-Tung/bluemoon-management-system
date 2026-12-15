@@ -60,6 +60,9 @@ class Settings:
     # Backup Config (US-45)
     BACKUP_DIR: str = os.getenv("BACKUP_DIR", str(BASE_DIR / "backups"))
     PG_DUMP_PATH: str = os.getenv("PG_DUMP_PATH", "pg_dump")
+    PG_RESTORE_PATH: str = os.getenv("PG_RESTORE_PATH", "pg_restore")
+    CREATEDB_PATH: str = os.getenv("CREATEDB_PATH", "createdb")
+    PSQL_PATH: str = os.getenv("PSQL_PATH", "psql")
 
 
 settings = Settings()

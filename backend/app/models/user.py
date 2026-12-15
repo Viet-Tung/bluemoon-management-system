@@ -147,7 +147,7 @@ class BackupJob(Base):
     trigger_type: Mapped[str] = mapped_column(String(20), default="MANUAL", server_default="MANUAL", nullable=False)
     source_backup_id: Mapped[Optional[int]] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
-        ForeignKey("backup_jobs.id"),
+        ForeignKey("backup_jobs.id", ondelete="SET NULL"),
         nullable=True,
     )
     status: Mapped[str] = mapped_column(String(50), default="QUEUED", server_default="QUEUED", nullable=False, index=True)
