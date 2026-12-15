@@ -25,7 +25,7 @@ Hệ thống bao gồm **3 Module cốt lõi** (ánh xạ từ 8 Epics, 27 Featu
 
 1. **🔐 Module Quản lý người dùng & Nền tảng (`EP-05`, `EP-08`):**
    - Đăng nhập, bắt buộc đổi mật khẩu lần đầu, tự động khóa tạm thời 15 phút khi nhập sai 5 lần.
-   - Phân quyền theo vai trò (RBAC): `Quản trị kỹ thuật`, `Kế toán`, `Thủ quỹ`, `Cư dân`.
+   - Phân quyền theo vai trò (RBAC): `Quản trị kỹ thuật`, `Ban quản trị`, `Kế toán`, `Thủ quỹ`, `Cư dân`.
    - Ghi nhận nhật ký thao tác nhạy cảm (`Audit Log`) và tự động sao lưu CSDL hằng ngày lúc 02:00 sáng.
 2. **👨‍👩‍👧‍👦 Module Quản lý hộ gia đình & Cổng cư dân (`EP-01`, `EP-09`):**
    - Quản lý tách biệt thực thể **Căn hộ** (diện tích, tầng) và **Hộ gia đình** (nhóm nhân khẩu đang cư trú) hỗ trợ nghiệp vụ chuyển nhượng căn hộ.
