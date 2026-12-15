@@ -9,6 +9,15 @@ archived/
 Nhóm_18_Epic_User_story.xlsx
 ~$*
 *.tmp
+*.log
+*.orig
+*.rej
+
+# Course submission folder & archive exports
+Nhom_18/
+*.zip
+*.rar
+*.7z
 
 # Personal drafts & analysis documents (Giang - TV1)
 *PRE_CODING_BASELINE*
@@ -17,6 +26,13 @@ Nhóm_18_Epic_User_story.xlsx
 *CSDL.drawio
 *openapi_summary*
 scratch/
+docs/btl_framework/
+start.bat
+start.ps1
+
+# Test coverage caches
+.coverage
+htmlcov/
 
 # Python & caches
 __pycache__/
