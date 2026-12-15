@@ -69,6 +69,25 @@ docker compose exec postgres sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" 
 
 Nếu schema thay đổi sau lần khởi tạo đầu tiên, dùng migration hoặc kiểm tra/cập nhật bằng `psql` có kiểm soát. Không chạy lại toàn bộ `01_schema.sql` mặc định để tránh thay đổi ngoài ý muốn.
 
+### Nạp dữ liệu demo 100 căn
+
+Trên DB thử nghiệm đã có schema 33 bảng, chỉ cần chạy [seed_demo_data.sql](../backend/sql/seed_demo_data.sql). File này tự tạo tài khoản cho cả 5 vai trò và toàn bộ dữ liệu demo. Không cần chạy hai seed Sprint trước. Chỉ sử dụng trên môi trường demo vì các tài khoản dùng mật khẩu mẫu công khai.
+
+Từ thư mục gốc, sau khi PostgreSQL trong Docker Compose báo healthy, chạy lệnh sau trong Bash.
+
+```bash
+docker compose exec -T postgres sh -lc 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backend/sql/seed_demo_data.sql
+```
+
+Nếu dùng PostgreSQL trực tiếp, chạy trên một DB trống với biến `TEST_DATABASE_URL` trỏ tới DB demo.
+
+```bash
+psql -X -v ON_ERROR_STOP=1 -d "${TEST_DATABASE_URL:?Cần URL của DB demo trống}" \
+  -f database/01_schema.sql -f backend/sql/seed_demo_data.sql
+```
+
+Khi nạp trên DB trống, kết quả gồm 100 căn hộ, 94 hộ gia đình, 121 nhân khẩu và 10 tài khoản. Có thể chạy lại file demo hoặc nạp sau hai seed Sprint. Các bản ghi ngoài bộ mẫu vẫn được giữ nguyên.
+
 ## 5. Nâng cấp từ 28 bảng
 
 Chỉ chạy [002_align_ssot.sql](migrations/002_align_ssot.sql) một lần trên lược đồ cũ. Với DB mới, chỉ chạy `01_schema.sql`. Trước khi nâng cấp, sao lưu, thử trên bản sao và dừng các tiến trình ghi. Triển khai cùng phiên bản Backend đã chuyển sang 5 vai trò, ghi địa chỉ và credit từng dòng, truy vấn tiện ích theo tháng và tạo biên lai kèm phân bổ trong cùng transaction.
@@ -85,17 +104,17 @@ docker compose exec -T postgres sh -lc 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES
 
 ### Kiểm thử trên DB tạm
 
-Trên DB thử nghiệm trống, chạy lần lượt `database/01_schema.sql`, `backend/sql/seed_sprint1_test.sql`, `backend/sql/seed_sprint2_test.sql`, tùy chọn `backend/sql/seed_demo_data.sql`, rồi `database/tests/ssot.sql` với `psql -X -v ON_ERROR_STOP=1`. Có thể chạy cùng bài kiểm thử sau khi nâng cấp DB chứa seed cũ. Bài kiểm thử tự rollback, các sequence identity vẫn có thể tăng.
+Bài kiểm thử `database/tests/ssot.sql` chạy được với bộ demo độc lập hoặc bộ dữ liệu Sprint. Để kiểm thử riêng Sprint, chạy lần lượt `database/01_schema.sql`, `backend/sql/seed_sprint1_test.sql`, `backend/sql/seed_sprint2_test.sql`, rồi `database/tests/ssot.sql` với `psql -X -v ON_ERROR_STOP=1`. Có thể chạy cùng bài kiểm thử sau khi nâng cấp DB chứa seed cũ. Bài kiểm thử tự rollback, các sequence identity vẫn có thể tăng.
 
 ### Kiểm thử riêng bộ demo 100 căn
 
-Chạy từ thư mục gốc với `TEST_DATABASE_URL` trỏ tới một DB PostgreSQL thử nghiệm **trống**. Script tự tạo schema và nạp cả ba seed. Dữ liệu mẫu được commit vào DB thử nghiệm.
+Chạy từ thư mục gốc với `TEST_DATABASE_URL` trỏ tới một DB PostgreSQL thử nghiệm **trống**. Script tự tạo schema và chỉ nạp `seed_demo_data.sql`. Dữ liệu mẫu được commit vào DB thử nghiệm.
 
 ```bash
 psql -X -d "${TEST_DATABASE_URL:?Cần URL của DB thử nghiệm trống}" -f database/tests/seed_demo.sql
 ```
 
-[seed_demo.sql](tests/seed_demo.sql) kiểm tra 20 căn mỗi tòa A–E, 94 hộ, 121 nhân khẩu, liên kết của 76 căn bổ sung và căn trống C0901. Script nạp lại seed demo để so sánh nội dung các bảng rồi chạy tiếp [ssot.sql](tests/ssot.sql).
+[seed_demo.sql](tests/seed_demo.sql) kiểm tra tài khoản, đơn giá, hóa đơn, tổng thu hộ, 20 căn mỗi tòa A–E, 94 hộ, 121 nhân khẩu, liên kết của 76 căn bổ sung và căn trống C0901. Script nạp lại seed demo để so sánh nội dung các bảng rồi chạy tiếp [ssot.sql](tests/ssot.sql).
 
 ## 6. Sao lưu và phục hồi
 

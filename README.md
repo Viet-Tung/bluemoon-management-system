@@ -138,6 +138,10 @@ PostgreSQL image chính thức `postgres:16` bind tới `127.0.0.1:5432`, lưu d
 
 Chỉ dùng `docker compose down` để dừng container. Tuyệt đối không dùng `docker compose down -v`, vì có thể xóa named volume.
 
+### Dữ liệu demo 100 căn hộ (tùy chọn)
+
+Sau khi Docker khởi tạo schema 33 bảng, chỉ cần nạp [seed_demo_data.sql](backend/sql/seed_demo_data.sql) trên DB demo. Hai seed Sprint dành cho kiểm thử riêng. Xem [hướng dẫn nạp bằng Docker hoặc psql](database/README.md#nạp-dữ-liệu-demo-100-căn).
+
 ### Khởi chạy Backend API Server (Python FastAPI)
 
 ```bash
