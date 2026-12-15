@@ -1,4 +1,4 @@
-# Thiết kế chi tiết
+# Thiết kế Backend cụm Báo cáo Điều hành
 
 ## Phiên bản hiện tại
 
@@ -23,14 +23,6 @@
 #### Sơ đồ thực thể
 
 #### Danh sách bảng
-
-### Thiết kế giao diện
-
-#### Sơ đồ chuyển màn hình
-
-#### Bố cục màn hình
-
-#### Thành phần giao diện
 
 ## Danh sách chỉnh sửa
 

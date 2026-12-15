@@ -1,4 +1,4 @@
-# Thiết kế chi tiết Sprint 4
+# Thiết kế Backend cụm Cổng cư dân Hồ sơ
 
 ## Phiên bản hiện tại
 
@@ -23,14 +23,6 @@
 #### Sơ đồ thực thể
 
 #### Danh sách bảng
-
-### Thiết kế giao diện
-
-#### Sơ đồ chuyển màn hình
-
-#### Bố cục màn hình
-
-#### Thành phần giao diện
 
 ## Danh sách chỉnh sửa
 

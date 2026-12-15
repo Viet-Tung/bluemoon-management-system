@@ -1,7 +1,7 @@
 # HƯỚNG DẪN ĐÓNG GÓP CODE & QUY TRÌNH LÀM VIỆC NHÓM (NHÓM 18)
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ---
 
@@ -50,7 +50,7 @@ Mỗi commit cần ghi rõ mã User Story hoặc phạm vi tài liệu/kiểm th
 ### 3. Quy trình 5 bước hoàn thành 1 Nhiệm vụ (Spec-First)
 
 #### Bước 1: Kiểm tra cổng Đặc tả & Nhận task trên GitHub Projects
-- Đảm bảo **Đặc tả chức năng (`FEATURE_SPEC_TEMPLATE.md`)** và **Thiết kế chi tiết (`DETAIL_DESIGN_TEMPLATE.md`)** liên quan trong `docs/convenience/` / `docs/` đã được chốt trước khi code tính năng mới.
+- Đảm bảo **Đặc tả chức năng (`FEATURE_SPEC_TEMPLATE.md`)** và **Thiết kế chi tiết (`DETAIL_DESIGN_BE_TEMPLATE.md`, `DETAIL_DESIGN_FE_TEMPLATE.md`)** liên quan trong `docs/convenience/` / `docs/` đã được chốt trước khi code tính năng mới.
 - Mở bảng **GitHub Projects** (hoặc Issue tương ứng), chuyển thẻ User Story từ cột `Sprint Todo` sang `In Progress`.
 
 #### Bước 2: Tạo nhánh làm việc trên máy cá nhân
@@ -96,7 +96,7 @@ Một User Story chỉ được coi là **Done** khi thỏa mãn tất cả các
    - Giao diện tiếng Việt rõ ràng, cỡ chữ tối thiểu `14px`, nút bấm lớn dễ thao tác (`NFR-007`).
    - Các thao tác nhạy cảm (sửa đơn giá, hủy biên lai, duyệt sửa nhân khẩu) đều gọi hàm ghi `Audit Log` (`US-32`).
 3. Với Backend: 100% automated test suite (`pytest`) pass, không lệch `docs/openapi.yaml`.
-4. Đã cập nhật đồng bộ tài liệu liên quan theo bộ mẫu chuẩn tại [docs/convenience/](docs/convenience/) (`DOCUMENT_TEMPLATE.md`, `FEATURE_SPEC_TEMPLATE.md`, `DETAIL_DESIGN_TEMPLATE.md`, `BUG_REPORT_TEMPLATE.md`, `TEST_REPORT_TEMPLATE.md`, `SPRINT_BACKLOG_TEMPLATE.md`).
+4. Đã cập nhật đồng bộ tài liệu liên quan theo bộ mẫu chuẩn tại [docs/convenience/](docs/convenience/) (`DOCUMENT_TEMPLATE.md`, `FEATURE_SPEC_TEMPLATE.md`, `DETAIL_DESIGN_BE_TEMPLATE.md`, `DETAIL_DESIGN_FE_TEMPLATE.md`, `BUG_REPORT_TEMPLATE.md`, `TEST_REPORT_TEMPLATE.md`, `SPRINT_BACKLOG_TEMPLATE.md`).
 5. Đã được ít nhất 1 thành viên ngang hàng Review và Merge vào `develop` không lỗi biên dịch.
 
 ---
@@ -118,4 +118,10 @@ Thiết lập 3 nhánh Git Flow rút gọn, cú pháp commit, quy trình 5 bư�
 - Bám cấu trúc `DOCUMENT_TEMPLATE.md` (`Phiên bản hiện tại`, `Nội dung`, `Danh sách chỉnh sửa`).
 - Cập nhật nhánh `main` phát hành theo các mốc nghiệm thu (`First UAT`, `Second UAT`, `Final Release`) và đổi bảng tag sang `v0.1-sprint1`..`v0.4-sprint4`, `v1.0-final`.
 - Sửa mã Audit Log thành `US-32`.
+
+### v2.1
+#### Nội dung cũ
+Mục 3 và Mục 4 tham chiếu tới tên mẫu gộp `DETAIL_DESIGN_TEMPLATE.md`.
+#### Nội dung mới
+Cập nhật tham chiếu sang hai mẫu tách biệt Backend/Frontend là `DETAIL_DESIGN_BE_TEMPLATE.md` và `DETAIL_DESIGN_FE_TEMPLATE.md`.
 - Bổ sung quy ước Tag Sprint, Labels, cấm `force-push` nhánh chung, cổng `Spec-First` và tham chiếu bộ mẫu `docs/convenience/`.
