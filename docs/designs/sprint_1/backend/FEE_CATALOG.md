@@ -1,28 +1,27 @@
 # Thiết kế Backend cụm Danh mục Khoản thu
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [FEE_CATALOG.md](../../../specs/sprint_1/FEE_CATALOG.md) (`v1.4`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [FEE_CATALOG.md](../../../specs/sprint_1/FEE_CATALOG.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Danh mục Khoản thu nằm tại `models/fee.py`, `schemas/fee.py` và `routers/fee_types.py`:
+Cụm Danh mục Khoản thu đặt tại `models/fee.py`, `schemas/fee.py` và `routers/fee_types.py`:
 
 ```text
 backend/app/
 ├── models/
-│   └── fee.py                  # ServiceProvider, FeeType, FeeRate (mở rộng US-14)
+│   └── fee.py                  # ServiceProvider, FeeType (có is_mandatory), FeeRate
 ├── schemas/
 │   └── fee.py                  # FeeGroup, CalcMethod, VehicleType, FeeCycle, FeeStatus,
-│                               # FeeTypeBase, FeeTypeCreate, FeeTypeUpdate, FeeType, FeeTypePage
+│                               # FeeTypeCreate, FeeTypeUpdate, FeeType, FeeTypePage
 └── routers/
     └── fee_types.py            # GET/POST /api/v1/fee-types, GET/PATCH /{id:int}, /{id:int}/deactivate
-                                # (và /{id:int}/rates mở rộng ở Sprint 2 US-14)
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -44,6 +43,7 @@ classDiagram
         +str calc_method
         +str unit_label
         +str vehicle_type
+        +bool is_mandatory
         +bool is_pass_through
         +int provider_id
         +str cycle
@@ -51,14 +51,13 @@ classDiagram
         +str status
         +str description
         +int created_by
-        +List~FeeRate~ rates
-        +current_unit_price() int
+        +current_unit_price() Optional~int~
     }
     class FeeTypesRouter {
-        +get_current_unit_price(db, fee_type_id) int
-        +list_fee_types(page, page_size, status, fee_group, db) FeeTypePage
+        +get_current_unit_price(db, fee_type_id) Optional~int~
+        +list_fee_types(page, page_size, status, fee_group, db, current_user) FeeTypePage
         +create_fee_type(req, request, db, current_user) FeeType
-        +get_fee_type(id, db) FeeType
+        +get_fee_type(id, db, current_user) FeeType
         +update_fee_type(id, req, request, db, current_user) FeeType
         +deactivate_fee_type(id, request, db, current_user) FeeType
     }
@@ -67,60 +66,40 @@ classDiagram
     FeeTypesRouter --> ServiceProvider
 ```
 
-#### FeeType
-
+#### FeeType & ServiceProvider
 ##### Thuộc tính
-- `id`, `code` (`String(50)`, unique, index), `name` (`String(255)`), `fee_group` (`MANAGEMENT`, `PARKING`, `UTILITY`, `OTHER`), `calc_method` (`PER_M2`, `PER_HOUSEHOLD`, `PER_PERSON`, `PER_VEHICLE`, `METERED`).
-- `unit_label`, `vehicle_type` (`MOTORBIKE`, `CAR`, `BICYCLE`, nullable), `is_pass_through`, `provider_id` (FK `service_providers.id`, nullable), `cycle` (`MONTHLY`, `QUARTERLY`, `YEARLY`), `due_day` (`1..31`), `status` (`ACTIVE`, `INACTIVE`), `description`, `created_by` (FK `users.id`).
-
+- `FeeType`: `id`, `code` (`String(50)`, `UNIQUE` tầng CSDL), `name` (kiểm tra duy nhất không phân biệt hoa thường ở tầng ứng dụng theo `AC-12.2`), `fee_group`, `calc_method`, `unit_label`, `vehicle_type` (nullable), `is_mandatory` (`Boolean`, default `True`), `is_pass_through` (`Boolean`, default `False`), `provider_id` (FK `service_providers.id`, nullable), `cycle` (`MONTHLY`/`QUARTERLY`/`YEARLY`, default `MONTHLY`), `due_day` (nullable), `status` (`ACTIVE`/`INACTIVE`), `description` (nullable), `created_by` (nullable).
+- `ServiceProvider`: `id`, `name`, `service_type`, `contact`, `is_active`.
 ##### Phương thức
-- Quan hệ `rates` tới `FeeRate` (`order_by="desc(FeeRate.effective_from)"`) và property `current_unit_price` phục vụ gắn đơn giá hiện hành trả về cho API.
-
-#### ServiceProvider
-
-##### Thuộc tính
-- `id`, `name` (`String(255)`), `service_type` (`ELECTRIC`, `WATER`, `INTERNET`, `OTHER`), `contact` (`Text`), `is_active` (`Boolean`, default `True`).
-
-##### Phương thức
-- Ràng buộc `chk_service_providers_type` xác thực nhóm dịch vụ hợp lệ; là bảng đích cho khóa ngoại `fee_types.provider_id`.
+- Nạp `current_unit_price` từ đơn giá đồng giá hiện hành tương ứng trong `fee_rates` (nếu có).
 
 #### FeeTypesRouter
-
 ##### Thuộc tính
-- FastAPI `APIRouter` gắn tiền tố `/api/v1/fee-types` (và alias `/fee-types` ẩn khỏi schema), phân quyền `require_roles("ADMIN", "ACCOUNTANT")`.
-
+- Router gắn tiền tố `/api/v1/fee-types` (chỉ tiền tố chuẩn `/api/v1`): `GET` cho `BQT`, `ACCOUNTANT`; `POST`, `PATCH`, `POST /deactivate` chỉ cho `ACCOUNTANT`.
 ##### Phương thức
-- `list_fee_types`: kiểm tra bộ lọc `status` (`FeeStatus`) và `fee_group` (`FeeGroup`), phân trang `FeeTypePage`, gắn `current_unit_price` cho từng phần tử.
-- `create_fee_type`: kiểm tra trùng `code`, kiểm tra `provider_id` tồn tại và đang hoạt động (`provider.is_active == True`) trong `service_providers`, bắt `IntegrityError` trả `409 DUPLICATE_FEE_CODE`, ghi `AuditLog (CREATE_FEE_TYPE)`.
-- `get_fee_type`: truy xuất chi tiết theo `{id:int}` (`404 NOT_FOUND` nếu không thấy).
-- `update_fee_type`: cập nhật `name`, `unit_label`, `cycle`, `due_day`, `description`; kiểm tra `"provider_id" in req.model_fields_set` để hỗ trợ đặt `provider_id = None` (gỡ liên kết) hoặc kiểm tra `ServiceProvider` tồn tại và `is_active == True` khi gán ID khác `None`, ghi `AuditLog (UPDATE_FEE_TYPE)`.
-- `deactivate_fee_type`: chuyển `status = "INACTIVE"` (không xóa cứng, idempotent) và luôn ghi `AuditLog (DEACTIVATE_FEE)` ở mọi lần gọi kể cả khi trạng thái trước đó đã là `INACTIVE`.
+- `list_fee_types`, `get_fee_type`: kiểm tra enum lọc, phân trang `FeeTypePage`, gắn `current_unit_price`.
+- `create_fee_type`: chuẩn hóa `code` (`strip().upper()`) và `name` (`strip()`, chuẩn hóa khoảng trắng), chặn giá trị rỗng (`400 VALIDATION_ERROR`), kiểm tra tổ hợp hợp lệ (`METERED` bắt buộc `is_pass_through = True`; `is_mandatory = False` không đi kèm `is_pass_through = True` hoặc `METERED`), kiểm tra trùng `code` (`409 DUPLICATE_FEE_CODE`) và trùng `name` không phân biệt hoa thường (`409 DUPLICATE_FEE_NAME`), kiểm tra `vehicle_type` khi `PER_VEHICLE`, kiểm tra `provider_id` tồn tại và đang `is_active = True` (`400 VALIDATION_ERROR`), bắt `IntegrityError` chuyển sang `409`, lưu `ACTIVE` và ghi `AuditLog (CREATE_FEE_TYPE)`.
+- `update_fee_type`: kiểm tra tồn tại (`404 NOT_FOUND`) và đang `ACTIVE` (`409 ALREADY_INACTIVE` nếu đã ngừng áp dụng); hỗ trợ đầy đủ 8 trường của `FeeTypeUpdate` (`name`, `unit_label`, `provider_id`, `cycle`, `due_day`, `description`, `code`, `calc_method` — bổ sung đủ trên Pydantic `FeeTypeUpdate`); kiểm tra hợp lệ tổ hợp (`calc_method = "PER_VEHICLE"` mà `fee_type.vehicle_type is None`, hoặc đổi sang `"METERED"` mà `not fee_type.is_pass_through` $\rightarrow$ `400 VALIDATION_ERROR`); nếu giá trị mới của `code` hoặc `calc_method` **thực sự khác** giá trị đang lưu và khoản thu đã xuất hiện trên `invoice_items` hoặc `utility_bills` thì trả `409 FEE_TYPE_IN_USE`; chuẩn hóa và kiểm tra trùng `code`/`name` (loại trừ chính bản ghi hiện tại `id != fee_type.id`); xử lý `"provider_id" in req.model_fields_set` (cho phép gỡ `provider_id = None` hoặc gán `ServiceProvider` đang `is_active = True`); bắt `IntegrityError` $\rightarrow$ `409`, ghi `AuditLog (UPDATE_FEE_TYPE)`.
+- `deactivate_fee_type`: kiểm tra tồn tại (`404 NOT_FOUND`), kiểm tra nếu `status == "INACTIVE"` thì trả `409 ALREADY_INACTIVE`; ngược lại cập nhật `status = "INACTIVE"` (không xóa vật lý), ghi `AuditLog (DEACTIVATE_FEE)`.
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant C as Client (ADMIN hoac ACCOUNTANT)
+    participant C as Client (ACCOUNTANT)
     participant F as FeeTypesRouter
     participant DB as PostgreSQL
 
-    C->>F: PATCH /api/v1/fee-types/{id} {"provider_id": null}
+    C->>F: PATCH /api/v1/fee-types/{id}
     F->>DB: SELECT fee_types WHERE id = {id}
     alt Khong ton tai
         F-->>C: 404 NOT_FOUND
-    else Ton tai
-        F->>F: Kiem tra "provider_id" in req.model_fields_set
-        alt req.provider_id is None
-            F->>F: Dat fee_type.provider_id = None
-        else req.provider_id co gia tri
-            F->>DB: SELECT service_providers WHERE id = req.provider_id AND is_active = true
-            alt Khong tim thay hoac ngung hoat dong
-                F-->>C: 400 VALIDATION_ERROR
-            else Hop le
-                F->>F: Cap nhat fee_type.provider_id
-            end
-        end
-        F->>DB: INSERT audit_logs (action=UPDATE_FEE_TYPE) va COMMIT
+    else Da phat sinh chung tu ma doi code/calc_method
+        F->>DB: Kiem tra ton tai tren invoice_items / utility_bills
+        F-->>C: 409 FEE_TYPE_IN_USE
+    else Hop le
+        F->>F: Kiem tra trung code/name va model_fields_set cho provider_id
+        F->>DB: UPDATE fee_types + INSERT audit_logs (UPDATE_FEE_TYPE) + COMMIT
         F-->>C: 200 OK FeeType
     end
 ```
@@ -133,80 +112,48 @@ sequenceDiagram
 erDiagram
     service_providers ||--o{ fee_types : "lien ket thu ho"
     users ||--o{ fee_types : "tao boi"
-    fee_types ||--o{ fee_rates : "lich su don gia"
     service_providers {
         bigint id PK
-        varchar name
-        varchar service_type
+        text name
+        text service_type
         text contact
         boolean is_active
     }
     fee_types {
         bigint id PK
-        varchar code UK
-        varchar name
-        varchar fee_group
-        varchar calc_method
-        varchar unit_label
-        varchar vehicle_type
+        text code UK
+        text name
+        text fee_group
+        text calc_method
+        text unit_label
+        text vehicle_type
+        boolean is_mandatory
         boolean is_pass_through
         bigint provider_id FK
-        varchar cycle
+        text cycle
         smallint due_day
-        varchar status
+        text status
         text description
         bigint created_by FK
         timestamptz created_at
         timestamptz updated_at
     }
-    fee_rates {
-        bigint id PK
-        bigint fee_type_id FK
-        bigint unit_price
-        date effective_from
-        date effective_to
-    }
 ```
 
 #### Danh sách bảng
-- **`fee_types`**: lưu cấu hình từng khoản thu bắt buộc; `code` duy nhất, `status` mặc định `'ACTIVE'`, hỗ trợ chuyển `'INACTIVE'` không xóa cứng; khóa ngoại `provider_id` $\rightarrow$ `service_providers.id` cho phép giá trị `NULL`.
-- **`service_providers`**: danh mục nhà cung cấp dịch vụ thu hộ liên kết với `fee_types.provider_id`.
-- **`fee_rates`** (bổ sung ở Sprint 2 `US-14`): lịch sử đơn giá gắn `fee_type_id`, tham chiếu đọc `current_unit_price` trong response của `fee_types`.
+- **`fee_types`**: danh mục khoản thu (`code` `UNIQUE` ở CSDL, `name` duy nhất theo `AC-12.2` ở tầng ứng dụng, `is_mandatory`, `is_pass_through`, `provider_id` nullable, `status` `ACTIVE`/`INACTIVE`).
+- **`service_providers`**: nhà cung cấp dịch vụ thu hộ liên kết với `fee_types.provider_id`.
 
 ## Danh sách chỉnh sửa
 
-### v1.0
-
+### v1.0..v1.3
 #### Nội dung cũ
-- Chưa có thiết kế lớp ORM, Pydantic schema và router cho Danh mục Khoản thu (`US-12`, `US-13`).
-
+Thiết kế ban đầu cho phép cả `ADMIN` và `ACCOUNTANT` ghi, thiếu `is_mandatory`, thiếu kiểm tra trùng `name` và `FEE_TYPE_IN_USE`, `deactivate` cho phép gọi lặp không báo `ALREADY_INACTIVE`, và router còn alias ngoài `/api/v1`.
 #### Nội dung mới
-- Thiết kế mô hình ORM `FeeType` (`models/fee.py`), các Pydantic schema (`FeeTypeCreate`, `FeeTypeUpdate`, `FeeType`, `FeeTypePage` trong `schemas/fee.py`) và router `FeeTypesRouter` (`routers/fee_types.py`) cho `US-12` và `US-13`, tuân thủ quy tắc không xóa cứng (`deactivate`) và ghi nhận `AuditLog`.
+Hoàn thiện `{id:int}`, kiểm tra `provider.is_active == True`, gỡ `provider_id: null` qua `model_fields_set` và property `current_unit_price`.
 
-### v1.1
-
+### v2.0
 #### Nội dung cũ
-- Tham số đường dẫn `{id}` trong `routers/fee_types.py` chưa có path converter `:int`.
-
+Thiết kế chưa tách quyền `BQT` (chỉ xem) khỏi `ACCOUNTANT` (ghi), thiếu `is_mandatory`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE` và còn tham chiếu `docs/API_CONTRACT.md` / alias router.
 #### Nội dung mới
-- Xử lý `BUG_BE_US_30_INT_PATH_02`: bổ sung `{id:int}` cho toàn bộ endpoint `/api/v1/fee-types/{id:int}` trong `routers/fee_types.py` để chuẩn hóa ép kiểu tham số đường dẫn.
-
-### v1.2
-
-#### Nội dung cũ
-- `routers/fee_types.py` chưa kiểm tra sự tồn tại của `provider_id` trong `service_providers` và thiếu bắt `IntegrityError` khi trùng mã.
-- Chưa có trường `current_unit_price` tính từ biểu giá hiện hành.
-
-#### Nội dung mới
-- Xử lý `BUG_BE_US_12_PROVIDER_VALIDATION_05`: bổ sung model `ServiceProvider` cùng khóa ngoại `ForeignKey("service_providers.id")` cho `FeeType.provider_id`, kiểm tra sự tồn tại của `provider_id` trong `service_providers`, chuẩn hóa `sanitize_ip_address` và bắt `IntegrityError` trả `409 DUPLICATE_FEE_CODE`.
-- Bổ sung hàm `get_current_unit_price` và property `current_unit_price` trên `FeeType` phục vụ mở rộng đơn giá hiện hành (`US-14`).
-
-### v1.3
-
-#### Nội dung cũ
-- Hàm `update_fee_type` dùng `if req.provider_id is not None:` nên không thể đặt `provider_id = NULL` để gỡ liên kết nhà cung cấp; `docs/openapi.yaml` thiếu `nullable: true` tại `FeeTypeUpdate.provider_id`.
-- Tầng Backend mới dừng ở mức kiểm tra tồn tại `provider_id`, chưa siết điều kiện `provider.is_active == True` khi liên kết nhà cung cấp.
-
-#### Nội dung mới
-- Xử lý `BUG_BE_US_12_UNLINK_PROVIDER_02`: sử dụng `"provider_id" in req.model_fields_set` trong `routers/fee_types.py` để hỗ trợ truyền `provider_id: null` gỡ liên kết về `NULL`, đồng thời bổ sung `nullable: true` tại `FeeTypeUpdate.provider_id` trong `docs/openapi.yaml`.
-- Siết kiểm tra `provider.is_active == True` (`if not provider or not provider.is_active:`) khi tạo và cập nhật khoản thu hộ, kèm rà soát đồng bộ thiết kế Backend với đặc tả `FEE_CATALOG.md` (`v1.4`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.
+Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền chuẩn SoD (`ACCOUNTANT` ghi / `BQT` chỉ xem), bổ sung cột `is_mandatory`, sửa kiểu trả về `Optional~int~` cho `current_unit_price`, làm rõ kiểm tra duy nhất `name` ở tầng ứng dụng (`409 DUPLICATE_FEE_NAME` chuẩn hóa + loại trừ chính bản ghi khi `PATCH`), đồng bộ đủ 8 trường trên `FeeTypeUpdate` và chỉ chặn `409 FEE_TYPE_IN_USE` khi `code`/`calc_method` thực sự đổi khác trên khoản đã phát sinh hóa đơn bắt buộc/thu hộ, bổ sung `404 NOT_FOUND` cho `deactivate_fee_type` (`409 ALREADY_INACTIVE`), bỏ alias ẩn khỏi `main.py` và bỏ tham chiếu `API_CONTRACT.md`.

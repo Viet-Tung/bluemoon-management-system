@@ -1,210 +1,170 @@
-# Đặc tả cụm Căn hộ Hộ gia đình
+# Đặc tả cụm Căn hộ & Hộ
 
 ## Phiên bản hiện tại
-v1.4
+`v2.0`
 
 ## Nội dung
 
 ### Người viết
-Backend Developer, Frontend Developer, Database Specialist
+Backend Developer, Frontend Developer, Database & API Contract Specialist
 
 ### Phạm vi tính năng
-Cụm tính năng Căn hộ Hộ gia đình (`US-01`, `US-02`, `US-03`) thuộc Sprint 1 (`13/10/2026 - 30/10/2026` theo `Plan.pdf`; triển khai trên Git từ `04/11/2026` đến `27/11/2026` và hệ thống hóa tài liệu hồi cứu khớp mã nguồn hiện tại), hiện thực hóa nguyên tắc miền cốt lõi tách biệt thực thể bất động sản vật lý với thực thể cư trú và xử lý toàn bộ vòng đời ở, đổi chủ hộ và chuyển nhượng căn hộ.
+Cụm tính năng Căn hộ & Hộ (`US-01`, `US-02`, `US-03`) thuộc Sprint 1 (`13/10/2026 - 30/10/2026`), hiện thực hóa nguyên tắc tách biệt bất động sản vật lý (`apartments`) với hộ cư trú (`households`), cấp tài khoản Cư dân đại diện (`D-12`) và quản lý toàn bộ vòng đời Hộ, đổi chủ hộ, chuyển nhượng căn hộ và ngừng quản lý hộ trong giao dịch ACID.
 
-- `US-01`: Khai báo, tìm kiếm và cập nhật hồ sơ căn hộ (`apartments`); khai báo hộ gia đình mới (`households`), tự động gán cư trú (`apartment_occupancies`), tạo chủ hộ (`residents`) và sinh tài khoản cư dân (`users` vai trò `RESIDENT`) trong một giao dịch ACID.
-- `US-02`: Quản lý vòng đời hộ gia đình gồm cập nhật thông tin liên hệ, đổi chủ hộ đại diện (`PUT /api/v1/households/{id:int}/head`), và ngừng quản lý hộ gia đình (`POST /api/v1/households/{id:int}/deactivate`) kèm kiểm tra ràng buộc công nợ và khóa tài khoản/phương tiện liên đới.
-- `US-03`: Chuyển nhượng căn hộ từ hộ hiện tại sang hộ mới (`POST /api/v1/households/{id:int}/transfer`), kiểm tra nợ hộ cũ, đóng lịch sử cư trú cũ và mở lịch sử cư trú mới từ `effective_date` (hỗ trợ chuyển nhượng trong cùng ngày nhờ kiểu khoảng nửa mở `[)`).
+- `US-01`: Khai báo, tìm kiếm, cập nhật căn hộ (`apartments` kèm `address` bắt buộc); khai báo Hộ mới (`households`), gán cư trú (`apartment_occupancies`), tạo chủ hộ (`residents`) và cấp tài khoản `RESIDENT` kèm mật khẩu tạm thời (`D-12`) trong một giao dịch ACID.
+- `US-02`: Cập nhật thông tin liên hệ hộ (`PATCH /api/v1/households/{id}`), đổi chủ hộ nội bộ (`PUT /api/v1/households/{id}/head` — giữ nguyên công nợ & Số dư có, cập nhật đại diện tài khoản `RESIDENT`, nhắc rà soát quan hệ các nhân khẩu còn lại), và **chuyển nhượng căn hộ nguyên tử 1 bước** (`POST /api/v1/households/{id}/transfer`, `AC-02.3`, `AC-02.4` — đóng đồng bộ các thực thể liên kết kể cả `utility_subscriptions`).
+- `US-03`: Ngừng quản lý Hộ không xóa dữ liệu (`POST /api/v1/households/{id}/deactivate`, `AC-03.1..03.3` kèm cảnh báo/xác nhận công nợ & Số dư có), đóng đồng bộ các thực thể liên kết kể cả gói cước tiện ích `utility_subscriptions` trong khi bảo toàn toàn bộ lịch sử thu phí & cư trú.
+
+*(Các biên hoãn sang `v1.1` gồm hoàn trả Số dư có về `0`, chủ hộ `1` nhân khẩu rời/qua đời trực tiếp và gộp nợ `UtilityBill` được quản lý tập trung tại [TECHNICAL_DEBT.md](../../TECHNICAL_DEBT.md) — `TD-01`, `TD-02`, `TD-04` để tránh siêu đặc tả trong tài liệu Sprint).*
 
 ### Kiến trúc áp dụng
-- **Phân tách Căn hộ và Hộ gia đình (`T-01`, `T-02`)**: Bảng `apartments` chỉ lưu thuộc tính vật lý cố định (`code`, `floor`, `area_m2`, `status`); bảng `households` lưu hồ sơ hộ gia đình độc lập; mối quan hệ tại từng giai đoạn thời gian được lưu trong `apartment_occupancies` (`start_date`, `end_date`).
-- **Toàn vẹn ACID và Chống Race Condition**: Các thao tác `create_household`, `change_head`, `deactivate_household`, `transfer_apartment` gói trọn biến động dữ liệu nhiều bảng (`households`, `apartment_occupancies`, `residents`, `users`, `vehicles`, `audit_logs`) trong một giao dịch; bắt `IntegrityError` để xử lý xung đột mã hoặc chiếm chỗ đồng thời thành lỗi nghiệp vụ `409`.
-- **No Hard Delete + Ràng buộc công nợ**: Không xóa vật lý căn hộ hay hộ gia đình; mọi thao tác ngừng quản lý hộ hoặc chuyển nhượng phải gọi `check_household_has_debt` kiểm tra các hóa đơn có `status IN ('UNPAID', 'PARTIAL')` hoặc `total_due > paid_amount` theo đúng cột `total_due` trong bảng `invoices` của `01_schema.sql`.
+- **Phân tách Căn hộ và Hộ (`T-01..T-03`)**: Bảng `apartments` lưu thuộc tính vật lý cố định (`code`, `address`, `floor`, `area_m2`, `status`); bảng `households` lưu hồ sơ Hộ độc lập; lịch sử cư trú theo giai đoạn lưu trong `apartment_occupancies` với khoảng nửa mở `[)` trên PostgreSQL cho phép chuyển nhượng trong cùng một ngày.
+- **Tách bạch Vai trò `BQT` vs `ACCOUNTANT` (SoD & `NFR-011`)**: Mọi thao tác ghi (`POST`, `PATCH`, `PUT`, `deactivate`, `transfer`) chỉ thuộc thẩm quyền **`BQT`**; **`ACCOUNTANT`** chỉ có quyền xem (`GET /apartments*`, `GET /households*`, `GET /households/{id}/credit`) phục vụ tính phí (không truy cập CCCD/dữ liệu nhân khẩu cá nhân theo `NFR-011`); `TREASURER` xem Số dư có qua `GET /households/{id}/credit`; `ADMIN` và `RESIDENT` bị chặn `403 FORBIDDEN` tại cụm `/apartments`, `/households` (`RESIDENT` sử dụng `/portal/*`).
+- **Chuyển nhượng nguyên tử 1 bước & Đóng gói liên đới**: Khi chuyển nhượng (`transfer`) hoặc ngừng quản lý hộ (`deactivate`), hệ thống thực hiện trọn vẹn trong một transaction ACID: đóng hồ sơ hộ cũ, nhân khẩu, tài khoản `RESIDENT`, xe (`vehicles`), **gói cước tiện ích (`utility_subscriptions`)**, miễn giảm (`fee_exemptions` $\rightarrow$ `REVOKED`) và đề nghị đang mở (`profile_change_requests` $\rightarrow$ `REJECTED`), bảo toàn toàn bộ lịch sử thu phí & cư trú.
+- **No Hard Delete & Audit Trail**: Không xóa vật lý căn hộ hay Hộ; mọi thao tác biến động đều ghi `audit_logs`.
 
 ### Công nghệ áp dụng
-- **Backend**: FastAPI (`routers/apartments.py`, `routers/households.py`), Pydantic (`schemas/apartment.py`, `schemas/household.py`), SQLAlchemy ORM (`Apartment`, `Household`, `ApartmentOccupancy`, `Resident`, `User`, `Role`, `AuditLog`).
-- **Database**: PostgreSQL 16 với bảng `apartments`, `households`, `apartment_occupancies` dùng exclusion constraint `EXCLUDE USING gist (apartment_id WITH =, daterange(start_date, end_date, '[)') WITH &&)` và unique index `ux_occupancy_household_current` (`end_date IS NULL`).
-- **Frontend**: `ApartmentsPage.tsx` tại route `/apartments`, `ApiClient`, `AuthContext` (`isAdmin`), tích hợp điều hướng URL từ thanh tìm kiếm Omnibox trên `Header`.
+- **Backend**: Python, FastAPI, Pydantic, SQLAlchemy ORM (`Apartment`, `Household`, `ApartmentOccupancy`, `Resident`, `User`, `Vehicle`, `UtilitySubscription`, `FeeExemption`, `ProfileChangeRequest`, `AuditLog`).
+- **Database**: PostgreSQL 15+ (`EXCLUDE USING gist (apartment_id WITH =, daterange(start_date, end_date, '[)') WITH &&)`, partial unique index `ux_occupancy_household_current`).
+- **Frontend**: React, TypeScript, màn hình `/apartments` (`ApartmentsPage`) phân quyền theo `BQT` (đọc/ghi) và `ACCOUNTANT` (chỉ xem).
 
 ### Danh sách User Story
 
 #### US-01
 
 ##### Mô tả nhu cầu
-Ban quản trị và Kế toán cần quản lý chính xác danh mục căn hộ theo tầng/diện tích, đồng thời Ban quản trị cần tiếp nhận hộ gia đình mới kèm chủ hộ và cấp tài khoản Cổng cư dân ban đầu để phục vụ quản lý cư dân và tính phí.
+Ban quản trị (`BQT`) cần tạo và quản lý hồ sơ Căn hộ và Hộ tách biệt, đồng thời tự động cấp tài khoản Cổng cư dân đại diện cho mỗi Hộ để tập trung dữ liệu thay cho các tệp Excel rời rạc.
 
 ##### Tiêu chí nghiệm thu
-- `GET /api/v1/apartments` cho phép `ADMIN`, `ACCOUNTANT` phân trang và lọc theo `floor`, `status`; `POST` và `PATCH` chỉ cho phép `ADMIN`.
-- Mã căn hộ `code` duy nhất (trùng trả `409 DUPLICATE_APARTMENT_CODE`), `floor >= 0`, `area_m2 > 0`.
-- `POST /api/v1/households` (`ADMIN`) kiểm tra `household_code` duy nhất (`409 DUPLICATE_HOUSEHOLD_CODE`); nếu có `apartment_id` phải đảm bảo căn hộ tồn tại và chưa có hộ đang cư trú hiện tại (`end_date IS NULL`, nếu trùng trả `409 APARTMENT_OCCUPIED`; lưu ý `households.py` hiện chưa kiểm tra thêm `apartment.status == "ACTIVE"`); kiểm tra không trùng `cccd` chủ hộ (`409 DUPLICATE_CCCD`).
-- Nếu payload `head` được cung cấp khi tạo hộ, Backend tạo `Resident` (`is_head = True`, `relationship_to_head = "CHỦ HỘ"`, `residence_status = "THUONG_TRU"`), gán tài khoản `RESIDENT` (`must_change_password = True`, mật khẩu tạm thời) và trả kèm `resident_account` trong `HouseholdCreated` (`201 Created`).
-- Giao diện `/apartments` hiển thị 2 tab Căn hộ và Hộ gia đình (`PAGE_SIZE = 20`), cho phép nhập `area_m2` dạng số thập phân, đồng bộ tham số Omnibox `?tab=&q=` và cho phép cả `ACCOUNTANT` tải đủ danh sách tầng để lọc căn hộ.
+- `AC-01.1`: Lưu tách biệt `apartments` và `households` (`T-01..T-03`, `D-06`); `POST /api/v1/apartments` (`BQT`) tạo căn hộ kèm `address` bắt buộc, `floor >= 0`, `area_m2 > 0`; `POST /api/v1/households` (`BQT`) tạo Hộ kèm chủ hộ (`is_head = True`, `relationship_to_head = "CHỦ HỘ"`), mở `apartment_occupancies`, tự động sinh tài khoản `RESIDENT` kèm mật khẩu tạm bắt buộc đổi ở lần đăng nhập đầu tiên (`D-12`) và trả `201 Created` (`HouseholdCreated` kèm `resident_account`).
+- `AC-01.2`: Từ chối và thông báo lỗi khi Mã căn hộ đã tồn tại (`409 DUPLICATE_APARTMENT_CODE`, thông báo `"Căn hộ đã tồn tại"`); `PATCH /apartments/{id}` chặn vô hiệu hóa căn hộ đang có hộ cư trú (`409 APARTMENT_OCCUPIED`).
+- `AC-01.3`: Bắt buộc nhập đủ các trường quy định (`code`, `address`, `floor`, `area_m2` ở Căn hộ; `household_code`, `apartment_id`, `contact_phone`, thông tin `head` gồm `full_name`, `date_of_birth`, `gender`, `permanent_address`, `cccd` hoặc `no_cccd_reason` theo `D-08` ở Hộ — bỏ trống/sai báo lỗi ngay tại trường bị thiếu trên UI và trả `400 VALIDATION_ERROR`). Kiểm tra căn hộ đang `ACTIVE` và chưa có hộ ở (`409 APARTMENT_OCCUPIED`), kiểm tra trùng `cccd` chủ hộ (`409 DUPLICATE_CCCD` trả kèm Mã căn hộ đang giữ trong `details` theo `AC-05.2`).
 
 #### US-02
 
 ##### Mô tả nhu cầu
-Ban quản trị cần cập nhật thông tin liên hệ hộ gia đình, thay đổi chủ hộ đại diện hợp lệ và đóng hồ sơ hộ khi cư dân chuyển đi hoàn toàn mà vẫn bảo toàn dữ liệu tài chính và lịch sử cư trú.
+`BQT` cần cập nhật thông tin liên hệ hộ, đổi chủ hộ nội bộ trong khi giữ nguyên công nợ & Số dư có, hoặc thực hiện chuyển nhượng căn hộ sang hộ mới sau khi tất toán công nợ và Số dư có.
 
 ##### Tiêu chí nghiệm thu
-- `PATCH /api/v1/households/{id:int}` (`ADMIN`) cập nhật `contact_phone`, `contact_email`, `note`.
-- `PUT /api/v1/households/{id:int}/head` (`ADMIN`) kiểm tra hộ không nợ phí (`409 DEBT_NOT_SETTLED`), nhân khẩu mới thuộc cùng hộ và không bị xóa/chuyển đi/qua đời, hạ cờ `is_head` của chủ hộ cũ (chuyển `relationship_to_head` từ `"CHỦ HỘ"` sang `"THÀNH VIÊN"`), đặt `is_head = True` và `relationship_to_head = "CHỦ HỘ"` cho chủ hộ mới, cập nhật `full_name`/`phone`/`email` sang tài khoản `User` gắn hộ và ghi `AuditLog (CHANGE_HEAD)`.
-- `POST /api/v1/households/{id:int}/deactivate` (`ADMIN`) bắt buộc có `reason`; kiểm tra hộ chưa tất toán công nợ thì chặn `409 DEBT_NOT_SETTLED`; ngược lại chuyển `household.status = "INACTIVE"`, đóng `apartment_occupancies.end_date = max(today, start_date)`, khóa tài khoản `User` liên kết (`is_active = False`), chuyển các phương tiện đang hoạt động sang `INACTIVE`, và ghi `AuditLog (DEACTIVATE_HOUSEHOLD)`.
+- `AC-02.1`: `PATCH /api/v1/households/{id}` (`BQT`) cập nhật `contact_phone`, `contact_email`, `note` và ghi `AuditLog (UPDATE_HOUSEHOLD)`.
+- `AC-02.2`: `PUT /api/v1/households/{id}/head` (`BQT`) cho phép đổi chủ hộ nội bộ khi hộ đang `ACTIVE` có $\ge 2$ nhân khẩu hoạt động thuộc hộ (`'THUONG_TRU'` hoặc `'TAM_VANG'` theo ràng buộc `ux_residents_one_head`, loại trừ đã rời/`is_deleted`; vi phạm trả `409 INVALID_HEAD_CANDIDATE`, `HOUSEHOLD_INACTIVE`); **không** chặn vì công nợ (`BỎ DEBT_NOT_SETTLED`), giữ nguyên công nợ & Số dư có (`D-06`), hỗ trợ `member_relationship_updates` và nhắc rà soát quan hệ các nhân khẩu còn lại, cập nhật thông tin người đại diện tài khoản `RESIDENT` (`D-12`) và ghi `AuditLog (CHANGE_HEAD)`.
+- `AC-02.3`: Chuyển nhượng căn hộ 1 bước (`POST /api/v1/households/{id}/transfer`, `BQT`) đóng toàn bộ dữ liệu hoạt động của hộ cũ (hộ, nhân khẩu, tài khoản `RESIDENT`, xe, `utility_subscriptions`, hồ sơ `temporary_residences`/`temporary_absences` đang `ACTIVE` $\rightarrow$ `ENDED`, miễn giảm `REVOKED`, đề nghị đang mở `REJECTED`), giữ nguyên Mã căn hộ, diện tích và lịch sử thu phí của căn hộ, đồng thời tạo Hộ mới kèm chủ hộ và tài khoản `RESIDENT` mới (`200 OK HouseholdCreated`).
+- `AC-02.4`: Chặn chuyển nhượng (`409 DEBT_NOT_SETTLED`, `D-06`) nếu hộ nguồn còn công nợ phí bắt buộc chưa tất toán (`> 0`) hoặc còn Số dư có (`credit_balance > 0`), yêu cầu tất toán trước khi chuyển nhượng.
 
 #### US-03
 
 ##### Mô tả nhu cầu
-Ban quản trị cần thực hiện thủ tục chuyển nhượng căn hộ từ hộ gia đình đang ở sang hộ gia đình nhận chuyển nhượng theo ngày hiệu lực chính xác mà không làm mất lịch sử của hộ cũ hay căn hộ.
+`BQT` cần ngừng quản lý một Hộ mà không xóa vật lý dữ liệu khi căn hộ không còn thuộc diện thu phí, bảo toàn lịch sử đóng phí và cư trú của căn hộ.
 
 ##### Tiêu chí nghiệm thu
-- `POST /api/v1/households/{id:int}/transfer` (`ADMIN`) kiểm tra hộ nguồn đang gắn occupancy mở (`409 HOUSEHOLD_HAS_NO_APARTMENT`), kiểm tra công nợ hộ nguồn chưa thanh toán (`409 DEBT_NOT_SETTLED`), kiểm tra hộ nhận chuyển nhượng tồn tại, khác hộ nguồn, đang `ACTIVE` và chưa có occupancy hiện tại (`409 APARTMENT_OCCUPIED`).
-- Kiểm tra `effective_date >= current_occupancy.start_date` (`400 VALIDATION_ERROR`).
-- Thực hiện trong 1 transaction ACID: đóng bản ghi `ApartmentOccupancy` của hộ nguồn (`end_date = effective_date`, `end_reason`), tạo bản ghi `ApartmentOccupancy` mới cho `new_household_id` (`start_date = effective_date`), hỗ trợ chuyển nhượng trong cùng một ngày (`start_date == effective_date`) không bị lỗi exclusion constraint trong PostgreSQL, ghi `AuditLog (TRANSFER_APARTMENT)` và trả về đối tượng `Household` của hộ nhận chuyển nhượng (`new_household`).
+- `AC-03.1`: `POST /api/v1/households/{id}/deactivate` (`BQT`, bắt buộc `reason`, áp dụng khi căn hộ không còn thuộc diện thu phí — có thể kết hợp ngừng căn hộ qua `PATCH /apartments/{id}` sau khi ngừng hộ) chuyển trạng thái Hộ sang `INACTIVE`, loại khỏi kỳ thu mới, đóng `apartment_occupancies`, khóa tài khoản `RESIDENT`, ngừng nhân khẩu, phương tiện, `utility_subscriptions`, hồ sơ `temporary_residences`/`temporary_absences` đang `ACTIVE` $\rightarrow$ `ENDED`, miễn giảm (`REVOKED`) và đề nghị đang mở (`REJECTED`); giữ nguyên toàn bộ lịch sử hóa đơn/biên lai/cư trú và ghi `AuditLog (DEACTIVATE_HOUSEHOLD)`. Trả `409 ALREADY_INACTIVE` nếu hộ đã ngừng quản lý trước đó.
+- `AC-03.2`: Nếu hộ còn công nợ phí bắt buộc (`confirm_with_debt = false`) hoặc còn Số dư có (`confirm_with_balance = false`), trả `409 DEBT_CONFIRMATION_REQUIRED` kèm số tiền công nợ và Số dư có còn lại trong `details` để cảnh báo và yêu cầu xác nhận trước khi quyết định.
+- `AC-03.3`: Khi xác nhận tiếp tục (`confirm_with_debt = true` / `confirm_with_balance = true` tùy trường hợp), hệ thống chuyển Hộ sang `INACTIVE` và bảo toàn số dư công nợ lịch sử để đối chiếu.
 
 ### Đặc tả Use Case
 
 #### UC-01
 
 ##### Tác nhân
-Quản trị viên (`ADMIN`), Kế toán (`ACCOUNTANT` — chỉ xem).
+Ban quản trị (`BQT`), Kế toán (`ACCOUNTANT` — chỉ xem).
 
 ##### Luồng xử lý chính
-1. Quản trị viên mở `/apartments`, chuyển đổi giữa tab `Danh sách Căn hộ ({aptTotal})` và tab `Danh sách Hộ gia đình ({hhTotal})`.
-2. Để tạo căn hộ mới: bấm `Thêm căn hộ mới`, nhập `code`, `floor`, `area_m2` (hỗ trợ thập phân qua state chuỗi), `note`, gọi `POST /api/v1/apartments`.
-3. Để tiếp nhận hộ mới: bấm `Khai báo hộ gia đình`, nhập `household_code`, chọn `apartment_id` đang trống (tùy chọn), thông tin liên hệ và thông tin chủ hộ (`full_name`, `date_of_birth`, `gender`, `cccd`, `phone`, `email`).
-4. Backend kiểm tra trùng mã hộ, tình trạng trống của căn hộ, trùng CCCD; lưu `Household`, `ApartmentOccupancy` (nếu có `apartment_id`), `Resident` chủ hộ và tìm hoặc tạo `Role` `"RESIDENT"` (không gán cứng `id=4` để tương thích PostgreSQL `IDENTITY`) rồi sinh `User` cư dân.
-5. Backend trả `201 Created` `HouseholdCreated` kèm `resident_account`; Frontend hiển thị thông tin tài khoản cấp mới và reset toàn bộ form (gồm cả `headDob` và `headGender`).
+1. Người dùng truy cập màn hình Quản lý Căn hộ & Hộ (`/apartments`).
+2. `BQT` chọn thêm/cập nhật căn hộ (`code`, `address`, `floor`, `area_m2`, `status`) hoặc khai báo Hộ mới (`household_code`, `apartment_id`, `occupancy_start_date`, liên hệ, thông tin chủ hộ kèm `permanent_address` và `cccd` hoặc `no_cccd_reason`).
+3. Hệ thống kiểm tra hợp lệ dữ liệu đầu vào, trạng thái hoạt động & tình trạng trống của căn hộ, trùng Mã căn hộ/mã hộ/CCCD; lưu đồng bộ `Household`, `ApartmentOccupancy`, `Resident` chủ hộ và tài khoản `User (RESIDENT)` kèm mật khẩu tạm thời; ghi `AuditLog`.
+4. Trả `201 Created` `HouseholdCreated` kèm `resident_account` để `BQT` bàn giao thông tin đăng nhập cho Hộ.
 
 ##### Ngoại lệ
-- Trùng mã căn hộ $\rightarrow$ `409 DUPLICATE_APARTMENT_CODE`; diện tích `<= 0` hoặc tầng `< 0` $\rightarrow$ `400 VALIDATION_ERROR`.
-- Trùng mã hộ $\rightarrow$ `409 DUPLICATE_HOUSEHOLD_CODE`; căn hộ đã có hộ ở $\rightarrow$ `409 APARTMENT_OCCUPIED`; trùng CCCD $\rightarrow$ `409 DUPLICATE_CCCD`.
+- Thiếu trường bắt buộc (`address`, `permanent_address`, diện tích `<= 0`, tầng `< 0`...) hoặc gán căn hộ đang ở trạng thái `INACTIVE` $\rightarrow$ `400 VALIDATION_ERROR` kèm thông báo theo trường.
+- Trùng Mã căn hộ $\rightarrow$ `409 DUPLICATE_APARTMENT_CODE`; vô hiệu hóa căn hộ đang có người ở hoặc gán căn hộ đang có hộ ở $\rightarrow$ `409 APARTMENT_OCCUPIED`.
+- Trùng mã hộ $\rightarrow$ `409 DUPLICATE_HOUSEHOLD_CODE`; trùng CCCD chủ hộ $\rightarrow$ `409 DUPLICATE_CCCD` (kèm Mã căn hộ đang giữ trong `details`).
 
 #### UC-02
 
 ##### Tác nhân
-Quản trị viên (`ADMIN`).
+Ban quản trị (`BQT`).
 
 ##### Luồng xử lý chính
-1. Tại tab `Danh sách Hộ gia đình` trên `ApartmentsPage`, quản trị viên chọn `Sửa thông tin hộ` (`PATCH /api/v1/households/{id:int}`), `Đổi chủ hộ` hoặc `Ngừng quản lý hộ`.
-2. Khi `Đổi chủ hộ`: Frontend tải danh sách nhân khẩu hợp lệ (`!is_deleted` và `THUONG_TRU`/`TAM_VANG`), gửi `PUT /api/v1/households/{id:int}/head` gồm `new_head_resident_id`, `effective_date`, `reason`.
-3. Backend kiểm tra không còn công nợ chưa tất toán, chuyển cờ `is_head` sang nhân khẩu mới, đồng bộ tên/SĐT/email sang tài khoản `User` của hộ và ghi `AuditLog (CHANGE_HEAD)`.
-4. Khi `Ngừng quản lý hộ`: quản trị viên nhập `reason`, gửi `POST /api/v1/households/{id:int}/deactivate`; Backend kiểm tra công nợ, khóa hộ (`INACTIVE`), đóng occupancy, khóa tài khoản `User` và phương tiện thuộc hộ, ghi `AuditLog (DEACTIVATE_HOUSEHOLD)`.
+1. Tại danh sách Hộ, `BQT` chọn Sửa liên hệ (`PATCH /households/{id}`), Đổi chủ hộ (`PUT /households/{id}/head`) hoặc Chuyển nhượng căn hộ 1 bước (`POST /households/{id}/transfer`).
+2. Khi Đổi chủ hộ: chọn ứng viên thuộc hộ ($\ge 2$ nhân khẩu hợp lệ), nhập ngày hiệu lực `effective_date`, lý do và bảng cập nhật quan hệ các nhân khẩu còn lại (`member_relationship_updates` nếu thay đổi). Backend xác minh hộ `ACTIVE`, giữ nguyên công nợ & Số dư có, cập nhật thông tin đại diện tài khoản `RESIDENT`, ghi `AuditLog (CHANGE_HEAD)` và nhắc rà soát quan hệ nhân khẩu.
+3. Khi Chuyển nhượng căn hộ 1 bước: `BQT` nhập `effective_date`, `reason` (tùy chọn) và thông tin hộ mới (`new_household`: `household_code`, `contact_phone`, `head`...). Backend khóa dữ liệu hộ nguồn, kiểm tra có căn hộ hiện tại, công nợ bắt buộc $= 0$ và `credit_balance = 0`, kiểm tra `effective_date >= current_occupancy.start_date`; trong 1 transaction ACID đóng toàn bộ thực thể hoạt động của hộ cũ (gồm `utility_subscriptions`), mở Hộ mới + chủ hộ + occupancy mới + tài khoản `RESIDENT` mới, ghi `AuditLog (TRANSFER_APARTMENT)` và trả `HouseholdCreated`.
 
 ##### Ngoại lệ
-- Hộ còn hóa đơn ở trạng thái `UNPAID`/`PARTIAL` hoặc `total_due > paid_amount` $\rightarrow$ trả `409 DEBT_NOT_SETTLED`.
-- Lý do ngừng quản lý trống $\rightarrow$ `400 VALIDATION_ERROR`.
+- Hộ đã `INACTIVE` $\rightarrow$ `409 HOUSEHOLD_INACTIVE`; chưa gắn căn hộ khi chuyển nhượng $\rightarrow$ `409 HOUSEHOLD_HAS_NO_APARTMENT`.
+- Hộ chỉ có 1 nhân khẩu hoặc ứng viên không thuộc hộ / đã rời / đã xóa mềm $\rightarrow$ `409 INVALID_HEAD_CANDIDATE`.
+- Chuyển nhượng khi còn công nợ phí bắt buộc hoặc Số dư có $> 0$ $\rightarrow$ `409 DEBT_NOT_SETTLED`.
+- Trùng mã hộ mới hoặc trùng CCCD chủ hộ mới $\rightarrow$ `409 DUPLICATE_HOUSEHOLD_CODE` / `DUPLICATE_CCCD`.
+- `effective_date < current_occupancy.start_date` $\rightarrow$ `400 VALIDATION_ERROR`.
 
 #### UC-03
 
 ##### Tác nhân
-Quản trị viên (`ADMIN`).
+Ban quản trị (`BQT`).
 
 ##### Luồng xử lý chính
-1. Quản trị viên chọn `Chuyển nhượng` trên dòng hộ gia đình đang cư trú tại một căn hộ.
-2. Trong modal chuyển nhượng, chọn hộ nhận chuyển nhượng đang `ACTIVE` (`transferTargetHhId`), ngày hiệu lực (`transferDate`) và lý do chuyển nhượng.
-3. Frontend gửi `POST /api/v1/households/{id:int}/transfer`.
-4. Backend kiểm tra hộ nguồn có căn hộ hiện tại, kiểm tra công nợ chưa thanh toán của hộ nguồn, kiểm tra hộ nhận không bị trùng căn hộ, đóng occupancy cũ (`end_date = effective_date`), mở occupancy mới (`start_date = effective_date`), ghi `AuditLog (TRANSFER_APARTMENT)` và commit.
+1. Khi căn hộ không còn thuộc diện thu phí, `BQT` chọn **Ngừng quản lý hộ (`POST /households/{id}/deactivate`)** và nhập `reason` bắt buộc (kèm cờ xác nhận nếu có cảnh báo).
+2. Backend kiểm tra số dư công nợ và Số dư có; nếu còn số dư mà chưa xác nhận thì trả `409 DEBT_CONFIRMATION_REQUIRED` kèm số tiền công nợ và Số dư có trong `details` để cảnh báo; khi xác nhận đủ sẽ chuyển hộ sang `INACTIVE`, đóng occupancy và các thực thể liên kết (nhân khẩu, tài khoản `RESIDENT`, phương tiện, `utility_subscriptions`, miễn giảm `REVOKED`, đề nghị `REJECTED`), ghi `AuditLog (DEACTIVATE_HOUSEHOLD)`.
 
 ##### Ngoại lệ
-- Hộ nguồn chưa gắn căn hộ nào $\rightarrow$ `409 HOUSEHOLD_HAS_NO_APARTMENT`.
-- Hộ nguồn còn nợ chưa tất toán $\rightarrow$ `409 DEBT_NOT_SETTLED`.
-- Hộ nhận không tồn tại $\rightarrow$ `404 NOT_FOUND`; hộ nhận đã gắn căn hộ khác hoặc trùng hộ nguồn hoặc `INACTIVE` $\rightarrow$ `409 APARTMENT_OCCUPIED` / `400 VALIDATION_ERROR`.
-- `effective_date < current_occupancy.start_date` $\rightarrow$ `400 VALIDATION_ERROR`.
+- Hộ đã ở trạng thái `INACTIVE` $\rightarrow$ `409 ALREADY_INACTIVE`.
+- Thiếu `reason` $\rightarrow$ `400 VALIDATION_ERROR`.
 
 ### Sơ đồ hoạt động
 
 ```mermaid
 flowchart TD
-    A[ADMIN chon Chuyen nhuong can ho] --> B[POST api v1 households id transfer]
-    B --> C{Ho nguon co occupancy hien tai}
-    C -- Khong --> D[Tra 409 HOUSEHOLD_HAS_NO_APARTMENT]
-    C -- Co --> E{Ho nguon con cong no chua tat toan}
-    E -- Co --> F[Tra 409 DEBT_NOT_SETTLED]
-    E -- Khong --> G{Ho nhan ACTIVE va chua co can ho}
-    G -- Khong --> H[Tra 400 hoac 409 APARTMENT_OCCUPIED]
-    G -- Co --> I{effective_date hop le}
-    I -- Nho hon start_date --> J[Tra 400 VALIDATION_ERROR]
-    I -- Hop le --> K[Dong occupancy cu end_date = effective_date]
-    K --> L[Mo occupancy moi start_date = effective_date]
-    L --> M[Ghi AuditLog TRANSFER_APARTMENT va tra Household ho nhan]
+    A[BQT chon Chuyen nhuong can ho 1 buoc] --> B[POST api v1 households id transfer]
+    B --> C{Ho nguon ACTIVE va dang o can ho}
+    C -- Khong --> D[409 HOUSEHOLD_INACTIVE / HOUSEHOLD_HAS_NO_APARTMENT]
+    C -- Co --> E{No phi bat buoc = 0 va Credit = 0}
+    E -- Khong --> F[409 DEBT_NOT_SETTLED]
+    E -- Co --> G{effective_date >= start_date va ho moi hop le}
+    G -- Khong --> H[400 VALIDATION_ERROR / 409 DUPLICATE]
+    G -- Co --> I[Dong ho cu + cu dan + tai khoan + xe + utility_subscriptions + mien giam + de nghi]
+    I --> J[Tao ho moi + chu ho + occupancy moi + tai khoan RESIDENT moi]
+    J --> K[Ghi AuditLog TRANSFER_APARTMENT va tra HouseholdCreated]
 ```
 
 ### Dữ liệu xử lý
-- **`apartments`**: `id`, `code` (unique), `floor` (`SmallInteger >= 0`), `area_m2` (`Numeric(8,2) > 0`), `status` (`ACTIVE`, `INACTIVE`), `note`, `created_at`, `updated_at`.
+- **`apartments`**: `id`, `code` (unique), `address` (`NOT NULL`), `floor` ($\ge 0$), `area_m2` ($> 0$), `status` (`ACTIVE`, `INACTIVE`), `note`, `created_at`, `updated_at`.
 - **`households`**: `id`, `household_code` (unique), `status` (`ACTIVE`, `INACTIVE`), `contact_phone`, `contact_email`, `note`, `created_at`, `updated_at`.
-- **`apartment_occupancies`**: `id`, `apartment_id` (FK `apartments.id`), `household_id` (FK `households.id`), `start_date`, `end_date` (`NULL` nếu đang cư trú), `end_reason`, `created_at`; ràng buộc `EXCLUDE USING gist (apartment_id WITH =, daterange(start_date, end_date, '[)') WITH &&)`.
-- **`residents`** (liên quan tạo chủ hộ và đổi chủ hộ): `id`, `household_id`, `full_name`, `date_of_birth`, `gender`, `cccd`, `phone`, `email`, `relationship_to_head`, `is_head`, `residence_status`, `is_deleted`.
+- **`apartment_occupancies`**: `id`, `apartment_id`, `household_id`, `start_date`, `end_date` (`NULL` nếu đang ở), `end_reason`, GIST `[)`.
+- **Thực thể đóng đồng bộ khi `transfer` / `deactivate`**: `residents`, `users` (`RESIDENT`), `vehicles`, `utility_subscriptions`, `temporary_residences`, `temporary_absences`, `fee_exemptions`, `profile_change_requests`.
 
 ### Hợp đồng API
-Tuân thủ đặc tả tại [docs/openapi.yaml](../../openapi.yaml) và [docs/API_CONTRACT.md](../../API_CONTRACT.md):
-- `GET /api/v1/apartments` (`ADMIN`, `ACCOUNTANT`): Query `page`, `page_size`, `floor`, `status` $\rightarrow$ `200 OK` `ApartmentPage`.
-- `POST /api/v1/apartments` (`ADMIN`): Body `ApartmentCreate` $\rightarrow$ `201 Created` `Apartment`; lỗi `409 DUPLICATE_APARTMENT_CODE`.
-- `GET /api/v1/apartments/{id:int}` (`ADMIN`, `ACCOUNTANT`): Trả `200 OK` `Apartment`; `404 NOT_FOUND`.
-- `PATCH /api/v1/apartments/{id:int}` (`ADMIN`): Body `ApartmentUpdate` $\rightarrow$ `200 OK` `Apartment`.
-- `GET /api/v1/households` (`ADMIN`, `ACCOUNTANT`): Query `page`, `page_size`, `q`, `status` $\rightarrow$ `200 OK` `HouseholdPage`.
-- `POST /api/v1/households` (`ADMIN`): Body `HouseholdCreate` $\rightarrow$ `201 Created` `HouseholdCreated`.
-- `GET /api/v1/households/{id:int}` (`ADMIN`, `ACCOUNTANT`): Trả `200 OK` `Household`.
-- `PATCH /api/v1/households/{id:int}` (`ADMIN`): Body `HouseholdUpdate` $\rightarrow$ `200 OK` `Household`.
-- `POST /api/v1/households/{id:int}/deactivate` (`ADMIN`): Body `HouseholdDeactivate` $\rightarrow$ `200 OK` `Household`; `409 DEBT_NOT_SETTLED`.
-- `POST /api/v1/households/{id:int}/transfer` (`ADMIN`): Body `HouseholdTransferRequest` $\rightarrow$ `200 OK` `Household` (trả về hồ sơ của hộ nhận chuyển nhượng `new_household`); `409 HOUSEHOLD_HAS_NO_APARTMENT`, `409 DEBT_NOT_SETTLED`, `409 APARTMENT_OCCUPIED`.
-- `PUT /api/v1/households/{id:int}/head` (`ADMIN`): Body `HouseholdChangeHead` $\rightarrow$ `200 OK` `Household`; `409 DEBT_NOT_SETTLED`.
-
-**Ghi chú độ lệch Hợp đồng API (`docs/openapi.yaml` / `docs/API_CONTRACT.md`)**:
-- `PUT /api/v1/households/{id}/head` (`changeHouseholdHead`): Tài liệu `docs/openapi.yaml` và `docs/API_CONTRACT.md` gán endpoint này vào `US-05` và chưa khai báo `409 DEBT_NOT_SETTLED`, trong khi `Plan.pdf`, `PRODUCT_BACKLOG.md`, `SPRINT_1.md` và mã nguồn `routers/households.py` xếp vào `US-02` kèm kiểm tra trả `409 DEBT_NOT_SETTLED`.
+Tuân thủ đầy đủ đặc tả tại [docs/openapi.yaml](../../openapi.yaml):
+- `GET /api/v1/apartments` (`BQT`, `ACCOUNTANT`): `200 OK` `ApartmentPage`.
+- `POST /api/v1/apartments` (`BQT`): `ApartmentCreate` (`address` bắt buộc) $\rightarrow$ `201 Created` `Apartment`; `409 DUPLICATE_APARTMENT_CODE`.
+- `GET /api/v1/apartments/{id}` (`BQT`, `ACCOUNTANT`): `200 OK` `Apartment`; `404`.
+- `PATCH /api/v1/apartments/{id}` (`BQT`): `ApartmentUpdate` $\rightarrow$ `200 OK` `Apartment`; `409 APARTMENT_OCCUPIED`.
+- `GET /api/v1/households` (`BQT`, `ACCOUNTANT`): `200 OK` `HouseholdPage`.
+- `POST /api/v1/households` (`BQT`): `HouseholdCreate` $\rightarrow$ `201 Created` `HouseholdCreated`; `409 DUPLICATE_HOUSEHOLD_CODE`, `APARTMENT_OCCUPIED`, `DUPLICATE_CCCD`.
+- `GET /api/v1/households/{id}` (`BQT`, `ACCOUNTANT`): `200 OK` `Household`.
+- `PATCH /api/v1/households/{id}` (`BQT`): `HouseholdUpdate` $\rightarrow$ `200 OK` `Household`.
+- `POST /api/v1/households/{id}/deactivate` (`BQT`): `HouseholdDeactivate` (`reason`, `confirm_with_debt`, `confirm_with_balance`) $\rightarrow$ `200 OK` `Household`; `409 DEBT_CONFIRMATION_REQUIRED`, `ALREADY_INACTIVE`.
+- `POST /api/v1/households/{id}/transfer` (`BQT`): `HouseholdTransferRequest` (`new_household`, `effective_date`, `reason`) $\rightarrow$ `200 OK` `HouseholdCreated`; `409 DEBT_NOT_SETTLED`, `HOUSEHOLD_HAS_NO_APARTMENT`, `HOUSEHOLD_INACTIVE`, `DUPLICATE_HOUSEHOLD_CODE`, `DUPLICATE_CCCD`.
+- `PUT /api/v1/households/{id}/head` (`BQT`): `HouseholdChangeHead` (`new_head_resident_id`, `effective_date`, `reason`, `member_relationship_updates`) $\rightarrow$ `200 OK` `Household`; `409 INVALID_HEAD_CANDIDATE`, `HOUSEHOLD_INACTIVE`.
+- `GET /api/v1/households/{id}/credit` (`BQT`, `ACCOUNTANT`, `TREASURER`): `200 OK` `HouseholdCredit`.
 
 ### Thiết kế giao diện
-- **Trang Căn hộ Hộ gia đình (`/apartments` — `ApartmentsPage.tsx`)**: Quyền truy cập `['ADMIN', 'ACCOUNTANT']`, thao tác ghi hiển thị theo `isAdmin`.
-- **Tab `Danh sách Căn hộ ({aptTotal})`**: Tìm kiếm mã căn (tìm trên toàn bộ danh sách `allApartments` khi đã tải), lọc tầng (tải đủ cho cả `ADMIN` và `ACCOUNTANT`) và lọc trạng thái, phân trang `PAGE_SIZE = 20`, modal `Thêm căn hộ mới` / sửa căn hộ nhập diện tích dạng chuỗi số thực.
-- **Tab `Danh sách Hộ gia đình ({hhTotal})`**: Ô tìm kiếm debounce `300ms`, đồng bộ tham số `?tab=&q=` từ thanh tìm kiếm nhanh Omnibox (đã tách tiền tố hiển thị), modal `Khai báo hộ gia đình` kèm chủ hộ (`createdHhResult` hiển thị tài khoản cư dân cấp tự động và reset đầy đủ `headDob`/`headGender`), modal sửa thông tin hộ, modal đổi chủ hộ tải danh sách nhân khẩu ứng viên, modal chuyển nhượng căn hộ và modal ngừng quản lý hộ.
+- **Trang Quản lý Căn hộ & Hộ (`/apartments` — `ApartmentsPage`)**: Phân quyền `BQT` (đọc/ghi) và `ACCOUNTANT` (chỉ xem — ẩn toàn bộ nút tạo/sửa/đổi chủ hộ/chuyển nhượng/ngừng hộ; tuân thủ `NFR-011` không hiển thị dữ liệu CCCD/nhân khẩu nhạy cảm).
+- **Tab Căn hộ**: Lọc theo tầng, trạng thái, tìm Mã căn hộ (`PAGE_SIZE = 20`), form tạo/sửa bắt buộc `address`, giữ `code` chỉ đọc khi sửa, nhập `area_m2` hỗ trợ số thập phân và hiển thị thông báo `"Căn hộ đã tồn tại"` khi trùng Mã căn hộ.
+- **Tab Hộ**: Tìm kiếm, lọc trạng thái (`PAGE_SIZE = 20`), modal Tạo hộ nhập đủ thông tin chủ hộ (`D-08`) kèm báo lỗi theo từng trường thiếu và hiển thị tài khoản Cư dân cấp tự động một lần; modal Đổi chủ hộ kèm bảng cập nhật quan hệ các nhân khẩu còn lại và thông báo nhắc `BQT` rà soát quan hệ; modal **Chuyển nhượng 1 bước** nhập trực tiếp thông tin hộ mới & chủ hộ mới và hiển thị tài khoản cấp mới; modal **Ngừng quản lý hộ** hiển thị hộp thoại xác nhận khi có cảnh báo `DEBT_CONFIRMATION_REQUIRED` (công nợ hoặc Số dư có).
 
 ### Tiêu chuẩn hoàn thành
-- 100% tiêu chí `AC-01.x`, `AC-02.x`, `AC-03.x` vượt qua kiểm thử tự động trong `test_us01_apartments_households.py`, `test_us02_household_management.py`, `test_us03_apartment_transfer.py` và `test_advanced_testing_sprint1.py`.
-- Đảm bảo không xóa cứng căn hộ/hộ gia đình, không cho phép chuyển nhượng hoặc ngừng hộ khi còn nợ và đảm bảo chuyển nhượng cùng ngày hoạt động ổn định trên PostgreSQL 16.
-- Frontend không còn lỗi TypeScript (`npx tsc --noEmit`).
+- Đạt 100% `AC-01.1..01.3`, `AC-02.1..02.4`, `AC-03.1..03.3` qua kiểm thử tự động và kiểm thử tích hợp PostgreSQL 15+ (cho GIST `[)`).
+- Đảm bảo không hard delete, `ACCOUNTANT` bị chặn `403` mọi thao tác ghi và `ADMIN`, `TREASURER` (trừ `GET /households/{id}/credit`), `RESIDENT` bị chặn `403` trên cụm `/apartments`, `/households`.
 
 ## Danh sách chỉnh sửa
 
-### v1.0
-
+### v1.0..v1.4
 #### Nội dung cũ
-- Chưa có đặc tả và thiết kế triển khai cho phân hệ quản lý Căn hộ, Hộ gia đình và Chuyển nhượng (`US-01`, `US-02`, `US-03`).
-
+Đặc tả ban đầu cho `US-01`, `US-02`, `US-03` theo vai trò `ADMIN`, `apartments` thiếu `address`, `PUT /head` chặn `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` của hộ tạo sẵn, `deactivate` chặn cứng công nợ bằng `DEBT_NOT_SETTLED`, còn note lệch OpenAPI và chi tiết biến UI/lỗi cũ.
 #### Nội dung mới
-- Thiết lập đặc tả nghiệp vụ và kiến trúc Backend ban đầu cho cụm Căn hộ Hộ gia đình (`US-01`, `US-02`, `US-03`) gồm `models/property.py`, `schemas/apartment.py`, `schemas/household.py`, `routers/apartments.py` và `routers/households.py`.
-- Xác định mô hình phân tách căn hộ vật lý (`apartments`) với hộ gia đình (`households`) thông qua lịch sử cư trú `apartment_occupancies`, cùng các luồng giao dịch ACID cho khai báo hộ mới, đổi chủ hộ (`PUT /api/v1/households/{id}/head`), ngừng quản lý hộ (`POST /api/v1/households/{id}/deactivate`) có kiểm tra công nợ và chuyển nhượng căn hộ (`POST /api/v1/households/{id}/transfer`).
+Thiết lập tách biệt căn hộ-hộ, GIST khoảng nửa mở `[)` cho chuyển nhượng cùng ngày và hoàn thiện luồng căn hộ/hộ trên giao diện.
 
-### v1.1
-
+### v2.0
 #### Nội dung cũ
-- Giao diện quản lý căn hộ mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa kết nối API Backend `/api/v1/apartments` và `/api/v1/households`.
-
+Đặc tả cũ gán quyền cho `ADMIN`, thiếu `address` trên căn hộ, chặn nợ khi đổi chủ hộ, tách chuyển nhượng thành 2 bước và chưa phản ánh đóng `utility_subscriptions` hay cảnh báo `confirm_with_balance` khi ngừng hộ.
 #### Nội dung mới
-- Xây dựng hoàn chỉnh trang `ApartmentsPage` (`/apartments`), tích hợp `ApiClient` kết nối thực tế tới các endpoint `/api/v1/apartments` và `/api/v1/households`, đồng bộ hiển thị dữ liệu trực tiếp từ máy chủ.
-
-### v1.2
-
-#### Nội dung cũ
-- Giao diện `/apartments` dùng state kiểu số nguyên làm mất ký tự thập phân khi nhập `area_m2`, thiếu thao tác sửa thông tin hộ và đổi chủ hộ trên UI, đồng thời route `/apartments` thiếu lớp bảo vệ `RoleRoute`.
-- Ràng buộc `EXCLUDE USING gist` trên bảng `apartment_occupancies` trong `database/01_schema.sql` sử dụng khoảng đóng `'[]'`, làm chặn thao tác chuyển nhượng trong cùng một ngày (`effective_date == start_date`).
-
-#### Nội dung mới
-- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04`: chuyển state nhập liệu `area_m2` sang chuỗi trên form để giữ giá trị thập phân, bổ sung modal sửa hộ và đổi chủ hộ trên `ApartmentsPage`, đồng thời gắn `RoleRoute(['ADMIN', 'ACCOUNTANT'])` bảo vệ tuyến đường.
-- Xử lý `BUG_DB_US_03_SAME_DAY_TRANSFER_05`: cập nhật `database/01_schema.sql` từ `'[]'` sang khoảng nửa mở `daterange(start_date, end_date, '[)')` để hỗ trợ chuyển nhượng cùng ngày (`effective_date == start_date`), thống nhất với điều kiện kiểm tra `req.effective_date < old_occupancy.start_date` trong `routers/households.py`.
-
-### v1.3
-
-#### Nội dung cũ
-- Hàm `check_household_has_debt` kiểm tra sai nhãn trạng thái `'PARTIALLY_PAID'`, `'OVERDUE'` thay vì `'PARTIAL'` theo `database/01_schema.sql`.
-- Thao tác tạo hộ mới gán cứng `Role(id=4)` gây xung đột `GENERATED ALWAYS AS IDENTITY` trên PostgreSQL; `apartments.py` và `households.py` thiếu bắt `IntegrityError` khi ghi đồng thời và thiếu `sanitize_ip_address`.
-
-#### Nội dung mới
-- Xử lý `BUG_BE_US_01_APARTMENT_DEBT_CHECK_04`: chuẩn hóa `check_household_has_debt` kiểm tra hóa đơn có `status IN ('UNPAID', 'PARTIAL')` hoặc `total_due > paid_amount` theo đúng cột bảng `invoices` trong `01_schema.sql`.
-- Thay thế gán cứng `Role(id=4)` bằng truy vấn hoặc khởi tạo `Role(code="RESIDENT")`, bổ sung bắt `IntegrityError` trả `409` cho thao tác tạo căn hộ/hộ trùng mã hoặc căn hộ đã có cư trú, và chuẩn hóa IP qua `sanitize_ip_address`.
-
-### v1.4
-
-#### Nội dung cũ
-- Tài khoản `ACCOUNTANT` không tải được bộ lọc tầng đầy đủ trên trang Căn hộ.
-- Điều hướng từ thanh tìm kiếm Omnibox giữ nguyên tiền tố chuỗi trong `?q=` làm rỗng kết quả; modal tạo hộ không reset ngày sinh và giới tính chủ hộ (`headDob`, `headGender`) sau khi lưu.
-
-#### Nội dung mới
-- Xử lý `BUG_FE_US_01_APARTMENT_FLOOR_SEARCH_02`: mở rộng quyền tải danh sách tầng căn hộ cho vai trò `ACCOUNTANT`, bóc tách tiền tố tìm kiếm Omnibox trong tham số `?tab=&q=`, reset đầy đủ `headDob`/`headGender` khi hoàn tất tạo hộ và hoàn thiện xem chi tiết hộ.
-- Rà soát chuẩn xác đặc tả trước nghiệm thu Sprint 1, bảo đảm đồng bộ với `docs/openapi.yaml`, lược đồ CSDL `01_schema.sql` và kết quả kiểm thử liên thông.
+Cập nhật đồng bộ 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): chuyển thẩm quyền ghi về **`BQT`** (`ACCOUNTANT` chỉ xem đúng phạm vi `NFR-011`, chặn `ADMIN`/`TREASURER`/`RESIDENT`), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), sắp xếp đúng nhãn `AC-01.1..01.2` và đưa Chuyển nhượng 1 bước về `US-02`/`UC-02` (`US-03` chỉ còn Ngừng quản lý hộ), bổ sung `apartments.address`, bỏ `DEBT_NOT_SETTLED` tại `PUT /head` (thêm `member_relationship_updates`, nhắc rà soát quan hệ, cập nhật đại diện `RESIDENT`), chuyển `POST /transfer` sang giao dịch nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate` dùng `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`), bổ sung đóng `utility_subscriptions` + `fee_exemptions (REVOKED)` + `profile_change_requests (REJECTED)` khi `transfer`/`deactivate`, mở `GET /credit` cho `BQT`, và ghi nhận 3 biên nghiệp vụ hoãn sau Sprint 4 (`v1.1`).

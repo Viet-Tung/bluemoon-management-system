@@ -1,36 +1,35 @@
 # Thiết kế Backend cụm Xác thực Bảo mật
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [AUTH_SECURITY.md](../../../specs/sprint_1/AUTH_SECURITY.md) (`v1.5`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [AUTH_SECURITY.md](../../../specs/sprint_1/AUTH_SECURITY.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Xác thực Bảo mật nằm tại lớp lõi `backend/app/core/`, `backend/app/models/user.py`, `backend/app/schemas/{common.py, system.py}`, `backend/app/services/backup_service.py`, `backend/app/routers/system.py` và điểm lắp ghép ứng dụng `backend/app/main.py` (riêng tệp `compose.yaml` ở gốc dự án thuộc hạ tầng Cơ sở dữ liệu do `Database Specialist` quản trị cùng `database/01_schema.sql`; Backend kết nối tới PostgreSQL 16 qua `Settings.DATABASE_URL` và `.env`):
+Cụm Xác thực Bảo mật tổ chức thành các module lõi dùng chung (`core/`), mô hình dữ liệu (`models/user.py`), lược đồ API (`schemas/{common.py, system.py}`), dịch vụ sao lưu/phục hồi (`services/backup_service.py`) và router hệ thống (`routers/system.py`):
 
 ```text
 backend/app/
-├── main.py                       # FastAPI app, CORS, exception handlers, /health, router mounts
+├── main.py                       # FastAPI app, CORS, global exception handlers, /api/v1/health, router mounts (chỉ tiền tố /api/v1)
 ├── core/
-│   ├── config.py                 # Settings nạp .env gốc -> backend/.env (override=False)
-│   ├── database.py               # engine, SessionLocal, get_db(), get_db_context()
-│   ├── security.py               # bcrypt, JWT HS256, token blacklist (_REVOKED_TOKENS), password strength
-│   └── rbac_middleware.py        # sanitize_ip_address, AppAPIException, get_current_user, require_roles, check_household_access
+│   ├── config.py                 # Settings (.env, JWT, bcrypt, backup dir, pg_dump/pg_restore, scheduler)
+│   ├── database.py               # Engine, SessionLocal, get_db() ACID session lifecycle
+│   ├── security.py               # Bcrypt, JWT HS256, revocation store, password policy, temp password generator
+│   └── rbac_middleware.py        # Chuẩn hóa IP INET, AppAPIException, get_current_user, require_roles, check_household_access
 ├── models/
-│   ├── base.py                   # Base (DeclarativeBase), TimestampMixin
-│   └── user.py                   # Role, User, AuditLog, BackupJob
+│   └── user.py                   # Role (5 vai trò), User, AuditLog, BackupPolicy, BackupJob (+ DocumentCounter)
 ├── schemas/
 │   ├── common.py                 # ErrorDetail, Error, PageMeta
-│   └── system.py                 # BackupStatus, BackupJob, BackupJobPage
+│   └── system.py                 # JobType, TriggerType, BackupStatus, BackupJob, BackupJobPage, BackupPolicy, BackupPolicyUpdate
 ├── services/
-│   └── backup_service.py         # create_backup_job, execute_pg_backup_job, run_scheduled_backup, cleanup_old_backups
+│   └── backup_service.py         # Lập lịch cron 02:00, backup/restore bất đồng bộ, dọn bản sao cũ, đồng bộ document_counters
 └── routers/
-    └── system.py                 # POST /api/v1/system/backups (202), GET /api/v1/system/backups (200)
+    └── system.py                 # /api/v1/system/backups*, /api/v1/system/backup-policy
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -50,9 +49,10 @@ classDiagram
         +int ACCOUNT_LOCKOUT_MINUTES
         +str BACKUP_DIR
         +str PG_DUMP_PATH
+        +str PG_RESTORE_PATH
     }
     class SecurityModule {
-        +revoke_token(token, exp)
+        +revoke_token(token, exp) void
         +is_token_revoked(token) bool
         +get_password_hash(password) str
         +verify_password(plain, hashed) bool
@@ -62,125 +62,105 @@ classDiagram
         +generate_secure_temporary_password(length) str
     }
     class RBACMiddleware {
-        +sanitize_ip_address(host) str
         +get_current_user(request, credentials, db) User
         +require_roles(allowed_roles) Callable
         +check_household_access(household_id, current_user, db, request) void
     }
-    class AuditLog {
-        +int id
-        +int user_id
-        +str action
-        +str entity_type
-        +str entity_id
-        +Dict old_value
-        +Dict new_value
-        +str reason
-        +str ip_address
-        +str user_agent
-        +datetime created_at
+    class BackupPolicy {
+        +str cron_schedule
+        +int retention_days
+        +str storage_target
+        +bool enabled
+        +datetime updated_at
     }
     class BackupJob {
         +int id
+        +str job_type
+        +str trigger_type
+        +int source_backup_id
         +str status
         +int requested_by
         +datetime requested_at
         +datetime finished_at
         +int size_bytes
-        +str file_path
+        +str storage_location
+        +datetime expires_at
         +str error_message
-        +datetime created_at
     }
     class BackupService {
-        +get_backup_schedule_info() Dict
-        +create_backup_job(db, requested_by) BackupJob
-        +cleanup_old_backups(db, retention_days) int
-        +run_scheduled_backup(db) BackupJob
+        +get_backup_policy(db) BackupPolicy
+        +update_backup_policy(db, payload, actor_id, request) BackupPolicy
+        +create_backup_job(db, requested_by, trigger_type) BackupJob
+        +create_restore_job(db, source_backup_id, requested_by) BackupJob
         +execute_pg_backup_job(job_id) void
+        +execute_pg_restore_job(job_id, prior) void
+        +sync_document_counters(db, prior) void
+        +cleanup_expired_backups(db) int
+    }
+    class SystemRouter {
+        +create_backup(request, background_tasks, current_user, db) BackupJob
+        +list_backups(page, page_size, status, current_user, db) BackupJobPage
+        +get_backup_job(id, current_user, db) BackupJob
+        +get_backup_policy(current_user, db) BackupPolicy
+        +update_backup_policy(req, request, current_user, db) BackupPolicy
+        +restore_backup(id, request, background_tasks, current_user, db) BackupJob
     }
     RBACMiddleware --> SecurityModule
-    RBACMiddleware --> AuditLog
+    SystemRouter --> BackupService
+    BackupService --> BackupPolicy
     BackupService --> BackupJob
 ```
 
-#### Settings
-
+#### Settings / Core Infrastructure
 ##### Thuộc tính
-- `APP_NAME`, `APP_ENV`, `APP_HOST`, `APP_PORT`, `DEBUG`, `API_V1_STR` (`/api/v1`), `CORS_ORIGINS`.
-- `DATABASE_URL`, `DB_POOL_SIZE` (`10`), `DB_MAX_OVERFLOW` (`20`), `DB_POOL_TIMEOUT` (`30`).
-- `JWT_SECRET`, `JWT_ALGORITHM` (`HS256`), `ACCESS_TOKEN_EXPIRE_MINUTES` (`480`), `BCRYPT_ROUNDS` (`12`), `MIN_PASSWORD_LENGTH` (`8`), `MAX_FAILED_LOGIN_ATTEMPTS` (`5`), `ACCOUNT_LOCKOUT_MINUTES` (`15`), `BACKUP_DIR`, `PG_DUMP_PATH`.
-
+- Nhóm biến cấu hình môi trường (`DATABASE_URL`, `JWT_SECRET`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `BCRYPT_ROUNDS`, `MIN_PASSWORD_LENGTH`, `MAX_FAILED_LOGIN_ATTEMPTS`, `ACCOUNT_LOCKOUT_MINUTES`, `BACKUP_DIR`, `PG_DUMP_PATH`, `PG_RESTORE_PATH`).
 ##### Phương thức
-- Tự động thực thi `load_dotenv(BASE_DIR.parent / ".env", override=False)` rồi `load_dotenv(BASE_DIR / ".env", override=False)` khi nạp module `core/config.py`.
+- Nạp biến môi trường từ `.env`, cấu hình connection pool CSDL đáp ứng tải đồng thời tối thiểu `20` người dùng (`NFR-010`) và các ngưỡng thời gian `NFR-005` (`<= 1s / 2s / 3s / 10s`), đồng thời cung cấp dependency `get_db()` bảo đảm mỗi HTTP request mở một session độc lập, tự rollback khi có ngoại lệ và đóng sau xử lý.
+- Điểm lắp ghép `main.py` gắn router thống nhất dưới tiền tố chuẩn `/api/v1` theo hợp đồng [openapi.yaml](../../../openapi.yaml).
+- Hỗ trợ cơ chế `Idempotency-Key` (`idempotency_keys`) và cấp số chứng từ nguyên tử `next_document_no` bằng row-level lock trên `document_counters` (`AC-46.2`, `NFR-008`).
 
-#### SecurityModule
-
+#### SecurityModule & RBACMiddleware
 ##### Thuộc tính
-- Cấu trúc bộ nhớ khóa luồng `_REVOKED_TOKENS` bảo vệ bởi `_REVOKED_LOCK` lưu các JWT đã đăng xuất cùng mốc hết hạn `exp`.
-
+- Kho lưu trữ JWT thu hồi theo thời hạn token (`revoke_token` / `is_token_revoked`) và bộ xử lý lỗi chuẩn hóa `AppAPIException` (`Error` dùng mã `UPPER_SNAKE_CASE`, `500 INTERNAL_ERROR`).
 ##### Phương thức
-- `_prune_revoked_tokens_locked(now_ts)`: dọn các token đã hết hạn khỏi bộ nhớ thu hồi.
-- `revoke_token(token, exp)`, `is_token_revoked(token)`: thu hồi và kiểm tra token khi xác thực.
-- `get_password_hash(password)`, `verify_password(plain_password, hashed_password)`: băm và kiểm tra mật khẩu bằng `bcrypt`.
-- `create_access_token(data, expires_delta)`, `decode_access_token(token)`: ký và giải mã token JWT `HS256`.
-- `validate_password_strength(password)`, `generate_secure_temporary_password(length)`: kiểm tra độ mạnh mật khẩu (`>= 8` ký tự, chữ hoa, chữ thường, chữ số) và sinh mật khẩu tạm an toàn.
+- Bảo mật mật khẩu & đường truyền (`AC-44.1`, `AC-44.3`): băm `bcrypt` cost $\ge 12$, chính sách mật khẩu tối thiểu `8` ký tự gồm chữ và số (`^(?=.*[A-Za-z])(?=.*\d).{8,}$`), tuyệt đối không lưu hoặc ghi mật khẩu rõ vào `audit_logs`/log ứng dụng, vận hành sau kênh HTTPS/TLS.
+- `get_current_user`: giải mã JWT, kiểm tra blacklist thu hồi, truy vấn trực tiếp bảng `users` + `roles` (đảm bảo đổi vai trò có hiệu lực ngay lập tức), trả `403 ADMIN_LOCKED` hoặc thu hồi phiên nếu tài khoản đã bị khóa.
+- `require_roles(*allowed_roles)`: kiểm tra `must_change_password` (`403 PASSWORD_CHANGE_REQUIRED`), kiểm tra vai trò thuộc 5 vai trò (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), ghi `AuditLog (ACCESS_DENIED)` trên một phiên/transaction độc lập (tránh bị rollback của `get_db()` làm mất log bảo mật) kèm chuẩn hóa địa chỉ IPv4/IPv6 vào cột `INET`.
+- `check_household_access`: cho phép vai trò quản trị phù hợp quy định truy cập dữ liệu hộ (tuân thủ phân tách PII theo `NFR-011`) và giới hạn `RESIDENT` chỉ đọc dữ liệu gắn với `current_user.household_id`; mọi vi phạm trả `403 FORBIDDEN` kèm ghi `AuditLog (ACCESS_DENIED)`.
 
-#### RBACMiddleware
-
+#### BackupService & SystemRouter
 ##### Thuộc tính
-- `AppAPIException(status_code, code, message, details, headers)`: ngoại lệ REST chuẩn hóa kế thừa `HTTPException`.
-
+- Router `/api/v1/system` giới hạn `require_roles("ADMIN")`.
 ##### Phương thức
-- `sanitize_ip_address(host)`: chuẩn hóa địa chỉ IPv4/IPv6 trước khi ghi cột `audit_logs.ip_address` (`INET`), trả `None` nếu giá trị như `'testclient'` không hợp lệ.
-- `get_current_user(request, credentials, db)`: tách Bearer token, kiểm tra blacklist `_REVOKED_TOKENS`, giải mã JWT và truy vấn `User` kèm `Role` từ CSDL, kiểm tra tồn tại và `is_active` (`locked_until` được kiểm tra tại `POST /auth/login`).
-- `require_roles(*allowed_roles)`: kiểm tra cờ `must_change_password` (`403 PASSWORD_CHANGE_REQUIRED`) và quyền vai trò (`403 FORBIDDEN`), tự ghi `AuditLog (ACCESS_DENIED)` khi vi phạm (không có tham số miễn trừ; các endpoint `/auth/logout`, `/auth/me`, `/auth/change-password` dùng trực tiếp `get_current_user`).
-- `check_household_access(household_id, current_user, db, request)`: chặn `RESIDENT` truy cập khác `household_id` với `404 NOT_FOUND` (chống IDOR) và ghi `AuditLog (ACCESS_DENIED)`.
-
-#### BackupService
-
-##### Thuộc tính
-- Đường dẫn thư mục sao lưu `settings.BACKUP_DIR` và tệp thực thi `settings.PG_DUMP_PATH`.
-
-##### Phương thức
-- `get_backup_schedule_info()`: trả thông tin lịch chạy sao lưu tự động định kỳ.
-- `create_backup_job(db, requested_by)`: tạo bản ghi `BackupJob` trạng thái ban đầu `QUEUED`.
-- `execute_pg_backup_job(job_id)`: tự mở phiên độc lập qua `SessionLocal()` (`try/commit/rollback/finally: db.close()`), chuyển `RUNNING`, chạy `pg_dump` sinh `.dump` vào `BACKUP_DIR`, cập nhật `SUCCEEDED` (`finished_at`, `size_bytes`, `file_path`) hoặc `FAILED` (`error_message`). Việc kiểm tra `bind.dialect.name == "postgresql"` trước khi đẩy tác vụ nền nằm tại `SystemRouter.create_backup`.
-- `run_scheduled_backup(db)`, `cleanup_old_backups(db, retention_days)`: dọn bản sao lưu cũ; lưu ý `run_scheduled_backup` hiện vẫn tạo đường dẫn mô phỏng `.sql.gz` và chưa gọi `pg_dump`.
-
-#### SystemRouter
-
-##### Thuộc tính
-- FastAPI `APIRouter` gắn tại `/api/v1/system` (và alias `/system` ẩn schema).
-
-##### Phương thức
-- `create_backup`: `POST /api/v1/system/backups` (`ADMIN`, `202 Accepted`), tạo job `QUEUED`, ghi `AuditLog (CREATE_BACKUP)`, đăng ký `background_tasks.add_task(execute_pg_backup_job, job.id)`.
-- `list_backups`: `GET /api/v1/system/backups` (`ADMIN`, `200 OK`), hỗ trợ `page`, `page_size` và lọc theo `status_filter` (`alias="status"`) trả `BackupJobPage`.
+- `get_backup_policy` / `update_backup_policy`: đọc và cập nhật `backup_policies` (`retention_days >= 30`, kiểm tra `storage_target` không rỗng tại vị trí độc lập, `cron_schedule` hợp lệ), đồng bộ lập lịch cron động khi policy đổi, ghi `AuditLog (UPDATE_BACKUP_POLICY)`.
+- `create_backup`: khởi tạo `BackupJob(job_type="BACKUP", trigger_type="MANUAL", status="QUEUED")`, ghi `AuditLog`, chạy nền `pg_dump -Fc` ra tệp `.partial`, xác minh `pg_restore --list`, tính `.sha256` rồi mới đổi tên thành `.dump` trong Docker volume độc lập (`storage_target`), đặt `expires_at` theo `retention_days`.
+- `run_scheduled_backup`: tác vụ định kỳ chạy theo `cron_schedule` (`0 2 * * *` mặc định lúc `02:00`), kích hoạt chu trình sao lưu nguyên tử trên và dọn bản sao lưu hết hạn (`retention_days >= 30`).
+- `restore_backup`: kiểm tra `source_backup.status == "SUCCEEDED"` (`409 BACKUP_NOT_SUCCEEDED`), kiểm tra không có tác vụ restore đang `QUEUED`/`RUNNING` (`409 RESTORE_IN_PROGRESS`); thực hiện theo mô hình bán tự động an toàn (không `--clean` đè DB sống đang mở pool): xác minh `.sha256` & `pg_restore --list`, trích xuất mốc `prior` (`RECEIPT`, `UTILITY_RECEIPT`, `DONATION`), tạo DB mới (`bluemoon_restored` hoặc theo timestamp), chạy `pg_restore` vào DB mới rồi chạy `sync_document_counters(prior)` và ghi `AuditLog (RESTORE_BACKUP)` trực tiếp trên DB mới; cập nhật `BackupJob(RESTORE)` trên DB hiện tại thành `SUCCEEDED` kèm tên/URI DB đích trong `storage_location` để quản trị viên cắt chuyển `DATABASE_URL` & khởi động lại dịch vụ trong giới hạn `RTO <= 2 giờ`.
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant C as Admin Client
+    participant C as ADMIN Client
     participant R as SystemRouter
     participant M as RBACMiddleware
     participant B as BackupService
     participant DB as PostgreSQL
 
-    C->>R: POST /api/v1/system/backups (Bearer JWT)
+    C->>R: POST /api/v1/system/backups/{id}/restore
     R->>M: require_roles("ADMIN")
-    M->>DB: Truy van User + Role
-    DB-->>M: User (ADMIN, must_change_password=false)
-    R->>B: create_backup_job(db, current_user.id)
-    B->>DB: INSERT backup_jobs (status=QUEUED)
-    R->>DB: INSERT audit_logs (action=CREATE_BACKUP, ip=sanitize_ip)
-    R->>DB: COMMIT
-    opt bind.dialect.name == postgresql
-        R-->>B: BackgroundTasks.add_task(execute_pg_backup_job, job.id)
+    M->>DB: Xac thuc User (ADMIN)
+    R->>DB: Kiem tra BackupJob nguon (status == SUCCEEDED) va trang thai RESTORE
+    alt Ban sao chua SUCCEEDED hoac dang restore
+        R-->>C: 409 BACKUP_NOT_SUCCEEDED / RESTORE_IN_PROGRESS
+    else Hop le
+        R->>B: create_restore_job(db, source_id, admin_id)
+        R-->>C: 202 Accepted BackupJob (RESTORE, QUEUED)
+        B->>DB: Xac minh SHA-256 & trich xuat moc prior
+        B->>DB: createdb bluemoon_restored + pg_restore (khong de DB song)
+        B->>DB: Tren DB moi: sync_document_counters(prior) + INSERT audit_logs(RESTORE_BACKUP)
+        B->>DB: Tren DB hien tai: UPDATE BackupJob(SUCCEEDED, storage_location=bluemoon_restored)
     end
-    R-->>C: 202 Accepted (BackupJob)
-    B->>DB: SessionLocal() UPDATE status=RUNNING
-    B->>B: Subprocess pg_dump -> .dump file
-    B->>DB: UPDATE status=SUCCEEDED, finished_at, size_bytes, file_path (close SessionLocal)
 ```
 
 ### Thiết kế cơ sở dữ liệu
@@ -189,32 +169,45 @@ sequenceDiagram
 
 ```mermaid
 erDiagram
-    roles ||--o{ users : "co"
-    users ||--o{ audit_logs : "thuc hien"
+    roles ||--o{ users : "phan quyen"
+    users ||--o{ audit_logs : "ghi vet"
     users ||--o{ backup_jobs : "yeu cau"
+    backup_jobs ||--o{ backup_jobs : "source_backup_id"
     roles {
         smallint id PK
-        varchar code UK
-        varchar name
+        text code UK
+        text name
         text description
     }
-    users {
+    backup_policies {
+        smallint id PK
+        text cron_schedule
+        integer retention_days
+        text storage_target
+        boolean enabled
+        timestamptz updated_at
+    }
+    backup_jobs {
         bigint id PK
-        varchar username UK
-        varchar password_hash
-        smallint role_id FK
-        bigint household_id
-        boolean is_active
-        boolean must_change_password
-        datetime last_login_at
-        datetime password_changed_at
+        text job_type
+        text trigger_type
+        bigint source_backup_id FK
+        text status
+        bigint requested_by FK
+        timestamptz requested_at
+        timestamptz finished_at
+        bigint size_bytes
+        text storage_location
+        timestamptz expires_at
+        text error_message
+        timestamptz created_at
     }
     audit_logs {
         bigint id PK
         bigint user_id FK
-        varchar action
-        varchar entity_type
-        varchar entity_id
+        text action
+        text entity_type
+        bigint entity_id
         jsonb old_value
         jsonb new_value
         text reason
@@ -222,61 +215,30 @@ erDiagram
         text user_agent
         timestamptz created_at
     }
-    backup_jobs {
-        bigint id PK
-        varchar status
-        bigint requested_by FK
-        timestamptz requested_at
-        timestamptz finished_at
-        bigint size_bytes
-        text file_path
-        text error_message
-        timestamptz created_at
+    document_counters {
+        text counter_code PK
+        bigint last_no
     }
 ```
 
 #### Danh sách bảng
-- **`roles`**: 4 vai trò chuẩn (`ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), `code` duy nhất.
-- **`users`**: lưu định danh người dùng, mật khẩu băm `bcrypt`, khóa ngoại `role_id`, `household_id` (`ux_users_household`), trạng thái kích hoạt và khóa tạm thời.
-- **`audit_logs`**: nhật ký bất biến lưu vết truy cập và thay đổi; khóa ngoại `user_id` $\rightarrow$ `users.id`; bảo vệ ở tầng PostgreSQL bằng `trg_audit_logs_immutable` (`forbid_modification`, `forbid_delete`) và `trg_audit_logs_no_truncate`.
-- **`backup_jobs`**: quản lý hàng đợi và kết quả các phiên sao lưu (`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`), khóa ngoại `requested_by` $\rightarrow$ `users.id`.
+- **`roles`**: 5 vai trò độc lập (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`).
+- **`users`**: thông tin định danh, mật khẩu `bcrypt`, khóa ngoại `role_id`, `household_id`, trạng thái khóa.
+- **`audit_logs`**: nhật ký WORM bất biến (trigger chặn `UPDATE`/`DELETE`/`TRUNCATE`), cột IP chuẩn `INET`.
+- **`backup_policies`**: cấu hình lịch sao lưu tự động `02:00`, thời gian lưu $\ge 30$ ngày, đích lưu trữ.
+- **`backup_jobs`**: nhật ký các tác vụ `BACKUP` và `RESTORE` (`MANUAL`/`SCHEDULED`, tham chiếu `source_backup_id`, `storage_location`, `expires_at`).
+- **`document_counters`**: quản lý bộ đếm `RECEIPT`, `UTILITY_RECEIPT`, `DONATION` và đồng bộ lại sau khi khôi phục.
 
 ## Danh sách chỉnh sửa
 
-### v1.0
-
+### v1.0..v1.3
 #### Nội dung cũ
-- Chưa có thiết kế chi tiết lớp lõi bảo mật, giao dịch CSDL ACID và dịch vụ sao lưu (`US-44`, `US-45`, `US-46`).
-
+Thiết kế ban đầu cho lớp lõi bảo mật, mô hình 4 vai trò (`ADMIN` kiêm `BQT`), và 2 endpoint `/system/backups` thủ công.
 #### Nội dung mới
-- Thiết kế các module lõi `core/config.py`, `core/database.py`, `core/security.py`, `core/rbac_middleware.py` và điểm lắp ghép ứng dụng `main.py` với xử lý ngoại lệ tập trung, khung phản hồi `Error`/`PageMeta` và cô lập phiên ACID qua `get_db`/`get_db_context`.
-- Thiết kế các mô hình `Role`, `User`, `AuditLog`, `BackupJob` (`models/user.py`), schema `schemas/{common.py, system.py}`, dịch vụ `services/backup_service.py` và router `routers/system.py` (`POST/GET /api/v1/system/backups`).
+Hoàn thiện cấu trúc `.env`, kiểu IP `INET`, blacklist thu hồi JWT, `sanitize_ip_address` và tiến trình nền `pg_dump`.
 
-### v1.1
-
+### v2.0
 #### Nội dung cũ
-- `Settings` chưa tự động nạp `.env` gốc dự án và sử dụng mặc định hostname `localhost`.
-- `AuditLog.ip_address` khai báo `String(50)` trên ORM thay vì kiểu `INET` của PostgreSQL.
-- `SystemRouter.create_backup` chưa gọi chạy nền `execute_pg_backup_job`.
-
+Thiết kế theo mô hình 4 vai trò, `main.py` còn route thử nghiệm `/test/*` và mount trùng không `/api/v1`, thiếu `BackupPolicy`, chi tiết `BackupJob` mở rộng và quy trình `restore` bảo vệ `document_counters`.
 #### Nội dung mới
-- Tích hợp cấu hình kết nối với hạ tầng Docker PostgreSQL 16 (`compose.yaml` do Database Specialist quản trị với chuỗi kết nối `bluemoon_app`); xử lý `BUG_BE_US_44_ENV_AUTOLOAD_01` bằng cơ chế tự nạp `.env` gốc trước `backend/.env` (`override=False`) trong `core/config.py` và chuẩn hóa host `127.0.0.1`.
-- Xử lý `BUG_BE_US_44_INET_TYPE_02`: chuyển kiểu `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` đồng nhất với `database/01_schema.sql`.
-- Xử lý `BUG_BE_US_45_PG_DUMP_03`: nối `BackgroundTasks` trong `SystemRouter.create_backup` gọi `execute_pg_backup_job` chạy `pg_dump` ở chế độ nền.
-
-### v1.2
-
-#### Nội dung cũ
-- Chưa có danh sách thu hồi token JWT khi đăng xuất và chưa lọc chuỗi IP không hợp lệ trước khi chèn vào cột kiểu `INET`.
-
-#### Nội dung mới
-- Xử lý `BUG_BE_US_28_TOKEN_REVOKE_01`: bổ sung `_REVOKED_TOKENS`, `_REVOKED_LOCK`, `revoke_token` và `is_token_revoked` vào `core/security.py` để vô hiệu hóa JWT đã đăng xuất.
-- Xử lý `BUG_BE_US_44_TESTCLIENT_INET_02`: bổ sung hàm `sanitize_ip_address` vào `core/rbac_middleware.py` để trích lọc địa chỉ IPv4/IPv6 hợp lệ trước khi ghi vào cột `audit_logs.ip_address`.
-
-### v1.3
-
-#### Nội dung cũ
-- Tài liệu thiết kế chưa phản ánh tham số lọc `status` tại `GET /api/v1/system/backups`, ranh giới sở hữu `compose.yaml` thuộc Database Specialist, cột `password_changed_at` và vòng đời `SessionLocal()` trong `execute_pg_backup_job`.
-
-#### Nội dung mới
-- Rà soát thiết kế chuẩn xác trước nghiệm thu Sprint 1: đồng bộ toàn bộ lớp, phương thức (`status_filter` tại `GET /api/v1/system/backups`, tham số `request` trên `get_current_user`), ranh giới sở hữu `compose.yaml`, cột `password_changed_at`, vòng đời `SessionLocal()` trong `execute_pg_backup_job`, các schema `Error`/`PageMeta`/`BackupJobPage` và thiết kế CSDL khớp với đặc tả `AUTH_SECURITY.md` (`v1.5`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông.
+Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): đồng bộ **5 vai trò RBAC**, chuẩn hóa `ADMIN_LOCKED`/`FORBIDDEN`/`INTERNAL_ERROR`, quy định mật khẩu chữ+số, `Idempotency-Key`, cơ chế `AuditLog (ACCESS_DENIED)` độc lập session, connection pool `>= 20` users, dọn thiết kế `main.py` sạch `/api/v1`, bổ sung thiết kế `backup_policies` (cập nhật scheduler động), `BackupJob` (`job_type`, `trigger_type`, `source_backup_id`, `storage_location`, `expires_at`, `created_at`), sao lưu nguyên tử (`.partial` + `.sha256`, cron `02:00`) và thao tác `restore` sang DB mới (`bluemoon_restored`) kèm lưu mốc `prior` + `sync_document_counters`, gỡ tham chiếu `docs/API_CONTRACT.md`.

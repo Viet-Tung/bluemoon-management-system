@@ -1,7 +1,7 @@
 # Yêu cầu Thay đổi Cơ sở dữ liệu (CR-DB-01)
 
 ## Phiên bản hiện tại
-`v1.0`
+`v1.1`
 
 ---
 
@@ -94,3 +94,11 @@ Chưa có hồ sơ yêu cầu thay đổi tách riêng; [01_schema.sql](../../da
 
 #### Nội dung mới
 Ban hành `CR-DB-01` làm bằng chứng trung gian cho `Database & API Contract Specialist (TV5)` nâng cấp đồng bộ lược đồ PostgreSQL và tài liệu Thiết kế CSDL theo 4 tài liệu SSOT (`Nhóm_18_Epic_User_story.xlsx`, `Plan.pdf`, `PRODUCT_BACKLOG.md` `v3.1`, `openapi.yaml`).
+
+### v1.1
+
+#### Nội dung cũ
+Lược đồ [01_schema.sql](../../database/01_schema.sql) và [DATABASE_DESIGN.md](../DATABASE_DESIGN.md) ở baseline `ae0f753` chưa phản ánh mô hình 5 vai trò, tách thu hộ tiện ích và các trường/ràng buộc mới.
+
+#### Nội dung mới
+`Database & API Contract Specialist (TV5)` đã cập nhật và hợp nhất vào `develop` (`PR #60`, `d0c36db`): hoàn thiện 33 bảng, 5 vai trò RBAC (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), `backup_policies`, `UTILITY_RECEIPT`, các trường mới trên `apartments`, `temporary_residences`, `temporary_absences`, `vehicles`, `fee_rates`, `fee_exemptions`, `invoice_items`, `v_household_debt`, 4 bảng thu hộ tách kỳ (`utility_*`) và `donation_campaigns`/`donations`; 5 điểm bổ sung nhỏ (`backup_jobs.*`, `residents.no_cccd_reason/permanent_address`, `fee_types.is_mandatory`, `billing_periods.cycle/due_date`, các trường snapshot tùy chọn trên `utility_subscriptions/bills`) được xác nhận thống nhất hoàn thiện theo đúng `openapi.yaml` để làm căn cứ đồng bộ Sprint 1–4.

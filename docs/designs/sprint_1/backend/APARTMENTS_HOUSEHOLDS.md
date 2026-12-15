@@ -1,33 +1,38 @@
-# Thiết kế Backend cụm Căn hộ Hộ gia đình
+# Thiết kế Backend cụm Căn hộ & Hộ
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [APARTMENTS_HOUSEHOLDS.md](../../../specs/sprint_1/APARTMENTS_HOUSEHOLDS.md) (`v1.4`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [APARTMENTS_HOUSEHOLDS.md](../../../specs/sprint_1/APARTMENTS_HOUSEHOLDS.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Căn hộ Hộ gia đình được tổ chức trong `models/property.py`, `schemas/{apartment.py, household.py}` và `routers/{apartments.py, households.py}`:
+Cụm Căn hộ & Hộ đặt tại `models/property.py`, `schemas/{apartment.py, household.py}` và `routers/{apartments.py, households.py}`, phối hợp với các mô hình liên đới khi đóng hộ (`User`, `AuditLog`, `Vehicle`, `UtilitySubscription`, `FeeExemption`, `ProfileChangeRequest`, `Invoice`, `HouseholdCreditLedger`):
 
 ```text
 backend/app/
 ├── models/
-│   ├── property.py             # Apartment, Household, ApartmentOccupancy, Resident
-│   ├── billing.py              # Invoice (được households.py kiểm tra công nợ chưa tất toán)
-│   └── vehicle.py              # Vehicle (được households.py cập nhật INACTIVE khi deactivate hộ)
+│   ├── property.py             # Apartment (có address), Household, ApartmentOccupancy, Resident
+│   ├── user.py                 # User (RESIDENT tự sinh & đóng khi đóng hộ), AuditLog
+│   ├── billing.py              # Invoice, InvoiceItem (tính công nợ phí bắt buộc)
+│   ├── fee.py                  # FeeExemption (REVOKED khi đóng hộ), UtilitySubscription (INACTIVE khi đóng hộ)
+│   ├── payment.py              # HouseholdCreditLedger (tính Số dư có)
+│   ├── portal.py               # ProfileChangeRequest (REJECTED khi đóng hộ)
+│   └── vehicle.py              # Vehicle (ngừng hoạt động khi đóng hộ)
 ├── schemas/
-│   ├── apartment.py            # ApartmentBase, ApartmentCreate, ApartmentUpdate, Apartment, ApartmentPage
-│   └── household.py            # ResidentAccount, ResidentCreate, HouseholdCreate, HouseholdUpdate,
-│                               # HouseholdDeactivate, HouseholdChangeHead, HouseholdTransferRequest,
-│                               # Household, HouseholdCreated, HouseholdPage
+│   ├── apartment.py            # ApartmentCreate, ApartmentUpdate, Apartment, ApartmentPage
+│   └── household.py            # ResidentAccount, HouseholdCreate, HouseholdUpdate,
+│                               # HouseholdDeactivate, HouseholdChangeHead, HeadMemberRelationUpdate,
+│                               # HouseholdTransferRequest, HouseholdTransferNewHousehold,
+│                               # Household, HouseholdCreated, HouseholdPage, HouseholdCredit, CreditEntry
 └── routers/
-    ├── apartments.py           # GET/POST /api/v1/apartments, GET/PATCH /{id:int}
+    ├── apartments.py           # GET/POST /api/v1/apartments, GET/PATCH /api/v1/apartments/{id:int}
     └── households.py           # GET/POST /api/v1/households, GET/PATCH /{id:int},
-                                # /deactivate, /transfer, PUT /head
+                                # /deactivate, /transfer, PUT /head, GET /credit
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -37,6 +42,7 @@ classDiagram
     class Apartment {
         +int id
         +str code
+        +str address
         +int floor
         +float area_m2
         +str status
@@ -60,115 +66,85 @@ classDiagram
         +date start_date
         +date end_date
         +str end_reason
-        +datetime created_at
-    }
-    class Resident {
-        +int id
-        +int household_id
-        +str full_name
-        +date date_of_birth
-        +str gender
-        +str cccd
-        +str phone
-        +str email
-        +str relationship_to_head
-        +bool is_head
-        +str residence_status
-        +bool is_deleted
     }
     class ApartmentsRouter {
-        +list_apartments(page, page_size, floor, status, db) ApartmentPage
-        +create_apartment(req, db) Apartment
-        +get_apartment(id, db) Apartment
-        +update_apartment(id, req, db) Apartment
+        +list_apartments(page, page_size, floor, status, db, current_user) ApartmentPage
+        +create_apartment(req, request, db, current_user) Apartment
+        +get_apartment(id, db, current_user) Apartment
+        +update_apartment(id, req, request, db, current_user) Apartment
     }
     class HouseholdsRouter {
-        +build_household_schema(db, household) Household
-        +check_household_has_debt(db, household_id) bool
-        +list_households(page, page_size, q, status, db) HouseholdPage
-        +create_household(req, db, _current_user) HouseholdCreated
-        +get_household(id, db) Household
-        +update_household(id, req, db, _current_user) Household
+        +list_households(page, page_size, q, status, db, current_user) HouseholdPage
+        +create_household(req, request, db, current_user) HouseholdCreated
+        +get_household(id, db, current_user) Household
+        +update_household(id, req, request, db, current_user) Household
         +deactivate_household(id, req, request, db, current_user) Household
-        +transfer_household(id, req, request, db, current_user) Household
+        +transfer_household(id, req, request, db, current_user) HouseholdCreated
         +change_household_head(id, req, request, db, current_user) Household
+        +get_household_credit(id, db, current_user) HouseholdCredit
     }
     Apartment "1" --o "*" ApartmentOccupancy : apartment_id
     Household "1" --o "*" ApartmentOccupancy : household_id
-    Household "1" --o "*" Resident : household_id
     ApartmentsRouter --> Apartment
     HouseholdsRouter --> Household
     HouseholdsRouter --> ApartmentOccupancy
-    HouseholdsRouter --> Resident
 ```
 
-#### Apartment
-
+#### Apartment, Household & ApartmentOccupancy
 ##### Thuộc tính
-- `id`, `code` (`String(50)`, unique, index), `floor` (`SmallInteger >= 0`), `area_m2` (`Numeric(8,2) > 0`), `status` (`ACTIVE` hoặc `INACTIVE`), `note`, `created_at`, `updated_at`.
-
+- `Apartment`: `id`, `code` (unique), `address` (`Text`, `NOT NULL`), `floor` (`>= 0`), `area_m2` (`Numeric(8,2) > 0`), `status` (`ACTIVE`/`INACTIVE`), `note`.
+- `Household`: `id`, `household_code` (unique), `status` (`ACTIVE`/`INACTIVE`), `contact_phone`, `contact_email`, `note`.
+- `ApartmentOccupancy`: `id`, `apartment_id` (FK), `household_id` (FK), `start_date`, `end_date` (`NULL` nếu đang cư trú), `end_reason`.
 ##### Phương thức
-- Quan hệ `occupancies` (`cascade="all, delete-orphan"`) ánh xạ lịch sử các hộ từng cư trú trong căn hộ.
-
-#### Household
-
-##### Thuộc tính
-- `id`, `household_code` (`String(50)`, unique, index), `status` (`ACTIVE` hoặc `INACTIVE`), `contact_phone`, `contact_email`, `note`, `created_at`, `updated_at`.
-
-##### Phương thức
-- Quan hệ `occupancies` tới `ApartmentOccupancy` và `residents` tới `Resident`.
-
-#### ApartmentOccupancy
-
-##### Thuộc tính
-- `id`, `apartment_id` (FK `apartments.id`), `household_id` (FK `households.id`), `start_date` (`Date`), `end_date` (`Date`, nullable — `NULL` nghĩa là đang ở hiện tại), `end_reason`, `created_at`.
-
-##### Phương thức
-- Quan hệ `apartment` và `household` giúp tổng hợp `Household` trả về cả thông tin căn hộ hiện tại (`apartment_id`, `apartment_code`, `floor`, `area_m2`).
+- Ánh xạ quan hệ hai chiều phục vụ tra cứu căn hộ hiện tại (`end_date IS NULL`) và bảo toàn lịch sử cư trú qua ràng buộc loại trừ PostgreSQL `EXCLUDE USING gist (apartment_id WITH =, daterange(start_date, end_date, '[)') WITH &&)`.
 
 #### ApartmentsRouter
-
 ##### Thuộc tính
-- Router gắn tiền tố `/api/v1/apartments` (`GET` cho `ADMIN`, `ACCOUNTANT`; `POST`/`PATCH` cho `ADMIN`).
-
+- Prefix `/api/v1/apartments` (`GET` cho `BQT`, `ACCOUNTANT`; `POST`/`PATCH` cho `BQT`).
 ##### Phương thức
-- `list_apartments`: lọc `floor` (`>= 0`), `status` (`ACTIVE`/`INACTIVE`), phân trang `ApartmentPage`.
-- `create_apartment`: kiểm tra trùng `code` và bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_APARTMENT_CODE`.
-- `get_apartment`, `update_apartment`: truy xuất và cập nhật theo `{id:int}`.
+- `list_apartments`, `get_apartment`: lọc `floor`, `status`, phân trang `ApartmentPage`.
+- `create_apartment`: kiểm tra trùng `code`, bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_APARTMENT_CODE`, ghi `AuditLog`.
+- `update_apartment`: nếu đổi `status` sang `INACTIVE` khi căn hộ đang có occupancy mở (`end_date IS NULL`), chặn `409 APARTMENT_OCCUPIED`; ghi `AuditLog`.
 
 #### HouseholdsRouter
-
 ##### Thuộc tính
-- Router gắn tiền tố `/api/v1/households` (`GET` cho `ADMIN`, `ACCOUNTANT`; các thao tác biến động cho `ADMIN`).
-
+- Prefix `/api/v1/households` (`GET` danh sách/chi tiết cho `BQT`, `ACCOUNTANT`; `POST`/`PATCH`/`PUT` cho `BQT`; `GET /{id}/credit` cho `BQT`, `ACCOUNTANT`, `TREASURER`).
 ##### Phương thức
-- `build_household_schema(db, household)`: tổng hợp thông tin căn hộ đang ở (`end_date IS NULL`), chủ hộ hiện tại (`head_resident_id`, `head_name`, `head_phone`) và `member_count`.
-- `check_household_has_debt(db, household_id)`: kiểm tra sự tồn tại của hóa đơn chưa tất toán (`status IN ('UNPAID', 'PARTIAL')` hoặc `total_due > paid_amount` theo bảng `invoices` của `01_schema.sql`).
-- `create_household`: (`create_household(req, db, _current_user)`, không ghi `AuditLog`) tạo `Household`, kiểm tra `apartment` tồn tại và chưa có occupancy hiện tại (không kiểm tra `apartment.status == "ACTIVE"`), mở `ApartmentOccupancy`, tạo `Resident` chủ hộ (`relationship_to_head = "CHỦ HỘ"`), tra cứu hoặc tạo `Role` `"RESIDENT"` (không gán cứng `id=4`), sinh tài khoản cư dân, bắt `IntegrityError` trả `409 DUPLICATE_CCCD` / `409 APARTMENT_OCCUPIED` / `409 DUPLICATE_HOUSEHOLD_CODE`.
-- `deactivate_household`: kiểm tra `check_household_has_debt`, đặt `status = "INACTIVE"`, đóng `end_date = max(today, start_date)`, khóa tài khoản `User` liên kết và ngừng hoạt động `Vehicle` thuộc hộ, ghi `AuditLog (DEACTIVATE_HOUSEHOLD)`.
-- `transfer_household`: xác minh hộ nguồn có occupancy mở, không nợ phí (`409 DEBT_NOT_SETTLED`), hộ nhận hợp lệ/chưa có căn hộ và `effective_date >= start_date`; đóng occupancy cũ (`end_date = effective_date`) và mở occupancy mới (`start_date = effective_date`), ghi `AuditLog (TRANSFER_APARTMENT)` và trả về `Household` của **hộ nhận chuyển nhượng (`new_household`)**.
-- `change_household_head`: kiểm tra không nợ phí (`409 DEBT_NOT_SETTLED`), hạ cờ chủ hộ cũ (chuyển `"CHỦ HỘ"` sang `"THÀNH VIÊN"`), đặt `is_head = True` và `relationship_to_head = "CHỦ HỘ"` cho `new_head_resident_id`, đồng bộ thông tin sang tài khoản `User` gắn hộ và ghi `AuditLog (CHANGE_HEAD)`.
+- `get_household_mandatory_debt(db, household_id)` & `get_household_credit_balance(db, household_id)`: tính tổng công nợ phí bắt buộc chưa tất toán (`net_amount - credit_applied - paid_amount` của hóa đơn phí bắt buộc, không gộp thu hộ tiện ích) và Số dư có từ `household_credit_ledger`.
+- `close_household_dependencies(db, household_id, end_date, reason, actor_id)`: helper dùng chung cho cả `deactivate_household` và `transfer_household` để đóng/khóa đồng bộ trong 1 transaction ACID:
+  - `Resident` (`status IN ('THUONG_TRU', 'TAM_VANG')`) $\rightarrow$ `residence_status = 'DA_CHUYEN_DI'`, `is_head = False`, `status_effective_date = end_date`, `status_reason = reason` (giữ `is_deleted = False`).
+  - `User` (`role.code = 'RESIDENT'`, `household_id = household_id`) $\rightarrow$ `is_active = False` kèm thu hồi phiên.
+  - `Vehicle` (`status = 'ACTIVE'`) $\rightarrow$ `status = 'INACTIVE'`, `unregistered_date = end_date`.
+  - `UtilitySubscription` (`status = 'ACTIVE'`) $\rightarrow$ `status = 'INACTIVE'`.
+  - `TemporaryResidence` (`household_id = household_id`, `status = 'ACTIVE'`) và `TemporaryAbsence` (của các nhân khẩu thuộc hộ, `status = 'ACTIVE'`) $\rightarrow$ `status = 'ENDED'` (tránh cảnh báo giả trên view `v_expiring_stays` sau khi đóng hộ).
+  - `FeeExemption` (`status IN ('PENDING', 'ACTIVE')`) $\rightarrow$ `status = 'REVOKED'` (theo ràng buộc `CHECK` trong `01_schema.sql`), gán `revoked_by = actor_id`, `revoked_at = now()`, `revoke_reason = reason`.
+  - `ProfileChangeRequest` (`status = 'PENDING'`) $\rightarrow$ `status = 'REJECTED'`, gán `reject_reason = reason`, `reviewed_by = actor_id`, `reviewed_at = now()`.
+- `list_households`, `get_household`: lọc theo `q` (mã hộ, tên chủ hộ, số điện thoại), `status` (`ACTIVE`/`INACTIVE`), trả về phân trang `HouseholdPage` hoặc chi tiết `Household` (`404 NOT_FOUND` nếu thiếu).
+- `update_household`: cập nhật `contact_phone`, `contact_email`, `note` cho Hộ (`404 NOT_FOUND` nếu thiếu), ghi `AuditLog (UPDATE_HOUSEHOLD)`.
+- `get_household_credit`: trả `HouseholdCredit` (`credit_balance` và lịch sử `CreditEntry[]`) cho `BQT`, `ACCOUNTANT`, `TREASURER` (`404 NOT_FOUND` nếu hộ không tồn tại).
+- `create_household`: kiểm tra căn hộ tồn tại (`404 NOT_FOUND`), đang `ACTIVE` (`400 VALIDATION_ERROR` nếu căn hộ `INACTIVE`) và chưa có occupancy mở (`409 APARTMENT_OCCUPIED`), kiểm tra trùng `household_code` (`409 DUPLICATE_HOUSEHOLD_CODE`), kiểm tra `head` hợp lệ (`D-08`: có `cccd` hoặc `no_cccd_reason`, có `permanent_address`) và không trùng `cccd` (`409 DUPLICATE_CCCD` kèm `apartment_code` trong `details`), mặc định `occupancy_start_date = date.today()`, ép `is_head = True`, `relationship_to_head = "CHỦ HỘ"`, sinh tài khoản `RESIDENT` với mật khẩu tạm từ `core/security` (`must_change_password = True`), ghi `AuditLog (CREATE_HOUSEHOLD)` và trả `HouseholdCreated`.
+- `change_household_head`: kiểm tra hộ `ACTIVE` (`409 HOUSEHOLD_INACTIVE`), hộ có $\ge 2$ nhân khẩu hoạt động (`residence_status IN ('THUONG_TRU', 'TAM_VANG')`, `not is_deleted` theo `ux_residents_one_head`) và ứng viên hợp lệ (`409 INVALID_HEAD_CANDIDATE`), kiểm tra `effective_date`, **không** kiểm tra công nợ và giữ nguyên công nợ & Số dư có (`D-06`); hạ `old_head.is_head = False` + `flush()` trước khi nâng `new_head.is_head = True` và đặt `new_head.relationship_to_head = "CHỦ HỘ"` (tuân thủ `ux_residents_one_head`), áp dụng `member_relationship_updates` nếu có, cập nhật tên/SĐT/email đại diện sang tài khoản `User` của hộ, ghi `AuditLog (CHANGE_HEAD)`.
+- `deactivate_household`: khóa bản ghi hộ, chặn `409 ALREADY_INACTIVE` nếu đã `INACTIVE`; tính công nợ phí bắt buộc (`mandatory_debt`) và `credit_balance`, nếu `(mandatory_debt > 0 and not req.confirm_with_debt) or (credit_balance > 0 and not req.confirm_with_balance)` trả `409 DEBT_CONFIRMATION_REQUIRED` kèm cả 2 giá trị trong `details`; ngược lại đặt `status = "INACTIVE"`, đóng occupancy hiện hành nếu có (`if open_occupancy is not None`), gọi `close_household_dependencies(..., actor_id=current_user.id)`, ghi `AuditLog (DEACTIVATE_HOUSEHOLD)`.
+- `transfer_household`: khóa hộ nguồn và căn hộ đang gắn; kiểm tra `ACTIVE` (`HOUSEHOLD_INACTIVE`), có occupancy mở (`HOUSEHOLD_HAS_NO_APARTMENT`), công nợ bắt buộc $= 0$ và `credit_balance = 0` (`409 DEBT_NOT_SETTLED`), và `effective_date >= old_occupancy.start_date`; kiểm tra `DUPLICATE_HOUSEHOLD_CODE`, `DUPLICATE_CCCD` và `D-08` cho `req.new_household`; trong một transaction ACID đóng hộ nguồn + occupancy cũ (`end_date = effective_date`) + gọi `close_household_dependencies(..., actor_id=current_user.id)`, tạo hộ mới + chủ hộ (`is_head = True`, `relationship_to_head = "CHỦ HỘ"`) + occupancy mới (`start_date = effective_date`) + tài khoản `RESIDENT` mới (`must_change_password = True`), ghi `AuditLog (TRANSFER_APARTMENT)` và trả `HouseholdCreated`.
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant C as Admin Client
+    participant C as BQT Client
     participant H as HouseholdsRouter
     participant DB as PostgreSQL
 
-    C->>H: POST /api/v1/households/{id}/transfer (new_household_id, effective_date)
-    H->>DB: Kiem tra occupancy hien tai (end_date IS NULL)
-    H->>H: check_household_has_debt(db, id)
-    H->>DB: SELECT Invoice WHERE status IN (UNPAID, PARTIAL) hoac total_due > paid_amount
-    alt Con cong no
+    C->>H: POST /api/v1/households/{id}/transfer (HouseholdTransferRequest)
+    H->>DB: Khoa ho nguon + kiem tra occupancy hien tai
+    H->>DB: Tinh no phi bat buoc va credit_balance
+    alt Con no hoac credit_balance > 0
         H-->>C: 409 DEBT_NOT_SETTLED
-    else Khong no va ho dich hop le
-        H->>DB: UPDATE apartment_occupancies SET end_date = effective_date (ho cu)
-        H->>DB: INSERT apartment_occupancies (ho moi, start_date = effective_date)
-        H->>DB: INSERT audit_logs (action=TRANSFER_APARTMENT)
-        H->>DB: COMMIT (kiem soat GIST daterange '[)')
-        H-->>C: 200 OK Household (new_household)
+    else No = 0, Credit = 0 va du lieu ho moi hop le
+        H->>DB: Dong occupancy cu, dat ho cu INACTIVE, dong dependencies (gồm utility_subscriptions)
+        H->>DB: Tao Household moi, Resident chu ho, ApartmentOccupancy moi, User RESIDENT moi
+        H->>DB: INSERT audit_logs (TRANSFER_APARTMENT) & COMMIT
+        H-->>C: 200 OK HouseholdCreated (kem resident_account)
     end
 ```
 
@@ -180,21 +156,24 @@ sequenceDiagram
 erDiagram
     apartments ||--o{ apartment_occupancies : "lich su o"
     households ||--o{ apartment_occupancies : "cu tru tai"
-    households ||--o{ residents : "thanh vien"
+    households ||--o{ residents : "nhan khau"
+    households ||--o{ vehicles : "phuong tien"
+    households ||--o{ utility_subscriptions : "goi cuoc thu ho"
     apartments {
         bigint id PK
-        varchar code UK
+        text code UK
+        text address
         smallint floor
         numeric area_m2
-        varchar status
+        text status
         text note
     }
     households {
         bigint id PK
-        varchar household_code UK
-        varchar status
-        varchar contact_phone
-        varchar contact_email
+        text household_code UK
+        text status
+        text contact_phone
+        text contact_email
         text note
     }
     apartment_occupancies {
@@ -205,58 +184,24 @@ erDiagram
         date end_date
         text end_reason
     }
-    residents {
-        bigint id PK
-        bigint household_id FK
-        varchar full_name
-        date date_of_birth
-        varchar gender
-        varchar cccd
-        boolean is_head
-        varchar residence_status
-        boolean is_deleted
-    }
 ```
 
 #### Danh sách bảng
-- **`apartments`**: thực thể căn hộ vật lý (`code` unique, `floor >= 0`, `area_m2 > 0`, `status` trong `'ACTIVE'`, `'INACTIVE'`).
-- **`households`**: thực thể hộ gia đình độc lập (`household_code` unique, `status` trong `'ACTIVE'`, `'INACTIVE'`).
-- **`apartment_occupancies`**: lưu lịch sử gán hộ với căn hộ; sử dụng ràng buộc `EXCLUDE USING gist (apartment_id WITH =, daterange(start_date, end_date, '[)') WITH &&)` và unique partial index `ux_occupancy_household_current` (`household_id WHERE end_date IS NULL`) để cho phép chuyển nhượng cùng ngày mà không chồng lấn.
-- **`residents`**: lưu chủ hộ và nhân khẩu cư trú (`is_head`, `residence_status`, `is_deleted` cho xóa mềm).
+- **`apartments`**: căn hộ vật lý (`code` unique, `address NOT NULL`, `floor >= 0`, `area_m2 > 0`).
+- **`households`**: Hộ cư trú (`household_code` unique, `status` `ACTIVE`/`INACTIVE`).
+- **`apartment_occupancies`**: lịch sử cư trú với `EXCLUDE USING gist (... daterange(start_date, end_date, '[)'))` và `ux_occupancy_household_current`.
+- **Các bảng liên đới đóng khi kết thúc hộ**: `residents`, `users`, `vehicles`, `utility_subscriptions`, `fee_exemptions`, `profile_change_requests`.
 
 ## Danh sách chỉnh sửa
 
-### v1.0
-
+### v1.0..v1.3
 #### Nội dung cũ
-- Chưa có thiết kế chi tiết cho phân hệ Căn hộ, Hộ gia đình và Lịch sử cư trú (`US-01`, `US-02`, `US-03`).
-
+Thiết kế ban đầu cho căn hộ và hộ gia đình theo quyền `ADMIN`, `apartments` chưa có `address`, `PUT /head` kiểm tra `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` có sẵn, `deactivate` chặn cứng nợ.
 #### Nội dung mới
-- Thiết kế các lớp ORM `Apartment`, `Household`, `ApartmentOccupancy`, `Resident` (`models/property.py`), các Pydantic schema (`schemas/apartment.py`, `schemas/household.py`) và cặp router `apartments.py`, `households.py` đáp ứng `US-01`, `US-02`, `US-03`.
-- Thiết lập luồng giao dịch ACID cho tạo hộ gia đình kèm chủ hộ và tài khoản `RESIDENT`, đổi chủ hộ (`PUT /head`), ngừng quản lý hộ (`POST /deactivate`) với kiểm tra công nợ (`check_household_has_debt`), và chuyển nhượng căn hộ (`POST /transfer`) có ghi nhận `AuditLog`.
+Áp dụng GIST `[)` cho chuyển nhượng cùng ngày, chuẩn hóa truy vấn `Role` không gán cứng ID và kiểm tra công nợ đúng trạng thái `invoices`.
 
-### v1.1
-
+### v2.0
 #### Nội dung cũ
-- Ràng buộc exclusion constraint trong `database/01_schema.sql` sử dụng khoảng đóng `'[]'` (`daterange(start_date, end_date, '[]')`) chặn việc chuyển nhượng căn hộ trong cùng một ngày (`effective_date == start_date`).
-
+Thiết kế theo `ADMIN`, thiếu `apartments.address`, `change_household_head` còn chặn nợ, `transfer` 2 bước, `deactivate` dùng `DEBT_NOT_SETTLED` và chưa đóng `utility_subscriptions`.
 #### Nội dung mới
-- Xử lý `BUG_DB_US_03_SAME_DAY_TRANSFER_05`: cập nhật `database/01_schema.sql` sang khoảng nửa mở `daterange(start_date, end_date, '[)')` để cho phép chuyển nhượng căn hộ trong cùng ngày (`effective_date == start_date`), đồng bộ với kiểm tra `effective_date < old_occupancy.start_date` trong `transfer_household` (`routers/households.py`).
-
-### v1.2
-
-#### Nội dung cũ
-- Hàm `check_household_has_debt` kiểm tra sai trạng thái `'PARTIALLY_PAID'`, `'OVERDUE'` thay vì `'PARTIAL'` theo `database/01_schema.sql`.
-- Thao tác tạo hộ mới gán cứng `Role(id=4)` gây lỗi `GENERATED ALWAYS AS IDENTITY` trên PostgreSQL; `apartments.py` và `households.py` thiếu bắt `IntegrityError` khi ghi đồng thời và thiếu `sanitize_ip_address`.
-
-#### Nội dung mới
-- Xử lý `BUG_BE_US_01_APARTMENT_DEBT_CHECK_04`: chuẩn hóa `check_household_has_debt` kiểm tra hóa đơn có `status IN ('UNPAID', 'PARTIAL')` hoặc `total_due > paid_amount` theo đúng bảng `invoices` trong `01_schema.sql`.
-- Bỏ gán cứng `Role(id=4)` bằng truy vấn hoặc khởi tạo `Role(code="RESIDENT")`, bổ sung bắt `IntegrityError` trả `409` trong `apartments.py` và `households.py`, và chuẩn hóa địa chỉ IP qua `sanitize_ip_address` trước khi ghi `AuditLog`.
-
-### v1.3
-
-#### Nội dung cũ
-- Tài liệu thiết kế cần đồng bộ chính xác chữ ký các hàm trong `routers/households.py`, giá trị `relationship_to_head` và kết quả trả về `new_household` của `transfer_household` với đặc tả nguồn `APARTMENTS_HOUSEHOLDS.md` (`v1.4`).
-
-#### Nội dung mới
-- Rà soát thiết kế chuẩn xác trước nghiệm thu Sprint 1: đồng bộ toàn bộ lớp ORM, phương thức router `apartments.py`, `households.py` (gồm chữ ký hàm, `relationship_to_head`, phản hồi `new_household` của `transfer_household`) và thiết kế CSDL khớp với đặc tả `APARTMENTS_HOUSEHOLDS.md` (`v1.4`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông.
+Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền ghi cho **`BQT`** (`ACCOUNTANT` chỉ xem), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu` (`T-03`, `T-05`), bổ sung `address`, bỏ `DEBT_NOT_SETTLED` ở `PUT /head` (kiểm `effective_date`, hạ/nâng `is_head` đúng `ux_residents_one_head`, hỗ trợ `member_relationship_updates`), hoàn chỉnh `close_household_dependencies` với `actor_id` (chốt `FeeExemption` `REVOKED` hợp `CHECK`, `ProfileChangeRequest` `REJECTED` đủ `reviewed_by`, đóng `utility_subscriptions`), bổ sung mô tả `list`/`get`/`update_household`/`get_household_credit`, chuyển `transfer_household` sang nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate_household` dùng `confirm_with_debt` / `confirm_with_balance` (`DEBT_CONFIRMATION_REQUIRED`) và mở `GET /credit` cho `BQT`.

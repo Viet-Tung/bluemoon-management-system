@@ -1,24 +1,24 @@
 # Thiết kế Frontend cụm Danh mục Khoản thu
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [FEE_CATALOG.md](../../../specs/sprint_1/FEE_CATALOG.md) (`v1.4`)
-- Thiết kế Backend tương ứng: [FEE_CATALOG.md](../backend/FEE_CATALOG.md) (`v1.4`)
+- Đặc tả tính năng: [FEE_CATALOG.md](../../../specs/sprint_1/FEE_CATALOG.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [FEE_CATALOG.md](../backend/FEE_CATALOG.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Cụm Danh mục Khoản thu được đặt tại trang `FeeCatalogPage.tsx` (tuyến `/fee-catalog`, giới hạn `RoleRoute(['ADMIN', 'ACCOUNTANT'])`) kết nối `ApiClient` và hệ thống component dùng chung (`Button`, `Input`, `Badge`, `Modal`, `ToastContext`):
+Cụm Danh mục Khoản thu trên Frontend đặt tại `FeeCatalogPage` (tuyến `/fee-catalog`, phân quyền `RoleRoute(['BQT', 'ACCOUNTANT'])`) kết nối `ApiClient` và hệ thống component dùng chung:
 
 ```text
 frontend/src/
-├── App.tsx                               # Route /fee-catalog với RoleRoute(['ADMIN', 'ACCOUNTANT'])
-├── types/index.ts                        # FeeGroup, CalcMethod, VehicleType, FeeCycle, FeeStatus, FeeType, FeeRate, ServiceProvider
+├── App.tsx                               # Route /fee-catalog với RoleRoute(['BQT', 'ACCOUNTANT'])
+├── types/index.ts                        # FeeGroup, CalcMethod, VehicleType, FeeCycle, FeeStatus, FeeType (có is_mandatory), ServiceProvider
 ├── api/index.ts                          # getFeeTypes, createFeeType, updateFeeType, deactivateFeeType, getServiceProviders
-└── pages/billing/FeeCatalogPage.tsx      # Bảng danh mục khoản thu, bộ lọc, modal Thêm/Sửa và RatesModal (US-14)
+└── pages/billing/FeeCatalogPage.tsx      # Bảng danh mục khoản thu, bộ lọc, modal Thêm/Sửa & Ngừng áp dụng (ACCOUNTANT ghi, BQT chỉ xem)
 ```
 
 ### Sơ đồ chuyển màn hình
@@ -26,62 +26,45 @@ frontend/src/
 ```mermaid
 flowchart TD
     A[Sidebar Danh muc Khoan thu] --> B[FeeCatalogPage /fee-catalog]
-    B --> C[Modal Them khoan thu addModalOpen]
-    B --> D[Modal Sua khoan thu editModalOpen]
-    B --> E[Hop thoai Ngung ap dung]
-    B --> F[Modal Don gia ratesModalOpen US-14]
+    B --> C[Loc theo nhom phi, trang thai, tu khoa]
+    B --> D[Modal Tao khoan thu moi - chi ACCOUNTANT]
+    B --> E[Modal Cap nhat khoan thu - chi ACCOUNTANT]
+    B --> F[Hop thoai Ngung ap dung - chi ACCOUNTANT]
 ```
 
 ### Bố cục màn hình
-- **Thanh tiêu đề**: Tiêu đề Danh mục Khoản thu kèm nút `Tạo khoản thu mới`.
-- **Thanh bộ lọc**: Ô tìm kiếm từ khóa cục bộ theo tên/mã (`searchKw`), bộ lọc nhóm phí (`groupFilter`: `ALL`, `MANAGEMENT`, `PARKING`, `UTILITY`, `OTHER`) và bộ lọc trạng thái (`statusFilter`: `ALL`, `ACTIVE`, `INACTIVE`).
-- **Bảng khoản thu (`PAGE_SIZE = 50`)**: Hiển thị cột mã khoản thu, tên khoản thu, nhãn nhóm phí, phương pháp tính (`PER_M2`, `PER_HOUSEHOLD`, `PER_PERSON`, `PER_VEHICLE`, `METERED`), đơn vị (`unit_label`), thông tin thu hộ (`is_pass_through` + tên nhà cung cấp từ `providerMap`), chu kỳ và hạn nộp (`cycle`, `due_day`), đơn giá hiện hành (`current_unit_price`), trạng thái `ACTIVE`/`INACTIVE` và các nút thao tác Sửa, `Đơn giá`, Ngừng áp dụng.
-- **Hộp thoại Thêm mới và Chỉnh sửa**: Form có cấu trúc chọn `fee_group`, `calc_method`, hiển thị có điều kiện `vehicle_type` khi `calc_method === 'PER_VEHICLE'`, checkbox `is_pass_through` và dropdown nhà cung cấp chỉ liệt kê `activeProviders` (`is_active = true`).
+- **Thanh tiêu đề & Bộ lọc**: Tiêu đề Danh mục Khoản thu kèm nút `Tạo khoản thu mới` (chỉ hiển thị với `ACCOUNTANT`); ô tìm từ khóa cục bộ, bộ lọc nhóm phí (`ALL`, `MANAGEMENT`, `PARKING`, `UTILITY`, `OTHER`) và trạng thái (`ALL`, `ACTIVE`, `INACTIVE`).
+- **Bảng danh mục (`PAGE_SIZE = 50`)**: Hiển thị mã, tên, nhóm phí, phương pháp tính (`PER_M2`, `PER_HOUSEHOLD`, `PER_PERSON`, `PER_VEHICLE`, `METERED`), đơn vị (`unit_label`), phân loại bắt buộc (`is_mandatory`), thông tin thu hộ (`is_pass_through` + tên nhà cung cấp), chu kỳ/hạn nộp, đơn giá hiện hành, trạng thái `ACTIVE`/`INACTIVE` và nhóm nút thao tác (Sửa, Ngừng áp dụng — chỉ hiển thị cho `ACCOUNTANT` với bản ghi đang `ACTIVE`; ẩn với `BQT` và khoản đã `INACTIVE`; không có nút xóa cứng).
+- **Modal Tạo mới (`ACCOUNTANT` — `FeeTypeCreate`)**:
+  - Nhập `code`, `name`, `fee_group`, `calc_method`, `vehicle_type` (hiển thị khi `PER_VEHICLE`), `unit_label`, `is_mandatory`, `is_pass_through`, dropdown nhà cung cấp (chỉ hiển thị khi `is_pass_through = true`, lọc `is_active = true`, bỏ qua `provider_id` khỏi payload nếu không chọn), `cycle`, `due_day`, `description`; làm sạch toàn bộ trường sau khi tạo mới thành công.
+- **Modal Chỉnh sửa (`ACCOUNTANT` — `FeeTypeUpdate`)**:
+  - Chỉ hiển thị và cho phép cập nhật 8 trường thuộc `FeeTypeUpdate` (`code`, `name`, `calc_method`, `unit_label`, `provider_id`, `cycle`, `due_day`, `description`; giữ chỉ đọc các trường cố định như `fee_group`, `is_mandatory`, `is_pass_through`, `vehicle_type`).
+  - Cho phép chỉnh sửa và hiển thị cảnh báo rõ ràng nếu máy chủ trả `409 FEE_TYPE_IN_USE` khi đổi `code`/`calc_method` của khoản đã phát sinh chứng từ; hỗ trợ bỏ chọn nhà cung cấp (khi `is_pass_through = true`) để gửi tường minh `provider_id: null`, và hiển thị an toàn tên nhà cung cấp hiện tại nếu nhà cung cấp gắn sẵn đã bị đặt `is_active = false`.
 
 ### Thành phần giao diện
-- `FeeCatalogPage`: Component chính quản lý tải danh sách khoản thu, nạp song song danh sách nhà cung cấp qua `fetchAllPages` phục vụ ánh xạ tên hiển thị và chọn liên kết thu hộ.
-- Dropdown `provider_id` trong modal Tạo mới (`addModalOpen`) và Chỉnh sửa (`editModalOpen`): Lọc qua `activeProviders` (`providers.filter((p) => p.is_active)`), kèm tùy chọn rỗng cho phép bỏ liên kết nhà cung cấp khi sửa khoản thu hộ.
-- Modal Quản lý đơn giá (`RatesModal`, mở rộng từ Sprint 2 `US-14`): Nối trực tiếp trên từng dòng khoản thu để cấu hình lịch sử đơn giá mà không tách khỏi màn hình danh mục.
+- `FeeCatalogPage`: Tải danh sách khoản thu phân trang và tải danh mục nhà cung cấp theo chế độ *non-blocking* (phân trang `page_size <= 100`) phục vụ ánh xạ tên & chọn liên kết thu hộ; ẩn các hành động biến đổi dữ liệu khi vai trò là `BQT`.
+- Dropdown nhà cung cấp: Chỉ bật khi `is_pass_through = true`, liệt kê nhà cung cấp đang hoạt động (`is_active = true`) kèm tùy chọn rỗng để gỡ liên kết ở chế độ Sửa.
 
 ### Quản lý trạng thái giao diện
-- **Danh sách và Phân trang**: `feeTypes: FeeType[]`, `total: number`, `page: number` (`PAGE_SIZE = 50`), `loading`, `errorMessage`, `providers: ServiceProvider[]`, `searchKw`, `statusFilter`, `groupFilter`.
-- **Tạo mới (`addModalOpen`)**: `code`, `name`, `feeGroup`, `calcMethod`, `unitLabel`, `vehicleType`, `isPassThrough`, `providerId`, `cycle`, `dueDay`, `description` (được reset toàn bộ về mặc định sau khi tạo thành công).
-- **Chỉnh sửa (`editModalOpen`)**: `selectedFee`, `editName`, `editUnitLabel`, `editProviderId`, `editCycle`, `editDueDay`, `editDescription`.
-- **Đơn giá (`ratesModalOpen`, `US-14`)**: `ratesTargetFee`, `ratesList`, `loadingRates`, `newUnitPrice`, `newEffectiveFrom`, `submittingRate`.
+- Dữ liệu danh sách phân trang (`PAGE_SIZE = 50`), tổng bản ghi, danh sách nhà cung cấp đang hoạt động, tham số lọc/tìm kiếm, dữ liệu form Tạo mới/Chỉnh sửa (được reset sạch khi tạo mới thành công), trạng thái xác nhận Ngừng áp dụng và quyền thao tác theo vai trò (`ACCOUNTANT` vs `BQT`).
 
 ### Tích hợp API
 - `ApiClient.getFeeTypes({ page, page_size: PAGE_SIZE, status, fee_group })` $\rightarrow$ `GET /api/v1/fee-types`.
-- `ApiClient.createFeeType(payload)` $\rightarrow$ `POST /api/v1/fee-types` (chỉ gắn `vehicle_type` khi `calcMethod === 'PER_VEHICLE'` và gắn `provider_id` nếu `isPassThrough && providerId`).
-- `ApiClient.updateFeeType(id, payload)` $\rightarrow$ `PATCH /api/v1/fee-types/{id}`: đối với khoản thu hộ (`selectedFee.is_pass_through`), gửi `{ provider_id: Number(editProviderId) }` nếu có chọn hoặc chủ động gửi `{ provider_id: null }` nếu trước đó có liên kết nhưng đã bỏ chọn.
-- `ApiClient.deactivateFeeType(id)` $\rightarrow$ `POST /api/v1/fee-types/{id}/deactivate`.
-- `ApiClient.fetchAllPages((p, ps) => ApiClient.getServiceProviders({ page: p, page_size: ps }))` $\rightarrow$ nạp `providers` cho dropdown và `providerMap`.
+- `ApiClient.createFeeType(payload)` $\rightarrow$ `POST /api/v1/fee-types` (kèm `is_mandatory`).
+- `ApiClient.updateFeeType(id, payload)` $\rightarrow$ `PATCH /api/v1/fee-types/{id}` (gửi `provider_id: null` khi gỡ liên kết nhà cung cấp).
+- `ApiClient.deactivateFeeType(id)` $\rightarrow$ `POST /api/v1/fee-types/{id}/deactivate` (xử lý `409 ALREADY_INACTIVE`).
+- `ApiClient.getServiceProviders(...)` $\rightarrow$ nạp danh sách nhà cung cấp phân trang (`page_size <= 100`, non-blocking do thuộc Sprint 3) phục vụ dropdown và hiển thị tên.
 
 ## Danh sách chỉnh sửa
 
-### v1.0
-
+### v1.0..v1.2
 #### Nội dung cũ
-- Frontend chưa có trang cấu hình danh mục khoản thu kết nối API `/api/v1/fee-types` và cơ chế bảo vệ vai trò tuyến đường.
-
+Thiết kế ban đầu cấp quyền ghi cho `ADMIN`, thiếu trường `is_mandatory`, còn gộp phần `RatesModal` (Sprint 2 `US-14`) và dùng tên biến state nội bộ trong mô tả.
 #### Nội dung mới
-- Xây dựng trang `FeeCatalogPage` (`/fee-catalog`) từ bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu lên tích hợp `ApiClient` kết nối thực tế với `/api/v1/fee-types`, đồng thời bọc tuyến đường bằng `RoleRoute(['ADMIN', 'ACCOUNTANT'])`.
+Hoàn thiện lọc nhà cung cấp `is_active = true`, truyền `provider_id: null` khi gỡ liên kết và làm sạch form sau khi tạo mới.
 
-### v1.1
-
+### v2.0
 #### Nội dung cũ
-- Danh sách khoản thu dùng kích thước trang nhỏ và chưa tích hợp hiển thị cột thu hộ `is_pass_through` cũng như quản lý biểu giá.
-
+Giao diện cũ cấp quyền cho `ADMIN`, thiếu `is_mandatory`, chưa xử lý `FEE_TYPE_IN_USE` / `ALREADY_INACTIVE` và lẫn màn hình đơn giá `RatesModal` của Sprint 2.
 #### Nội dung mới
-- Nâng cấp `FeeCatalogPage` hỗ trợ phân trang `PAGE_SIZE = 50`, bổ sung cột hiển thị `is_pass_through`, đơn giá hiện hành `current_unit_price` và mở modal quản lý biểu giá `RatesModal` (`US-14`).
-
-### v1.2
-
-#### Nội dung cũ
-- Dropdown chọn nhà cung cấp hiển thị cả nhà cung cấp đã ngừng hoạt động (`is_active = false`).
-- Khi sửa khoản thu hộ và bỏ chọn nhà cung cấp, Frontend không gửi `provider_id: null`.
-- Sau khi tạo khoản thu mới, các state `cycle`, `dueDay`, `unitLabel`, `isPassThrough`, `providerId` không được reset về mặc định.
-
-#### Nội dung mới
-- Tích hợp danh mục nhà cung cấp dịch vụ thu hộ (`ServiceProvider`) qua `ApiClient.getServiceProviders` và ánh xạ tên hiển thị qua `providerMap`.
-- Xử lý `BUG_FE_US_12_FEE_CATALOG_FORM_01`: lọc dropdown theo `activeProviders` (`is_active = true`), truyền chủ động `{ provider_id: null }` khi gỡ chọn nhà cung cấp trong modal chỉnh sửa, và reset toàn bộ 11 state form tạo mới về mặc định sau khi lưu thành công.
-- Rà soát đồng bộ thiết kế Frontend với đặc tả `FEE_CATALOG.md` (`v1.4`), `docs/openapi.yaml` và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.
+Đồng bộ theo 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` và chỉ hiển thị thao tác ghi cho `ACCOUNTANT` trên bản ghi `ACTIVE`, bổ sung `is_mandatory`, tách rõ phạm vi trường **Modal Tạo mới** (`FeeTypeCreate`) vs **Modal Chỉnh sửa** (`FeeTypeUpdate`), xử lý hiển thị `FEE_TYPE_IN_USE` và nhà cung cấp đã ngừng hoạt động, nạp `service-providers` phân trang non-blocking, tách phần cấu hình đơn giá `RatesModal` về Sprint 2 (`FEE_RATES_EXEMPTIONS`), xử lý các mã xung đột mới (`DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`) và chuẩn hóa văn phong Design-Before-Code sạch khỏi biến state nội bộ.
