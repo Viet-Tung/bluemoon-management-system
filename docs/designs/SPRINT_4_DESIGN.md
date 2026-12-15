@@ -1,4 +1,4 @@
-# Thiết kế chi tiết Sprint 3.5
+# Thiết kế chi tiết Sprint 4
 
 ## Phiên bản hiện tại
 

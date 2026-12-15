@@ -1,4 +1,4 @@
-# Đặc tả cụm Báo cáo Đặc thù
+# Đặc tả cụm Báo cáo Công an
 
 ## Phiên bản hiện tại
 

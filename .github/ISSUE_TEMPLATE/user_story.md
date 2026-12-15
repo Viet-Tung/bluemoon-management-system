@@ -7,7 +7,7 @@ labels: user-story
 
 ## Thông tin chung
 - **Mã US / Feature:** `US-xx`
-- **Phân đoạn Sprint:** `Sprint 3.5` / `Sprint 4`
+- **Phân đoạn Sprint:** `Sprint 1` / `Sprint 2` / `Sprint 3` / `Sprint 4`
 - **Vai trò phụ trách:** `[Backend / Frontend / DB & API Contract]`
 
 ## Cổng Spec & Thiết kế trước khi code

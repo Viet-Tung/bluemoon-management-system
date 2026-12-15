@@ -13,7 +13,7 @@ Tài liệu này quy định cách 5 thành viên Nhóm 18 phối hợp làm vi�
 
 Chúng ta sử dụng mô hình **Git Flow rút gọn** gồm 3 loại nhánh:
 
-1. **`main`**: Nhánh chứa mã nguồn & hồ sơ ổn định theo các mốc phát hành chính (tối thiểu từ mốc **Viable Product `Sprint 3.5`** và **Final Release `Sprint 4`**). **TUYỆT ĐỐI KHÔNG** push trực tiếp hay `force-push` lên `main`.
+1. **`main`**: Nhánh chứa mã nguồn & hồ sơ ổn định dùng để phát hành tại các mốc nghiệm thu chính (`First UAT`, `Second UAT`, `Final Release`). **TUYỆT ĐỐI KHÔNG** push trực tiếp hay `force-push` lên `main`.
 2. **`develop`**: Nhánh tích hợp chung của cả 5 thành viên trong suốt các Sprint. **KHÔNG** `force-push` lên `develop`.
 3. **Nhánh làm việc cá nhân:** Tạo từ `develop` và xóa nhánh sau khi PR đã merge thành công:
    - Làm User Story Backend: `feat/US-<mã-số>-backend-<tên-ngắn-gọn>`
@@ -26,7 +26,7 @@ Chúng ta sử dụng mô hình **Git Flow rút gọn** gồm 3 loại nhánh:
      - *Ví dụ:* `docs/update-wbs-gantt`, `docs/update-docs-workflow`
    - **NGUYÊN TẮC BẤT BIẾN:** Tuyệt đối không dùng chung nhánh giữa Backend và Frontend (Cross-stack prohibition). Không ai được can thiệp vào stack của người khác.
 4. **Thẻ phiên bản (Release Tags) theo Sprint:**
-   - Đánh dấu mốc hoàn thành từng chặng: `v0.1-sprint1`, `v0.2-sprint2`, `v0.3-sprint3`, `v0.4-sprint3.5-vp`, `v1.0-final`.
+   - Đánh dấu mốc hoàn thành từng chặng: `v0.1-sprint1`, `v0.2-sprint2`, `v0.3-sprint3`, `v0.4-sprint4`, `v1.0-final`.
 
 ---
 
@@ -42,8 +42,8 @@ Mỗi commit cần ghi rõ mã User Story hoặc phạm vi tài liệu/kiểm th
 - **`fix`**: Sửa lỗi (`fix(US-05): cho phép để trống CCCD với trẻ dưới 14 tuổi`)
 - **`docs`**: Thêm/sửa tài liệu (`docs(convenience): cập nhật khung đặc tả chức năng`)
 - **`refactor`**: Tối ưu code nhưng không đổi logic nghiệp vụ
-- **`test`**: Thêm dữ liệu mẫu hoặc viết kiểm thử (`test(sprint-3.5): bổ sung kiểm thử tích hợp`)
-- **Nhãn GitHub Issue (`Labels`):** Phân loại bằng các nhãn chính `sprint-3.5`, `sprint-4`, `bug`, `user-story`, `docs`.
+- **`test`**: Thêm dữ liệu mẫu hoặc viết kiểm thử (`test(sprint-4): bổ sung kiểm thử tích hợp`)
+- **Nhãn GitHub Issue (`Labels`):** Phân loại bằng các nhãn chính `sprint-1`, `sprint-2`, `sprint-3`, `sprint-4`, `bug`, `user-story`, `docs`.
 
 ---
 
@@ -116,6 +116,6 @@ Thiết lập 3 nhánh Git Flow rút gọn, cú pháp commit, quy trình 5 bư�
 - Thiếu quy ước Release Tags, Labels, cấm `force-push`, xóa nhánh sau merge, cổng Spec-First và cấu trúc theo `DOCUMENT_TEMPLATE.md`.
 #### Nội dung mới
 - Bám cấu trúc `DOCUMENT_TEMPLATE.md` (`Phiên bản hiện tại`, `Nội dung`, `Danh sách chỉnh sửa`).
-- Cập nhật nhánh `main` theo mốc `Viable Product (Sprint 3.5)` và `Final Release (Sprint 4)`.
+- Cập nhật nhánh `main` phát hành theo các mốc nghiệm thu (`First UAT`, `Second UAT`, `Final Release`) và đổi bảng tag sang `v0.1-sprint1`..`v0.4-sprint4`, `v1.0-final`.
 - Sửa mã Audit Log thành `US-32`.
 - Bổ sung quy ước Tag Sprint, Labels, cấm `force-push` nhánh chung, cổng `Spec-First` và tham chiếu bộ mẫu `docs/convenience/`.

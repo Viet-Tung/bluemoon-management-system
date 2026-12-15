@@ -9,7 +9,7 @@
 
 **Tên dự án:** Xây dựng phần mềm quản lý và thu phí ở chung cư Blue Moon  
 **Đơn vị thực hiện:** Nhóm 18 - Trường Công nghệ Thông tin và Truyền thông, ĐHBK Hà Nội  
-**Quy mô kế hoạch:** 47 User Stories – 150 Story Points (tổng trọng số chi tiết 47 dòng US bên dưới = 148 SP) – Mô hình Lai 5 phân đoạn (`Sprint 1` → `Sprint 4`)  
+**Quy mô kế hoạch:** 47 User Stories – 150 Story Points – 4 Sprints  
 
 ---
 
@@ -99,17 +99,16 @@ Dự án áp dụng mô hình cộng tác **Peer-to-Peer (Bình đẳng / Không
 
 ---
 
-### 3. PHÂN BỔ 5 PHÂN ĐOẠN THEO MÔ HÌNH LAI WATERFALL–AGILE (TÁCH RIÊNG TỪNG SPRINT)
+### 3. KẾ HOẠCH PHÂN BỔ 4 SPRINTS (THEO PLAN.PDF — TÁCH RIÊNG TỪNG SPRINT)
 
-Chi tiết nhiệm vụ, cổng thiết kế/kiểm thử và nhật ký cập nhật từng phân đoạn được quản lý riêng theo từng tệp dưới `docs/sprints/` (mỗi tệp bám `SPRINT_BACKLOG_TEMPLATE.md` để tránh phình `Danh sách chỉnh sửa` ở file tổng này):
+Chi tiết nhiệm vụ, thiết kế, kiểm thử và nhật ký cập nhật từng Sprint được tách riêng dưới `docs/sprints/` (bám sát phân bổ `4 Sprints` gốc tại [Plan.pdf](Plan.pdf), mục II.4):
 
-| Phân đoạn | Phạm vi chính | Khối lượng US | Liên kết Sprint Backlog |
-| :--- | :--- | :---: | :--- |
-| **Sprint 1** | Bảo mật, Định danh RBAC, Căn hộ/Hộ gia đình, Danh mục khoản thu | `12 US` (`40 SP`) | [SPRINT_1.md](sprints/SPRINT_1.md) |
-| **Sprint 2** | Audit Log, Nhân khẩu/Tìm kiếm, Đơn giá/Miễn giảm, Xe, Điện nước, Động cơ tính phí | `13 US` (`42 SP`) | [SPRINT_2.md](sprints/SPRINT_2.md) |
-| **Sprint 3** | Biến động cư trú/Tạm trú, Quầy thu ngân/Biên lai/Hủy/Nợ, Thu hộ, Quỹ, Cổng cư dân đợt 1 | `14 US` (`44 SP`) | [SPRINT_3.md](sprints/SPRINT_3.md) |
-| **Sprint 3.5** *(Viable Product)* | Báo cáo tổng thu/nhân khẩu/quyết toán quỹ (`US-42`), Dashboard (`US-43`), Công nợ Portal (`US-35`), Công an `DOC-03` (`US-11`), Khớp E2E FE–BE | `8 US` (`22 SP`) | [SPRINT_3_5.md](sprints/SPRINT_3_5.md) |
-| **Sprint 4** *(Post-game)* | Kiểm thử tích hợp hệ thống (`SIT`), Toàn vẹn đồng thời (`ACID`), `Second UAT`, Hồi quy & Đóng gói nộp `Nhom_18/` | Toàn hệ thống | [SPRINT_4.md](sprints/SPRINT_4.md) |
+| Phân đoạn | Thời gian kế hoạch (`Plan.pdf`) | Khối lượng | Danh sách User Stories (`47 US`) & Hạng mục WBS | Sprint Backlog |
+| :--- | :--- | :---: | :--- | :--- |
+| **Sprint 1** | Tuần 3 – Tuần 5 (`13/10 – 30/10/2026`) | `12 US – 40 SP` | `US-44`, `US-45`, `US-46`, `US-28`, `US-29`, `US-01`, `US-02`, `US-03`, `US-30`, `US-31`, `US-12`, `US-13` (`WBS 2.1.1, 2.1.2, 2.2.1`...) | [SPRINT_1.md](sprints/SPRINT_1.md) |
+| **Sprint 2** | Tuần 6 – Tuần 7 (`02/11 – 13/11/2026`) | `13 US – 41 SP` | `US-14`, `US-15`, `US-16`, `US-32`, `US-05`, `US-06`, `US-04`, `US-36`, `US-37`, `US-38`, `US-17`, `US-47`, `US-23` (`WBS 2.1.3, 2.1.4, 2.2.2..2.4.1`) | [SPRINT_2.md](sprints/SPRINT_2.md) |
+| **Sprint 3** | Tuần 8 – Tuần 9 (`16/11 – 27/11/2026`) | `15 US – 46 SP` | `US-07`, `US-08`, `US-09`, `US-10`, `US-11`, `US-33`, `US-34`, `US-18`, `US-19`, `US-39`, `US-20`, `US-21`, `US-22`, `US-40`, `US-41` (`First UAT 30/11–02/12`) | [SPRINT_3.md](sprints/SPRINT_3.md) |
+| **Sprint 4** | Tuần 10 (`26/11 – 04/12/2026`) & Kiểm thử/Triển khai (`30/11 – 25/12/2026`) | `7 US – 19 SP` | `US-24`, `US-25`, `US-26`, `US-42`, `US-27`, `US-43`, `US-35` + `SIT (3.1)`, `ACID (3.2)`, `Second UAT (3.4)`, `Đóng gói & Nghiệm thu (4.1..4.4, 1.3.2)` | [SPRINT_4.md](sprints/SPRINT_4.md) |
 
 ---
 
@@ -123,8 +122,7 @@ Gộp danh sách `47 US` theo 3 Module và kế hoạch phân bổ 4 Sprints ban
 
 ### v2.0
 #### Nội dung cũ
-- Mục 3 gộp chi tiết mục tiêu/WBS/lịch cũ 4 Sprints vào cùng `PRODUCT_BACKLOG.md`.
-- `US-11` xếp cứng Sprint 3; `US-24..27`, `US-35`, `US-42`, `US-43` xếp Sprint 4.
+- Mục 3 gộp chi tiết mục tiêu/WBS và danh sách US từng Sprint trực tiếp vào `PRODUCT_BACKLOG.md`.
 #### Nội dung mới
 - Bọc theo khung `DOCUMENT_TEMPLATE.md` (`Phiên bản hiện tại`, `Nội dung`, `Danh sách chỉnh sửa`).
-- Chuyển Mục 3 sang mô hình Lai Waterfall–Agile 5 phân đoạn (thêm cổng `Sprint 3.5` đạt Viable Product trước `Sprint 4` Post-game) và tách Sprint Backlog chi tiết ra `docs/sprints/SPRINT_1.md`..`SPRINT_4.md`.
+- Giữ nguyên phân bổ `4 Sprints` theo đúng `Plan.pdf` (Sprint 1: 12 US/40 SP, Sprint 2: 13 US/41 SP, Sprint 3: 15 US/46 SP, Sprint 4: 7 US/19 SP + Kiểm thử/Triển khai) và tách chi tiết Sprint Backlog ra `docs/sprints/SPRINT_1.md`..`SPRINT_4.md`.
