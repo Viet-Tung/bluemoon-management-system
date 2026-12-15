@@ -138,33 +138,19 @@ app.include_router(audit_logs_router, prefix=f"{settings.API_V1_STR}/audit-logs"
 app.include_router(apartments_router, prefix=f"{settings.API_V1_STR}/apartments")
 app.include_router(households_router, prefix=f"{settings.API_V1_STR}/households")
 app.include_router(residents_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(residents_router, prefix="", include_in_schema=False)
 app.include_router(temporary_stays_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(temporary_stays_router, prefix="", include_in_schema=False)
 app.include_router(portal_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(portal_router, prefix="", include_in_schema=False)
 app.include_router(service_providers_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(service_providers_router, prefix="", include_in_schema=False)
 app.include_router(import_data_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(import_data_router, prefix="", include_in_schema=False)
 app.include_router(fee_types_router, prefix=f"{settings.API_V1_STR}/fee-types")
-app.include_router(fee_types_router, prefix="/fee-types", include_in_schema=False)
 app.include_router(fee_exemptions_router, prefix=f"{settings.API_V1_STR}/fee-exemptions")
-app.include_router(fee_exemptions_router, prefix="/fee-exemptions", include_in_schema=False)
 app.include_router(vehicles_router, prefix=f"{settings.API_V1_STR}/vehicles")
-app.include_router(vehicles_router, prefix="/vehicles", include_in_schema=False)
 app.include_router(billing_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(billing_router, prefix="", include_in_schema=False)
 app.include_router(cashier_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(cashier_router, prefix="", include_in_schema=False)
 app.include_router(donations_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(donations_router, prefix="", include_in_schema=False)
 app.include_router(search_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(search_router, prefix="", include_in_schema=False)
 app.include_router(reports_router, prefix=f"{settings.API_V1_STR}")
-app.include_router(reports_router, prefix="", include_in_schema=False)
 app.include_router(system_router, prefix=f"{settings.API_V1_STR}/system")
-app.include_router(system_router, prefix="/system", include_in_schema=False)
 
 
 # =====================================================================
@@ -178,36 +164,4 @@ async def health_check() -> Dict[str, Any]:
         "status": "ok",
         "app": settings.APP_NAME,
         "version": "1.0.0"
-    }
-
-
-# Verification Routes for US-44 Acceptance Criteria (RBAC & IDOR)
-from fastapi import Depends
-from sqlalchemy.orm import Session
-from app.core.database import get_db
-from app.core.rbac_middleware import get_current_user, require_roles, check_household_access
-from app.models.user import User
-
-@app.get(f"{settings.API_V1_STR}/test/admin-only", tags=["Test"])
-async def test_admin_only_route(current_user: User = Depends(require_roles("ADMIN"))) -> Dict[str, Any]:
-    """Test route verifying RBAC Guard functionality."""
-    return {
-        "message": "Welcome Admin",
-        "user_id": current_user.id,
-        "role": current_user.role.code
-    }
-
-@app.get(f"{settings.API_V1_STR}/test/households/{{household_id}}", tags=["Test"])
-async def test_household_idor_route(
-    household_id: int,
-    request: Request,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-) -> Dict[str, Any]:
-    """Test route verifying IDOR prevention (AC-44.2)."""
-    check_household_access(household_id=household_id, current_user=current_user, db=db, request=request)
-    return {
-        "message": "Access granted",
-        "household_id": household_id,
-        "requested_by": current_user.username
     }

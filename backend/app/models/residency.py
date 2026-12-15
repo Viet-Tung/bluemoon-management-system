@@ -39,6 +39,11 @@ class TemporaryResidence(Base, TimestampMixin):
             "end_date > start_date",
             name="chk_temp_res_end_gt_start",
         ),
+        CheckConstraint(
+            "(cccd IS NOT NULL AND trim(cccd) <> '') OR "
+            "(no_cccd_reason IS NOT NULL AND trim(no_cccd_reason) <> '')",
+            name="chk_temp_res_cccd_or_reason",
+        ),
         Index(
             "ix_temp_res_expiry",
             "end_date",
@@ -67,7 +72,8 @@ class TemporaryResidence(Base, TimestampMixin):
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     date_of_birth: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     gender: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # NAM, NU, KHAC
-    cccd: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    cccd: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, index=True)
+    no_cccd_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     permanent_address: Mapped[str] = mapped_column(Text, nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
@@ -109,7 +115,7 @@ class TemporaryAbsence(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('ACTIVE', 'ENDED', 'RETURNED')",
+            "status IN ('ACTIVE', 'EXPIRED', 'ENDED', 'RETURNED')",
             name="chk_temp_abs_status",
         ),
         CheckConstraint(
@@ -144,7 +150,7 @@ class TemporaryAbsence(Base, TimestampMixin):
         default="ACTIVE",
         server_default="ACTIVE",
         nullable=False,
-    )  # ACTIVE, ENDED, RETURNED
+    )  # ACTIVE, EXPIRED, ENDED, RETURNED
     returned_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     created_by: Mapped[Optional[int]] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),

@@ -28,6 +28,7 @@ class Apartment(Base, TimestampMixin):
         autoincrement=True
     )
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    address: Mapped[str] = mapped_column(Text, nullable=False)
     floor: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     area_m2: Mapped[float] = mapped_column(Numeric(8, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE", nullable=False)
@@ -120,8 +121,10 @@ class Resident(Base, TimestampMixin):
     date_of_birth: Mapped[date] = mapped_column(Date, nullable=False)
     gender: Mapped[str] = mapped_column(String(10), nullable=False)  # NAM, NU, KHAC
     cccd: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, index=True)
+    no_cccd_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    permanent_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     relationship_to_head: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     is_head: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     residence_status: Mapped[str] = mapped_column(

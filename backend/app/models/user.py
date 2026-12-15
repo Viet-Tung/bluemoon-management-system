@@ -3,6 +3,7 @@ from typing import Any, Dict, Optional
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -18,7 +19,7 @@ from app.models.base import Base, TimestampMixin
 
 
 class Role(Base):
-    """Bảng roles (US-31): ADMIN, ACCOUNTANT, TREASURER, RESIDENT."""
+    """Bảng roles (US-31): ADMIN, BQT, ACCOUNTANT, TREASURER, RESIDENT."""
     __tablename__ = "roles"
 
     id: Mapped[int] = mapped_column(SmallInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
@@ -76,12 +77,70 @@ class AuditLog(Base):
     )
 
 
+class BackupPolicy(Base):
+    """Bảng backup_policies (US-45): Cấu hình lịch sao lưu tự động hằng ngày."""
+    __tablename__ = "backup_policies"
+
+    __table_args__ = (
+        CheckConstraint("id = 1", name="chk_backup_policies_singleton"),
+        CheckConstraint("retention_days >= 30", name="chk_backup_policies_retention"),
+    )
+
+    id: Mapped[int] = mapped_column(
+        SmallInteger().with_variant(Integer, "sqlite"),
+        primary_key=True,
+        default=1,
+    )
+    cron_schedule: Mapped[str] = mapped_column(
+        String(100),
+        default="0 2 * * *",
+        server_default="0 2 * * *",
+        nullable=False,
+    )
+    retention_days: Mapped[int] = mapped_column(
+        Integer,
+        default=30,
+        server_default="30",
+        nullable=False,
+    )
+    storage_target: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        server_default="true",
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
 class BackupJob(Base):
-    """Bảng backup_jobs (US-45): Lịch sử sao lưu CSDL."""
+    """Bảng backup_jobs (US-45): Lịch sử sao lưu và phục hồi CSDL."""
     __tablename__ = "backup_jobs"
 
+    __table_args__ = (
+        CheckConstraint("job_type IN ('BACKUP', 'RESTORE')", name="chk_backup_jobs_type"),
+        CheckConstraint("trigger_type IN ('MANUAL', 'SCHEDULED')", name="chk_backup_jobs_trigger"),
+        CheckConstraint("status IN ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED')", name="chk_backup_jobs_status"),
+        CheckConstraint("size_bytes IS NULL OR size_bytes >= 0", name="chk_backup_jobs_size"),
+    )
+
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
-    status: Mapped[str] = mapped_column(String(50), default="QUEUED", nullable=False, index=True)
+    job_type: Mapped[str] = mapped_column(String(20), default="BACKUP", server_default="BACKUP", nullable=False)
+    trigger_type: Mapped[str] = mapped_column(String(20), default="MANUAL", server_default="MANUAL", nullable=False)
+    source_backup_id: Mapped[Optional[int]] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        ForeignKey("backup_jobs.id"),
+        nullable=True,
+    )
+    status: Mapped[str] = mapped_column(String(50), default="QUEUED", server_default="QUEUED", nullable=False, index=True)
     requested_by: Mapped[Optional[int]] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=True)
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -91,6 +150,8 @@ class BackupJob(Base):
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     file_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    storage_location: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
