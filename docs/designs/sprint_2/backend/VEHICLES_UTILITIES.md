@@ -1,29 +1,30 @@
 # Thiết kế Backend cụm Phương tiện Chỉ số Tiện ích
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [VEHICLES_UTILITIES.md](../../../specs/sprint_2/VEHICLES_UTILITIES.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [VEHICLES_UTILITIES.md](../../../specs/sprint_2/VEHICLES_UTILITIES.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Phương tiện và Chỉ số Tiện ích đặt tại `models/vehicle.py`, `schemas/vehicle.py`, `routers/vehicles.py`, cùng phần mô hình/router chỉ số tiện ích `UtilityReading` và tổng hợp phí gửi xe trong `models/billing.py`, `schemas/billing.py`, `routers/billing.py`:
+Cụm Phương tiện và Tiện ích Thu hộ đặt tại `models/vehicle.py`, `models/fee.py`, `schemas/{vehicle.py, utility.py}`, `routers/vehicles.py`, và phân hệ thu hộ tách biệt trong `routers/utilities.py` (tách khỏi động cơ kỳ thu `billing.py`):
 
 ```text
 backend/app/
 ├── models/
-│   ├── vehicle.py               # Vehicle (ORM index uq_vehicles_active_plate)
-│   └── billing.py               # UtilityReading (Computed consumption, UniqueConstraint)
+│   ├── vehicle.py               # Vehicle (plate_number nullable cho BICYCLE, ux_vehicles_plate_active)
+│   ├── billing.py               # UtilityReading (billing_month, provider_id, tier_breakdown, Computed consumption)
+│   └── fee.py                   # FeeType, FeeRate (tier_rates), ServiceProvider, UtilitySubscription, UtilityBill
 ├── schemas/
-│   ├── vehicle.py               # _normalize_plate_number, VehicleCreate, VehicleUpdate, VehicleUnregister, VehiclePage
-│   └── billing.py               # UtilityReadingCreate, UtilityReadingUpdate, UtilityReading, UtilityReadingPage
+│   ├── vehicle.py               # VehicleCreate, VehicleUpdate, VehicleUnregister, Vehicle, VehiclePage
+│   └── utility.py               # UtilityReading*, UtilitySubscription*, UtilityBillGenerate, UtilityBill*
 └── routers/
-    ├── vehicles.py              # _canonical_plate, _sql_canonical_plate, GET/POST/PATCH/unregister
-    └── billing.py               # GET/POST/PATCH /utility-readings và phần tính xe trong generate_invoices
+    ├── vehicles.py              # GET (BQT, ACCOUNTANT); POST/PATCH/unregister (chỉ BQT)
+    └── utilities.py             # /utility-readings*, /utility-subscriptions*, /utility-bills* (tách billing_periods)
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -44,90 +45,123 @@ classDiagram
     class UtilityReading {
         +int id
         +int household_id
+        +int provider_id
         +int fee_type_id
-        +int billing_period_id
+        +date billing_month
         +Decimal previous_index
         +Decimal current_index
         +Decimal consumption
-        +Decimal unit_price
-        +Decimal amount
+        +int unit_price
+        +List tier_breakdown
+        +int amount
         +int recorded_by
-        +household_code() str
-        +apartment_code() str
-        +fee_name() str
+    }
+    class UtilitySubscription {
+        +int id
+        +int household_id
+        +int provider_id
+        +int fee_type_id
+        +str package_name
+        +int monthly_fee
+        +date effective_from
+        +str status
+    }
+    class UtilityBill {
+        +int id
+        +int household_id
+        +int provider_id
+        +int fee_type_id
+        +str service_type
+        +date billing_month
+        +int reading_id
+        +int subscription_id
+        +int amount
+        +int paid_amount
+        +str status
+        +date due_date
     }
     class VehiclesRouter {
-        -_canonical_plate(plate) str
-        -_sql_canonical_plate(col)
         +list_vehicles(...) VehiclePage
         +create_vehicle(...) Vehicle
         +update_vehicle(...) Vehicle
         +unregister_vehicle(...) Vehicle
     }
-    class UtilityReadingsEndpoints {
+    class UtilitiesRouter {
         +list_utility_readings(...) UtilityReadingPage
         +create_utility_reading(...) UtilityReading
         +update_utility_reading(...) UtilityReading
+        +list_subscriptions(...) UtilitySubscriptionPage
+        +create_subscription(...) UtilitySubscription
+        +deactivate_subscription(...) UtilitySubscription
+        +generate_utility_bills(...) UtilityBillGenerateResult
+        +list_utility_bills(...) UtilityBillPage
+        +get_utility_bill(...) UtilityBill
     }
     VehiclesRouter --> Vehicle : "manages"
-    UtilityReadingsEndpoints --> UtilityReading : "calculates & updates"
+    UtilitiesRouter --> UtilityReading : "calculates flat/tiered"
+    UtilitiesRouter --> UtilitySubscription : "manages fixed plans"
+    UtilitiesRouter --> UtilityBill : "generates separately"
 ```
 
 #### Vehicle
 
 ##### Thuộc tính
-- `id`, `household_id` (`FK -> households.id`), `plate_number`, `vehicle_type` (`MOTORBIKE`, `CAR`, `BICYCLE`), `brand`, `color`, `status` (`ACTIVE` | `INACTIVE`), `registered_date`, `unregistered_date`.
+- `id`, `household_id` (`FK -> households.id`), `plate_number` (nullable khi `vehicle_type == 'BICYCLE'`), `vehicle_type` (`MOTORBIKE`, `CAR`, `BICYCLE`), `brand` (nullable), `color` (nullable), `status` (`ACTIVE` | `INACTIVE`), `registered_date`, `unregistered_date`.
 
 ##### Phương thức
-- Partial unique index `ux_vehicles_plate_active` trên PostgreSQL (`upper(replace(plate_number, ' ', '')) WHERE status = 'ACTIVE'`, ORM `models/vehicle.py` khai báo `uq_vehicles_active_plate` trên `plate_number`) đảm bảo duy nhất biển số khi `status = 'ACTIVE'`; schema `VehicleCreate`/`VehicleUpdate` chuẩn hóa `plate_number` qua `_normalize_plate_number`.
+- Partial unique index `ux_vehicles_plate_active` (`upper(replace(plate_number, ' ', '')) WHERE status = 'ACTIVE' AND plate_number IS NOT NULL`) và ràng buộc `CHECK (vehicle_type = 'BICYCLE' OR NULLIF(btrim(plate_number), '') IS NOT NULL)`.
 
-#### UtilityReading
+#### UtilityReading, UtilitySubscription & UtilityBill
 
 ##### Thuộc tính
-- `id`, `household_id`, `fee_type_id`, `billing_period_id` (`NOT NULL` trên `01_schema.sql`, `nullable=True` trên ORM), `previous_index`, `current_index`, `consumption` (`Computed("current_index - previous_index")`), `unit_price`, `amount`, `recorded_by`, ràng buộc `uq_utility_readings_household_fee_period` (ORM) / `UNIQUE (household_id, fee_type_id, billing_period_id)` (`01_schema.sql`).
+- `UtilityReading`: gắn `billing_month` (`YYYY-MM-01`, không gắn `billing_period_id`), `provider_id`, `consumption GENERATED ALWAYS AS (current_index - previous_index) STORED`, hỗ trợ chọn 1 trong 2 `unit_price` (đồng giá) hoặc `tier_breakdown` (`JSONB` chi tiết từng bậc thang), khóa duy nhất `(household_id, fee_type_id, billing_month)`.
+- `UtilitySubscription`: gói cước cố định (`package_name`, `monthly_fee`, `effective_from`, `status = ACTIVE/INACTIVE`), duy nhất `(household_id, provider_id, fee_type_id, effective_from)`.
+- `UtilityBill`: hóa đơn thu hộ riêng biệt với `amount`, `paid_amount`, `outstanding = amount - paid_amount`, `status` (`UNPAID`/`PARTIAL`/`PAID`), ràng buộc liên kết tối đa 1 nguồn (`num_nonnulls(reading_id, subscription_id) <= 1`).
 
 ##### Phương thức
-- `household_code`, `fee_name` và `apartment_code` (tra cứu qua `household.occupancies` đang mở `end_date is None`).
+- Tính thành tiền bậc thang `tier_breakdown` từ `FeeRate.tier_rates` hoặc đồng giá `FeeRate.unit_price` hiệu lực tại `billing_month`, làm tròn `ROUND_HALF_UP` sang `int` VNĐ.
 
 #### VehiclesRouter
 
 ##### Thuộc tính
-- `router`: `APIRouter(tags=["Vehicles"])` gắn tại `/api/v1/vehicles`.
+- `router`: `APIRouter(tags=["Vehicles"])` gắn tại `/api/v1/vehicles`: `GET` cho `BQT`, `ACCOUNTANT`; `POST`/`PATCH`/`POST /unregister` chỉ cho `BQT` (`ADMIN` bị chặn `403`).
 
 ##### Phương thức
-- `_canonical_plate` & `_sql_canonical_plate`: chuẩn hóa biển số bỏ `' '`, `'-'`, `'.'` và viết hoa để đối chiếu trùng và tìm kiếm.
-- `list_vehicles` (`ADMIN`, `ACCOUNTANT`) lọc `household_id`, `status`, `vehicle_type`, `plate_number`.
-- `create_vehicle`, `update_vehicle`, `unregister_vehicle` (`ADMIN`): kiểm tra hộ `ACTIVE`, chặn trùng biển số `409 DUPLICATE_PLATE`, chặn hủy lặp `409 ALREADY_INACTIVE` hoặc `unregistered_date < registered_date`, ghi `AuditLog`.
+- `list_vehicles` lọc `household_id`, `status`, `vehicle_type`, `plate_number` (chuẩn hóa bỏ `' '`, `'-'`, `'.'`).
+- `create_vehicle`, `update_vehicle`, `unregister_vehicle`: kiểm tra hộ `ACTIVE`, cho phép `BICYCLE` bỏ trống `plate_number`, bắt buộc & chống trùng biển số chuẩn hóa với `MOTORBIKE`/`CAR` (`409 DUPLICATE_PLATE`), chặn hủy lặp (`409 ALREADY_INACTIVE`) hoặc `unregistered_date < registered_date` (`400`), ghi `AuditLog`.
 
-#### UtilityReadingsEndpoints
+#### UtilitiesRouter
 
 ##### Thuộc tính
-- Nằm trong `routers/billing.py` (`/api/v1/utility-readings*`, quyền `ADMIN`, `ACCOUNTANT`).
+- Router thu hộ tách biệt kỳ thu tại `/api/v1`: `GET /utility-readings`, `/utility-subscriptions` (`BQT`, `ACCOUNTANT`), `GET /utility-bills*` (`BQT`, `ACCOUNTANT`, `TREASURER`), các thao tác `POST`/`PATCH`/`deactivate`/`generate` chỉ cho `ACCOUNTANT`.
 
 ##### Phương thức
-- `list_utility_readings(...)`: lọc theo `billing_period_id`, `fee_type_id`, `household_id`, sắp `id DESC`.
-- `create_utility_reading(...)`: kiểm tra `Household`, `BillingPeriod` (`!= CLOSED`), `FeeType.calc_method in ("METERED", "PER_INDEX")`, chống trùng kỳ (`DUPLICATE_READING`), lấy `FeeRate` nếu thiếu `unit_price`, tính `amount = round(consumption * unit_price)`, commit để DB tính `consumption` rồi ghi `AuditLog (CREATE_UTILITY_READING)`.
-- `update_utility_reading(...)`: chặn thêm trường hợp hóa đơn của hộ trong kỳ đã phát sinh thanh toán (`409 PERIOD_HAS_PAYMENTS`), kiểm tra `new_curr >= new_prev`, tính lại `amount` và ghi `AuditLog (UPDATE_UTILITY_READING)`.
+- `list_utility_readings` / `create_utility_reading` / `update_utility_reading`: kiểm tra `Household`, `FeeType` (`calc_method == 'METERED'`, sai trả `409 INVALID_FEE_TYPE_METHOD`), kiểm tra biểu giá đồng giá/bậc thang hiệu lực tại `billing_month` (`409 TARIFF_NOT_CONFIGURED`), chống trùng `(household_id, fee_type_id, billing_month)` (`409 DUPLICATE_READING`); khi sửa kiểm tra thêm hóa đơn thu hộ liên quan chưa phát sinh nộp tiền (`paid_amount == 0`, nếu đã nộp trả `409 UTILITY_BILL_ALREADY_PAID`), tính lại `amount`/`tier_breakdown` và ghi `AuditLog`.
+- `list_subscriptions` / `create_subscription` / `deactivate_subscription`: kiểm tra hộ `ACTIVE` (`409 HOUSEHOLD_INACTIVE`), chống trùng gói (`409 SUBSCRIPTION_ALREADY_EXISTS`), ngừng gói (`POST /deactivate`, chặn `409 ALREADY_INACTIVE`) và ghi `AuditLog`.
+- `generate_utility_bills`: khóa & quét `UtilityReading` và `UtilitySubscription` đang `ACTIVE` trong `billing_month` (lọc theo `provider_id` nếu truyền), kiểm tra biểu giá (`409 TARIFF_NOT_CONFIGURED`), chống sinh trùng (`409 DUPLICATE_UTILITY_BILL`), ghi các bản ghi `UtilityBill` độc lập và `AuditLog`.
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant C as Admin
-    participant V as VehiclesRouter
+    participant A as ACCOUNTANT Client
+    participant U as UtilitiesRouter
     participant DB as PostgreSQL
 
-    C->>V: POST /api/v1/vehicles (household_id, plate_number, vehicle_type)
-    V->>DB: SELECT Household (ACTIVE)
-    V->>V: canon_plate = _canonical_plate(plate_number)
-    V->>DB: SELECT Vehicle WHERE status=ACTIVE AND _sql_canonical_plate == canon_plate
-    alt Trùng biển số ACTIVE
-        V-->>C: 409 DUPLICATE_PLATE
-    else Hợp lệ
-        V->>DB: INSERT Vehicle + AuditLog (CREATE_VEHICLE, sanitize_ip)
-        V->>DB: COMMIT
-        V-->>C: 201 Created
+    A->>U: POST /api/v1/utility-readings (billing_month, household_id, fee_type_id, previous, current)
+    U->>DB: Kiem tra FeeType.calc_method == METERED va trung chi so thang
+    U->>DB: SELECT FeeRate (unit_price / tier_rates) hieu luc tai billing_month
+    alt Chua co bieu gia hoac sai phuong thuc
+        U-->>A: 409 TARIFF_NOT_CONFIGURED / INVALID_FEE_TYPE_METHOD
+    else Hop le
+        U->>U: Tinh consumption va amount / tier_breakdown
+        U->>DB: INSERT UtilityReading + AuditLog & COMMIT
+        U-->>A: 201 Created UtilityReading
     end
+
+    A->>U: POST /api/v1/utility-bills/generate (billing_month, due_date)
+    U->>DB: Tong hop UtilityReading + UtilitySubscription ACTIVE -> INSERT UtilityBill + AuditLog
+    U-->>A: 200 OK
 ```
 
 ### Thiết kế cơ sở dữ liệu
@@ -139,32 +173,65 @@ erDiagram
     households ||--o{ vehicles : "so huu"
     households ||--o{ utility_readings : "ghi chi so"
     fee_types ||--o{ utility_readings : "ap dung"
-    billing_periods ||--o{ utility_readings : "thuoc ky"
+    service_providers ||--o{ utility_readings : "ncc"
+    households ||--o{ utility_subscriptions : "dang ky goi"
+    service_providers ||--o{ utility_subscriptions : "cung cap"
+    utility_readings ||--o| utility_bills : "sinh hoa don"
+    utility_subscriptions ||--o{ utility_bills : "sinh hoa don"
     vehicles {
         bigint id PK
         bigint household_id FK
-        varchar plate_number
-        varchar vehicle_type
-        varchar status
+        text plate_number
+        text vehicle_type
+        text brand
+        text color
+        text status
         date registered_date
         date unregistered_date
     }
     utility_readings {
         bigint id PK
         bigint household_id FK
+        bigint provider_id FK
         bigint fee_type_id FK
-        bigint billing_period_id FK
+        date billing_month
         numeric previous_index
         numeric current_index
         numeric consumption
         numeric unit_price
+        jsonb tier_breakdown
         numeric amount
+    }
+    utility_subscriptions {
+        bigint id PK
+        bigint household_id FK
+        bigint provider_id FK
+        bigint fee_type_id FK
+        text package_name
+        numeric monthly_fee
+        date effective_from
+        text status
+    }
+    utility_bills {
+        bigint id PK
+        bigint household_id FK
+        bigint provider_id FK
+        bigint fee_type_id FK
+        text service_type
+        date billing_month
+        bigint reading_id FK
+        bigint subscription_id FK
+        numeric amount
+        numeric paid_amount
+        text status
+        date due_date
     }
 ```
 
 #### Danh sách bảng
-- **`vehicles`**: Chỉ mục partial `ux_vehicles_plate_active` (`01_schema.sql`) / `uq_vehicles_active_plate` (ORM); xe đã hủy chuyển `status = 'INACTIVE'`.
-- **`utility_readings`**: Cột sinh tự động `consumption GENERATED ALWAYS AS (current_index - previous_index) STORED`; khóa duy nhất `(household_id, fee_type_id, billing_period_id)`.
+- **`vehicles`**: Chỉ mục partial `ux_vehicles_plate_active`, cho phép `plate_number` null với `BICYCLE`.
+- **`utility_readings`**: Gắn `billing_month`, cột sinh `consumption`, hỗ trợ `unit_price` hoặc `tier_breakdown`, khóa duy nhất `(household_id, fee_type_id, billing_month)`.
+- **`utility_subscriptions` & `utility_bills`**: Lưu gói cước Internet cố định và hóa đơn thu hộ độc lập với kỳ thu bắt buộc (`invoices`).
 
 ## Danh sách chỉnh sửa
 
@@ -194,3 +261,11 @@ erDiagram
 #### Nội dung mới
 - Bổ sung các tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml` khớp với thiết kế `VehiclesRouter`.
 - Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), lược đồ CSDL (`vehicles`, `utility_readings`) và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Backend `v1.2` gán quyền phương tiện/chỉ số cho `ADMIN`, bắt buộc biển số cho mọi loại xe, gắn `utility_readings` với `billing_period_id` trong `routers/billing.py`, chặn sửa chỉ số bằng `PERIOD_CLOSED`/`PERIOD_HAS_PAYMENTS`, thiếu `tier_breakdown`, thiếu toàn bộ `utility_subscriptions` và `utility_bills`, còn tham chiếu `docs/API_CONTRACT.md` và hàm helper nội bộ.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền **`BQT`** quản lý xe (`ACCOUNTANT` chỉ xem) và **`ACCOUNTANT`** quản lý tiện ích (`BQT` chỉ xem, `TREASURER` xem `utility_bills`), cho phép `BICYCLE` không biển số, tách cụm thu hộ ra `routers/utilities.py` theo `billing_month` hỗ trợ bậc thang `tier_breakdown`, bổ sung `UtilitySubscription` và `UtilityBill` (`409 UTILITY_BILL_ALREADY_PAID`, `TARIFF_NOT_CONFIGURED`, `INVALID_FEE_TYPE_METHOD`, `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`), và gỡ `API_CONTRACT.md`.

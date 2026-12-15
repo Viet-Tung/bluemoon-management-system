@@ -1,30 +1,28 @@
 # Thiết kế Backend cụm Đơn giá Miễn giảm Phí
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [FEE_RATES_EXEMPTIONS.md](../../../specs/sprint_2/FEE_RATES_EXEMPTIONS.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [FEE_RATES_EXEMPTIONS.md](../../../specs/sprint_2/FEE_RATES_EXEMPTIONS.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Đơn giá và Miễn giảm Phí nằm trong `models/fee.py`, `schemas/fee.py`, mở rộng router `routers/fee_types.py` và thêm router `routers/fee_exemptions.py`:
+Cụm Đơn giá, Chu kỳ và Miễn giảm Phí đặt tại `models/fee.py`, `schemas/fee.py`, mở rộng router `routers/fee_types.py` (đơn giá đồng giá/bậc thang & chu kỳ), `routers/fee_exemptions.py` (đề xuất/phê duyệt/thu hồi 2 bước SoD) và phối hợp `routers/reports.py` (`GET /reports/debt` tính `OVERDUE`):
 
 ```text
 backend/app/
 ├── main.py                      # Gắn fee_exemptions_router tại /api/v1/fee-exemptions
-├── core/
-│   └── rbac_middleware.py       # require_roles("ADMIN", "ACCOUNTANT"), sanitize_ip_address
 ├── models/
-│   └── fee.py                   # FeeType, FeeRate, FeeExemption, ServiceProvider
+│   └── fee.py                   # FeeType, FeeRate (có tier_rates JSONB), FeeExemption (PENDING/ACTIVE/EXPIRED/REVOKED), ServiceProvider
 ├── schemas/
-│   └── fee.py                   # FeeRateCreate, FeeRate, ExemptionCreate, FeeExemption, FeeExemptionPage
+│   └── fee.py                   # FeeTierRate, FeeRateCreate, FeeRate, ExemptionCreate, ExemptionRevoke, FeeExemption, FeeExemptionPage
 └── routers/
-    ├── fee_types.py             # GET/POST /api/v1/fee-types/{id:int}/rates, get_current_unit_price
-    └── fee_exemptions.py        # GET/POST /api/v1/fee-exemptions, POST /{id:int}/revoke
+    ├── fee_types.py             # GET/POST /api/v1/fee-types/{id:int}/rates (GET: BQT/ACCOUNTANT; POST: ACCOUNTANT)
+    └── fee_exemptions.py        # GET (BQT/ACCOUNTANT), POST (ACCOUNTANT), POST /approve & /revoke (BQT)
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -34,7 +32,8 @@ classDiagram
     class FeeRate {
         +int id
         +int fee_type_id
-        +float unit_price
+        +int unit_price
+        +List~FeeTierRate~ tier_rates
         +date effective_from
         +date effective_to
         +int created_by
@@ -48,60 +47,67 @@ classDiagram
         +float discount_value
         +str reason
         +str decision_no
+        +int created_by
         +int approved_by
+        +datetime approved_at
+        +int revoked_by
+        +datetime revoked_at
+        +str revoke_reason
         +date valid_from
         +date valid_to
         +str status
     }
     class FeeRatesEndpoints {
         +get_current_unit_price(db, fee_type_id) Optional~int~
-        +list_fee_rates(id, db) List
+        +list_fee_rates(id, db, current_user) List~FeeRate~
         +create_fee_rate(id, req, request, db, current_user) FeeRate
     }
     class FeeExemptionsRouter {
-        +list_exemptions(page, page_size, household_id, fee_type_id, status_filter, db) FeeExemptionPage
+        +list_exemptions(page, page_size, household_id, fee_type_id, status_filter, billing_period_id, db, current_user) FeeExemptionPage
         +create_exemption(req, request, db, current_user) FeeExemption
-        +revoke_exemption(id, request, db, current_user) FeeExemption
+        +approve_exemption(id, request, db, current_user) FeeExemption
+        +revoke_exemption(id, req, request, db, current_user) FeeExemption
     }
     FeeRatesEndpoints --> FeeRate : "closes & inserts"
-    FeeExemptionsRouter --> FeeExemption : "creates & revokes"
+    FeeExemptionsRouter --> FeeExemption : "proposes, approves & revokes"
 ```
 
 #### FeeRate
 
 ##### Thuộc tính
-- `id`, `fee_type_id` (`FK -> fee_types.id`), `unit_price`, `effective_from`, `effective_to` (nullable), `created_by` (`FK -> users.id`), `created_at`.
+- `id`, `fee_type_id` (`FK -> fee_types.id`), `unit_price` (`Numeric(14,2)`, nullable khi dùng bậc thang), `tier_rates` (`JSONB` mảng `{tier_order, from_qty, to_qty, unit_price}`, nullable), `effective_from`, `effective_to` (nullable), `created_by` (`FK -> users.id`), `created_at`.
 
 ##### Phương thức
-- Quan hệ `fee_type` liên kết ngược `FeeType.rates`; ánh xạ kiểm tra qua schema `FeeRateCreate` (`convert_unit_price` chặn `bool` và số lẻ) và `FeeRate`.
+- Ràng buộc `CHECK` trong [01_schema.sql](../../../../database/01_schema.sql): bắt buộc dùng hoặc `unit_price` (đồng giá) hoặc `tier_rates` (bậc thang), loại trừ lẫn nhau; xác thực qua `FeeRateCreate` và `FeeTierRate` (ngưỡng liền mạch, không âm, không nhận `bool`/số lẻ).
 
 #### FeeExemption
 
 ##### Thuộc tính
-- `id`, `household_id` (`FK -> households.id`), `fee_type_id` (`FK -> fee_types.id`), `discount_type` (`PERCENT` | `AMOUNT`), `discount_value`, `reason`, `decision_no`, `approved_by` (`FK -> users.id`), `valid_from`, `valid_to`, `status` (`ACTIVE` | `REVOKED`), `created_at`, `updated_at`.
+- `id`, `household_id` (`FK -> households.id`), `fee_type_id` (`FK -> fee_types.id`), `discount_type` (`PERCENT` | `AMOUNT`), `discount_value`, `reason`, `decision_no` (bắt buộc ở `ExemptionCreate`), `created_by`, `approved_by`, `approved_at`, `revoked_by`, `revoked_at`, `revoke_reason`, `valid_from`, `valid_to`, `status` (`PENDING` | `ACTIVE` | `EXPIRED` | `REVOKED`), `created_at`, `updated_at`.
 
 ##### Phương thức
-- Kiểm chứng đầu vào qua `ExemptionCreate`: `validate_reason`, `validate_decision_no` (`<= 100` ký tự), `check_discount_value_types` (dùng `math.isfinite`), `validate_discount_and_dates`.
+- Kiểm chứng đầu vào qua `ExemptionCreate` (bắt buộc `decision_no`, `reason`, `valid_from <= valid_to`, `0 < discount_value <= 100` nếu `PERCENT`) và `ExemptionRevoke` (bắt buộc `reason` không rỗng).
 
 #### FeeRatesEndpoints
 
 ##### Thuộc tính
-- Mở rộng trong `routers/fee_types.py` (`/api/v1/fee-types/{id:int}/rates`, quyền `ADMIN`, `ACCOUNTANT`).
+- Mở rộng trong `routers/fee_types.py` (`/api/v1/fee-types/{id:int}/rates`: `GET` cho `BQT`, `ACCOUNTANT`; `POST` chỉ cho `ACCOUNTANT`; `ADMIN` nhận `403 FORBIDDEN`).
 
 ##### Phương thức
-- `get_current_unit_price(db, fee_type_id)`: truy vấn `FeeRate` thỏa `effective_from <= today` và `effective_to IS NULL OR >= today` (giảm dần theo `effective_from`, `id`).
-- `list_fee_rates(id, db)`: trả lịch sử đơn giá sắp xếp `effective_from DESC, id DESC`.
-- `create_fee_rate(id, req, request, db, current_user)`: kiểm tra chồng lấn trước khi ghi (`RATE_OVERLAP`), gán `active_rate.effective_to = req.effective_from - timedelta(days=1)` và `db.flush()` trước khi chèn `FeeRate` mới, bắt `IntegrityError` (`409 RATE_OVERLAP`) và ghi `AuditLog (CREATE_FEE_RATE)`.
+- `get_current_unit_price(db, fee_type_id)`: truy vấn `FeeRate` đồng giá hiệu lực (`unit_price IS NOT NULL`), trả `None` nếu chưa có giá hoặc đang dùng `tier_rates`.
+- `list_fee_rates(id, db, current_user)`: trả lịch sử đơn giá sắp `effective_from DESC, id DESC` (`404 NOT_FOUND` nếu `FeeType` không tồn tại).
+- `create_fee_rate(id, req, request, db, current_user)`: xác minh hợp lệ `unit_price` vs `tier_rates`, kiểm tra chồng lấn (`409 RATE_OVERLAP`), khép `active_rate.effective_to = req.effective_from - 1 day` + `flush()`, chèn `FeeRate` mới, bắt `IntegrityError` (`409 RATE_OVERLAP`) và ghi `AuditLog (CREATE_FEE_RATE)`.
 
 #### FeeExemptionsRouter
 
 ##### Thuộc tính
-- `router`: `APIRouter(tags=["Fee catalog"])` gắn tại `/api/v1/fee-exemptions`.
+- `router`: `APIRouter(tags=["Fee catalog"])` gắn tại `/api/v1/fee-exemptions`, phân tách SoD: `GET` cho `BQT` & `ACCOUNTANT`, `POST` tạo mới cho riêng `ACCOUNTANT`, `POST /approve` & `POST /revoke` cho riêng `BQT`.
 
 ##### Phương thức
-- `list_exemptions(...)`: lọc `household_id`, `fee_type_id`, `status` và phân trang `FeeExemptionPage` sắp xếp `id DESC`.
-- `create_exemption(req, request, db, current_user)`: kiểm tra tồn tại `Household` & `FeeType` (`status == 'ACTIVE'`), kiểm tra `PER_HOUSEHOLD` + `AMOUNT` không vượt đơn giá tại `valid_from`, kiểm tra trùng khoảng thời gian `ACTIVE` (`409 EXEMPTION_OVERLAP`), gán `approved_by = current_user.id`, ghi `AuditLog (CREATE_EXEMPTION)`.
-- `revoke_exemption(id, request, db, current_user)`: kiểm tra chưa `REVOKED` (`409 ALREADY_REVOKED`), cập nhật `status = "REVOKED"` và ghi `AuditLog (REVOKE_EXEMPTION)`.
+- `list_exemptions(...)`: lọc `household_id`, `fee_type_id`, `status`, `billing_period_id` (lọc khoảng hiệu lực giao với tháng kỳ thu), nạp kèm `household_code` & `fee_name`, phân trang `FeeExemptionPage` sắp `id DESC`.
+- `create_exemption(req, request, db, current_user)`: kiểm tra tồn tại `Household` (`ACTIVE`) & `FeeType` (`ACTIVE`), kiểm tra trần `AMOUNT` với đơn giá `PER_HOUSEHOLD` tại `valid_from`, kiểm tra trùng khoảng `[valid_from, valid_to]` với các bản ghi `status IN ('PENDING', 'ACTIVE')` (`409 EXEMPTION_OVERLAP`), lưu trạng thái **`PENDING`** với `created_by = current_user.id` (`approved_by = None`) và ghi `AuditLog (CREATE_EXEMPTION)`.
+- `approve_exemption(id, request, db, current_user)`: chỉ `BQT`; kiểm tra tồn tại (`404`), kiểm tra `status == 'PENDING'` (nếu không trả `409 INVALID_EXEMPTION_STATUS`), kiểm tra chồng lấn lần nữa trước kích hoạt (`409 EXEMPTION_OVERLAP`), đặt `status = 'ACTIVE'`, `approved_by = current_user.id`, `approved_at = now()`, ghi `AuditLog (APPROVE_EXEMPTION)`.
+- `revoke_exemption(id, req, request, db, current_user)`: chỉ `BQT`, nhận `ExemptionRevoke` (bắt buộc `reason`); kiểm tra tồn tại (`404`), nếu đã `REVOKED` trả `409 ALREADY_REVOKED`, nếu không ở `ACTIVE` (`PENDING`/`EXPIRED`) trả `409 INVALID_EXEMPTION_STATUS`; cập nhật `status = 'REVOKED'`, `revoked_by = current_user.id`, `revoked_at = now()`, `revoke_reason = req.reason`, ghi `AuditLog (REVOKE_EXEMPTION)`.
 
 ### Sơ đồ trình tự
 
@@ -136,11 +142,12 @@ erDiagram
     fee_types ||--o{ fee_exemptions : "duoc mien giam"
     households ||--o{ fee_exemptions : "duoc huong"
     users ||--o{ fee_rates : "tao"
-    users ||--o{ fee_exemptions : "phe duyet"
+    users ||--o{ fee_exemptions : "tao / duyet / thu hoi"
     fee_rates {
         bigint id PK
         bigint fee_type_id FK
         numeric unit_price
+        jsonb tier_rates
         date effective_from
         date effective_to
         bigint created_by FK
@@ -149,20 +156,25 @@ erDiagram
         bigint id PK
         bigint household_id FK
         bigint fee_type_id FK
-        varchar discount_type
+        text discount_type
         numeric discount_value
         text reason
-        varchar decision_no
+        text decision_no
+        bigint created_by FK
         bigint approved_by FK
+        timestamptz approved_at
+        bigint revoked_by FK
+        timestamptz revoked_at
+        text revoke_reason
         date valid_from
         date valid_to
-        varchar status
+        text status
     }
 ```
 
 #### Danh sách bảng
-- **`fee_rates`**: Lưu lịch sử đơn giá, bảo vệ không chồng lấn khoảng ngày hiệu lực trên PostgreSQL bằng ràng buộc `EXCLUDE USING gist`.
-- **`fee_exemptions`**: Lưu chính sách miễn giảm (`PERCENT`/`AMOUNT`), `approved_by` trỏ `users.id`, trạng thái `ACTIVE`/`REVOKED` (không xóa cứng).
+- **`fee_rates`**: Lưu lịch sử đơn giá (`unit_price` đồng giá hoặc `tier_rates` bậc thang), bảo vệ không chồng lấn ngày hiệu lực trên PostgreSQL bằng `EXCLUDE USING gist`.
+- **`fee_exemptions`**: Lưu chính sách miễn giảm theo quy trình `PENDING` $\rightarrow$ `ACTIVE` $\rightarrow$ `REVOKED`/`EXPIRED` (`no hard delete`), tách biệt người lập `created_by` (`ACCOUNTANT`) và người duyệt/thu hồi `approved_by`/`revoked_by` (`BQT`).
 
 ## Danh sách chỉnh sửa
 
@@ -198,3 +210,11 @@ erDiagram
 
 #### Nội dung mới
 - Hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ toàn bộ lớp, ràng buộc CSDL (`EXCLUDE USING gist`, khóa ngoại), trình tự xử lý, `docs/openapi.yaml` và kiểm thử tích hợp khớp với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`).
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Backend `v1.3` gán quyền ghi cho `ADMIN`, `FeeRate` thiếu `tier_rates`, `FeeExemptionsRouter` chỉ có tạo trực tiếp `ACTIVE` và thu hồi không bắt `reason`, thiếu endpoint `/approve`, thiếu trường `created_by`/`approved_at`/`revoked_by`/`revoked_at`/`revoke_reason`, thiếu lọc `billing_period_id` và còn tham chiếu `docs/API_CONTRACT.md`.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân tách chặt **SoD** (`ACCOUNTANT` cấu hình `unit_price`/`tier_rates` và tạo miễn giảm `PENDING`; `BQT` chỉ xem đơn giá, bấm `/approve` sang `ACTIVE` và `/revoke` kèm `ExemptionRevoke.reason`; chặn `ADMIN` `403`), bổ sung `FeeTierRate`/`tier_rates` + `billing_period_id` + kiểm `EXEMPTION_OVERLAP` trên `PENDING`/`ACTIVE` + `INVALID_EXEMPTION_STATUS`, và gỡ `docs/API_CONTRACT.md`.

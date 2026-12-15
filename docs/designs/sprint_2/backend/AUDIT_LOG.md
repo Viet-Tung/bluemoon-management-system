@@ -1,28 +1,28 @@
 # Thiết kế Backend cụm Nhật ký Thao tác
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [AUDIT_LOG.md](../../../specs/sprint_2/AUDIT_LOG.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [AUDIT_LOG.md](../../../specs/sprint_2/AUDIT_LOG.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Nhật ký Thao tác nằm tại router `audit_logs.py`, schema `audit_log.py` và dùng lại ORM model `AuditLog` trong `models/user.py`:
+Cụm Nhật ký Thao tác nằm tại router `audit_logs.py`, schema `audit_log.py` và dùng lại ORM model `AuditLog` + `User` trong `models/user.py`:
 
 ```text
 backend/app/
-├── main.py                      # Gắn audit_logs_router tại /api/v1/audit-logs
+├── main.py                      # Gắn audit_logs_router tại /api/v1/audit-logs (chỉ tiền tố /api/v1)
 ├── core/
 │   └── rbac_middleware.py       # require_roles("ADMIN"), AppAPIException, sanitize_ip_address
 ├── models/
-│   └── user.py                  # AuditLog (WORM immutable qua trigger PostgreSQL, INET)
+│   └── user.py                  # User, AuditLog (WORM immutable qua trigger PostgreSQL, INET)
 ├── schemas/
-│   ├── common.py                # PageMeta (page, page_size, total)
-│   └── audit_log.py             # AuditLogResponse (coerce_ip_to_str), AuditLogPage
+│   ├── common.py                # PageMeta (page, page_size, total, total_pages)
+│   └── audit_log.py             # AuditLog (AuditLogResponse: bổ sung username, user_full_name), AuditLogPage
 └── routers/
     └── audit_logs.py            # GET /api/v1/audit-logs (list_audit_logs)
 ```
@@ -34,9 +34,11 @@ classDiagram
     class AuditLogsRouter {
         +list_audit_logs(page, page_size, user_id, action, entity_type, from_date, to_date, current_user, db) AuditLogPage
     }
-    class AuditLogResponse {
+    class AuditLogSchema {
         +int id
         +int user_id
+        +str username
+        +str user_full_name
         +str action
         +str entity_type
         +str entity_id
@@ -46,12 +48,12 @@ classDiagram
         +str ip_address
         +str user_agent
         +datetime created_at
-        +coerce_ip_to_str(v) str
     }
     class AuditLogPage {
         +int page
         +int page_size
         +int total
+        +int total_pages
         +List items
     }
     class AuditLog {
@@ -67,31 +69,31 @@ classDiagram
         +str user_agent
         +datetime created_at
     }
-    AuditLogsRouter --> AuditLog : "SELECT filter & order"
+    AuditLogsRouter --> AuditLog : "SELECT + outerjoin User"
     AuditLogsRouter --> AuditLogPage : "returns"
-    AuditLogPage *-- AuditLogResponse : "items"
+    AuditLogPage *-- AuditLogSchema : "items"
 ```
 
 #### AuditLogsRouter
 
 ##### Thuộc tính
-- `router`: `APIRouter(tags=["System"])` gắn tại prefix `/api/v1/audit-logs`.
+- `router`: `APIRouter(tags=["System"])` gắn tại prefix `/api/v1/audit-logs` (`require_roles("ADMIN")`).
 
 ##### Phương thức
-- `list_audit_logs(page, page_size, user_id, action, entity_type, from_date, to_date, current_user, db)`: xác thực `require_roles("ADMIN")`, kiểm tra `from_date <= to_date`, áp dụng điều kiện lọc và `datetime.combine(..., timezone.utc)` lên `AuditLog.created_at`, đếm `total` bằng `func.count(AuditLog.id)`, truy vấn sắp xếp `AuditLog.created_at.desc(), AuditLog.id.desc()` và trả `AuditLogPage`.
+- `list_audit_logs(page, page_size, user_id, action, entity_type, from_date, to_date, current_user, db)`: xác thực `ADMIN`, kiểm tra `from_date <= to_date` (`400 VALIDATION_ERROR` với chi tiết trường `from`), áp dụng bộ lọc và gắn `tzinfo=timezone.utc` cho `AuditLog.created_at`, đếm `total` bằng `func.count(AuditLog.id)`, nối `outerjoin(User)` (tránh bỏ sót sự kiện hệ thống có `user_id IS NULL`) để nạp `username` & `user_full_name`, sắp xếp `created_at DESC, id DESC` và trả `AuditLogPage`.
 
-#### AuditLogResponse
+#### AuditLogSchema (`AuditLog` / `AuditLogResponse`)
 
 ##### Thuộc tính
-- `id`, `user_id`, `action`, `entity_type`, `entity_id`, `old_value`, `new_value`, `reason`, `ip_address`, `user_agent`, `created_at` với `ConfigDict(from_attributes=True, extra="ignore")`.
+- `id`, `user_id`, `username` (nullable), `user_full_name` (nullable), `action`, `entity_type`, `entity_id`, `old_value`, `new_value`, `reason`, `ip_address`, `user_agent`, `created_at`.
 
 ##### Phương thức
-- `coerce_ip_to_str(cls, v)`: `@field_validator("ip_address", mode="before")` chuyển đổi đối tượng `IPv4Address`/`IPv6Address` trả về từ PostgreSQL `psycopg` sang chuỗi `str` (hoặc `None`).
+- Chuyển đổi kiểu `IPv4Address`/`IPv6Address` trả về từ PostgreSQL `psycopg` sang chuỗi `str` an toàn (hoặc `None`) và ánh xạ `username`/`user_full_name` từ quan hệ `User`.
 
 #### AuditLogPage
 
 ##### Thuộc tính
-- Kế thừa `PageMeta` (`page`, `page_size`, `total`) và danh sách `items: List[AuditLogResponse]`.
+- Kế thừa `PageMeta` (`page`, `page_size`, `total`, `total_pages`) và danh sách `items: List[AuditLogSchema]`.
 
 ##### Phương thức
 - Ánh xạ trực tiếp kết quả phân trang sang JSON theo hợp đồng OpenAPI `AuditLogPage`.
@@ -113,8 +115,8 @@ sequenceDiagram
     else Hop le
         R->>R: Gan tzinfo=timezone.utc cho from_date va to_date
         R->>DB: SELECT COUNT(*) FROM audit_logs WHERE ...
-        R->>DB: SELECT * FROM audit_logs WHERE ... ORDER BY created_at DESC, id DESC
-        DB-->>R: total, records
+        R->>DB: SELECT * FROM audit_logs LEFT JOIN users WHERE ... ORDER BY created_at DESC, id DESC
+        DB-->>R: total, records (co username, user_full_name)
         R-->>C: 200 OK (AuditLogPage)
     end
 ```
@@ -184,3 +186,11 @@ erDiagram
 
 #### Nội dung mới
 - Hoàn tất rà soát tài liệu thiết kế Backend cuối Sprint, bảo đảm đồng bộ với đặc tả `AUDIT_LOG.md` (`v1.3`), hợp đồng API `docs/openapi.yaml`, bảng `audit_logs` trong CSDL và kết quả kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Backend `v1.3` còn tham chiếu `docs/API_CONTRACT.md`, schema `AuditLogResponse` và `AuditLogPage` thiếu trường `username`, `user_full_name` và `total_pages`, và chưa nêu phép nối `outerjoin(User)` trong truy vấn `list_audit_logs`.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT (`CR-BE-01`): bổ sung `username`, `user_full_name` (qua `outerjoin(User)` giữ cả sự kiện hệ thống `user_id IS NULL`) và `total_pages` trên `PageMeta`, gỡ tham chiếu `docs/API_CONTRACT.md` và chuẩn hóa đường dẫn gắn router chỉ dùng `/api/v1`.

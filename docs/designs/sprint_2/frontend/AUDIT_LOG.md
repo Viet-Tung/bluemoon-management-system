@@ -1,56 +1,53 @@
 # Thiết kế Frontend cụm Nhật ký Thao tác
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [AUDIT_LOG.md](../../../specs/sprint_2/AUDIT_LOG.md) (`v1.3`)
-- Thiết kế Backend tương ứng: [AUDIT_LOG.md](../backend/AUDIT_LOG.md) (`v1.3`)
+- Đặc tả tính năng: [AUDIT_LOG.md](../../../specs/sprint_2/AUDIT_LOG.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [AUDIT_LOG.md](../backend/AUDIT_LOG.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Cụm Nhật ký Thao tác trên tầng giao diện được gắn vào tuyến đường `/admin/audit-logs`, dùng `Modal` xem chi tiết JSON và gọi API tập trung qua `ApiClient`:
+Cụm Nhật ký Thao tác trên tầng giao diện được gắn vào tuyến đường `/admin/audit-logs` (`RoleRoute(['ADMIN'])`), dùng `Modal` xem chi tiết JSON và gọi API tập trung qua `ApiClient`:
 
 ```text
 frontend/src/
 ├── App.tsx                                 # Route /admin/audit-logs trong RoleRoute(['ADMIN'])
 ├── components/layout/Sidebar.tsx           # Mục "Nhật ký hoạt động" (chỉ ADMIN)
-├── types/index.ts                          # Interface AuditLog, Page<AuditLog>
+├── types/index.ts                          # Interface AuditLog (kèm username, user_full_name), Page<AuditLog>
 ├── api/index.ts                            # ApiClient.getAuditLogs(params)
-└── pages/
-    ├── admin/AuditLogsPage.tsx             # Màn hình tra cứu & lọc audit_logs (444 dòng)
-    └── dashboard/DashboardPage.tsx         # Widget nhật ký gần đây & badge trạng thái sao lưu
+└── pages/admin/AuditLogsPage.tsx           # Màn hình tra cứu & lọc audit_logs
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Menu Quan tri he thong] --> B[RoleRoute ADMIN]
-    B -- Khong du quyen --> C[Chuyen huong dashboard]
+    A[Menu Quan tri he thong ADMIN] --> B[RoleRoute ADMIN]
+    B -- Khong du quyen --> C[Dieu huong theo vai tro BQT/ACCOUNTANT:/dashboard, TREASURER:/cashier, RESIDENT:/portal]
     B -- ADMIN --> D[Man hinh AuditLogsPage]
-    D --> E[Chon loc hoac chuyen trang]
+    D --> E[Chon bo loc hoac chuyen trang]
     D --> F[Bam dong nhat ky -> Modal JSON]
 ```
 
 ### Bố cục màn hình
-- **Thanh tiêu đề và lọc (`AuditLogsPage.tsx`)**: Khung lọc phía trên gồm 5 trường truy vấn máy chủ (`actionFilter` gắn `datalist#audit-actions`, `entityTypeFilter` gắn `datalist#audit-entities`, `userIdFilter`, `fromDate`, `toDate`) kèm nút đặt lại bộ lọc, và một ô tìm nhanh cục bộ (`quickFilter`) trên dữ liệu trang hiện tại.
-- **Bảng dữ liệu phân trang**: Hiển thị `PAGE_SIZE = 20` bản ghi mỗi trang với thời gian, ID người thao tác, hành động, đối tượng, lý do tóm tắt, địa chỉ IP và nút xem chi tiết; thanh phân trang `Trang trước`/`Trang sau` hiển thị đúng `total`.
+- **Thanh tiêu đề và lọc (`AuditLogsPage`)**: Khung lọc phía trên gồm 5 trường truy vấn máy chủ (`action`, `entity_type` kèm gợi ý `<datalist>`, `user_id`, `from`, `to`) kèm nút đặt lại bộ lọc, và một ô tìm nhanh cục bộ trên dữ liệu trang hiện tại.
+- **Bảng dữ liệu phân trang**: Hiển thị `PAGE_SIZE = 20` bản ghi mỗi trang gồm thời gian, người thao tác (`user_id`, `username` / `user_full_name`), hành động, đối tượng, lý do tóm tắt, địa chỉ IP và nút xem chi tiết; thanh phân trang `Trang trước`/`Trang sau` hiển thị đúng `total`.
 - **Modal Chi tiết JSON**: Tiêu đề `Chi tiết nhật ký hoạt động #id - action`, trình bày hai cột so sánh `old_value` và `new_value` định dạng JSON cùng `reason`, `ip_address` và `user_agent`.
 
 ### Thành phần giao diện
-- `AuditLogsPage`: Sử dụng danh sách gợi ý đồng bộ Backend `AUDIT_ACTION_OPTIONS` (từ `CHANGE_ROLE`, `LOCK_USER` đến `CREATE_BILLING_PERIOD`, `CLOSE_BILLING_PERIOD`, `CREATE_BACKUP`) và `AUDIT_ENTITY_OPTIONS` (`USER`, `HOUSEHOLD`, `RESIDENT`, `VEHICLE`, `FEE_TYPE`, `FEE_RATE`, `FEE_EXEMPTION`, `BILLING_PERIOD`, `UTILITY_READING`, `SYSTEM`, `ENDPOINT`).
-- `Modal`: Hộp thoại hiển thị chi tiết JSON `selectedLog` khi người dùng chọn một dòng.
+- `AuditLogsPage`: Danh sách gợi ý hành động & thực thể bao phủ đầy đủ nghiệp vụ 5 vai trò (từ tài khoản/vai trò/sao lưu-phục hồi `ADMIN`, cư dân/hộ/xe/duyệt miễn giảm `BQT` tới khoản thu/đơn giá/kỳ thu/thu hộ/quỹ `ACCOUNTANT` & thu ngân `TREASURER`). *(Theo `Ma trận R21/R23`, `ADMIN` chỉ sử dụng các màn hình `/admin/*` và không truy cập `/dashboard`).*
+- `Modal`: Hộp thoại hiển thị chi tiết JSON của bản ghi nhật ký đang chọn.
 
 ### Quản lý trạng thái giao diện
-- Dữ liệu danh sách: `logs: AuditLog[]`, `total: number`, `page: number` (`1`), `loading: boolean`, `errorMessage: string | null`.
-- Bộ lọc trực tiếp và bộ lọc trễ: `actionFilter`, `entityTypeFilter`, `userIdFilter` kết hợp `debouncedAction`, `debouncedEntityType`, `debouncedUserId` qua `setTimeout(..., 300)` (tự động reset `page = 1` khi thay đổi), cùng `fromDate`, `toDate`, `quickFilter`, `selectedLog`.
+- Danh sách bản ghi `AuditLog`, tổng bản ghi (`total`) và trang hiện tại (`PAGE_SIZE = 20`), trạng thái tải/lỗi.
+- Giá trị bộ lọc trực tiếp và giá trị bộ lọc trễ với chu kỳ debounce `300ms` (tự động đưa trang về `1` khi thay đổi), bộ lọc nhanh cục bộ trên trang và đối tượng nhật ký đang mở chi tiết.
 
 ### Tích hợp API
 - `ApiClient.getAuditLogs({ page, page_size: PAGE_SIZE, action, entity_type, user_id, from, to })` $\rightarrow$ `GET /api/v1/audit-logs`.
-- Trên `DashboardPage.tsx`, khi `isAdmin && !mustChangePassword`, gọi song song `ApiClient.getAuditLogs({ page: 1, page_size: 5 })` hiển thị hoạt động gần đây và dùng `BACKUP_STATUS_META` (`Thành công`, `Đang sao lưu`, `Chờ xử lý`, `Thất bại`) cho danh sách sao lưu.
 
 ## Danh sách chỉnh sửa
 
@@ -78,3 +75,11 @@ flowchart LR
 
 #### Nội dung mới
 - Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `AuditLogsPage.tsx` và luồng tích hợp `ApiClient.getAuditLogs` đồng bộ hoàn toàn với đặc tả `AUDIT_LOG.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Frontend `v1.2` còn điều hướng fallback khi không đủ quyền về `/dashboard`, giả định `ADMIN` truy cập `DashboardPage.tsx`, gợi ý hành động/thực thể chưa bao phủ đầy đủ phân hệ thu hộ/miễn giảm/khôi phục và mô tả còn chứa tên biến state nội bộ.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): sửa fallback `RoleRoute` đúng **5 vai trò**, tách `ADMIN` khỏi `DashboardPage` theo `Ma trận R21/R23`, bổ sung hiển thị `username`/`user_full_name` từ `AuditLog`, mở rộng gợi ý lọc đủ 5 vai trò/tiện ích/sao lưu và chuẩn hóa văn phong Design-Before-Code sạch khỏi biến state nội bộ.

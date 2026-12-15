@@ -1,56 +1,59 @@
 # Thiết kế Frontend cụm Đơn giá Miễn giảm Phí
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [FEE_RATES_EXEMPTIONS.md](../../../specs/sprint_2/FEE_RATES_EXEMPTIONS.md) (`v1.3`)
-- Thiết kế Backend tương ứng: [FEE_RATES_EXEMPTIONS.md](../backend/FEE_RATES_EXEMPTIONS.md) (`v1.3`)
+- Đặc tả tính năng: [FEE_RATES_EXEMPTIONS.md](../../../specs/sprint_2/FEE_RATES_EXEMPTIONS.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [FEE_RATES_EXEMPTIONS.md](../backend/FEE_RATES_EXEMPTIONS.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Quản lý lịch sử đơn giá tích hợp trực tiếp trong `FeeCatalogPage.tsx` (`/fee-catalog`), còn chính sách miễn giảm phí tách thành màn hình độc lập `FeeExemptionsPage.tsx` (`/fee-exemptions`):
+Quản lý lịch sử đơn giá (đồng giá và bậc thang) đặt trong modal trên `FeeCatalogPage` (`/fee-catalog`), còn quy trình đề xuất, phê duyệt và thu hồi miễn giảm đặt tại màn hình `FeeExemptionsPage` (`/fee-exemptions` — `RoleRoute(['BQT', 'ACCOUNTANT'])`):
 
 ```text
 frontend/src/
-├── App.tsx                                 # Route /fee-catalog và /fee-exemptions (ADMIN, ACCOUNTANT)
-├── components/layout/Sidebar.tsx           # Menu "Danh mục khoản thu" và "Chính sách miễn giảm"
-├── types/index.ts                          # FeeType, FeeRate, DiscountType, ExemptionStatus, FeeExemption
-├── api/index.ts                            # getFeeRates, createFeeRate, getFeeExemptions, createFeeExemption, revokeFeeExemption
+├── App.tsx                                 # Route /fee-catalog và /fee-exemptions (RoleRoute(['BQT', 'ACCOUNTANT']))
+├── components/layout/Sidebar.tsx           # Menu "Danh mục khoản thu" và "Chính sách miễn giảm" (chỉ BQT & ACCOUNTANT)
+├── types/index.ts                          # FeeType, FeeTierRate, FeeRate, DiscountType, ExemptionStatus (PENDING|ACTIVE|EXPIRED|REVOKED), FeeExemption
+├── api/index.ts                            # getFeeRates, createFeeRate, getFeeExemptions, createFeeExemption, approveExemption, revokeExemption
 └── pages/billing/
-    ├── FeeCatalogPage.tsx                  # Chứa Modal lịch sử đơn giá (US-14) và liên kết ServiceProvider (945 dòng)
-    └── FeeExemptionsPage.tsx               # Quản lý tạo/lọc/thu hồi miễn giảm phí (557 dòng)
+    ├── FeeCatalogPage.tsx                  # Chứa Modal lịch sử đơn giá & bậc thang (US-14; ACCOUNTANT ghi, BQT chỉ xem)
+    └── FeeExemptionsPage.tsx               # Quy trình 2 bước SoD: ACCOUNTANT lập đề xuất, BQT phê duyệt / thu hồi (US-16)
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Route ADMIN / ACCOUNTANT] --> B[Man hinh FeeCatalogPage]
+    A[Route BQT / ACCOUNTANT] --> B[Man hinh FeeCatalogPage]
     A --> C[Man hinh FeeExemptionsPage]
-    B --> D[Bam dong khoan thu -> Modal lich su don gia]
-    D --> E[Cap nhat don gia moi -> refresh danh sach]
-    C --> F[Bam Tao chinh sach mien giam -> Modal tao]
-    C --> G[Bam Thu hoi -> POST revoke]
+    B --> D[Modal lich su don gia - dong gia hoac bac thang]
+    D -- ACCOUNTANT --> E[Luu don gia moi -> refresh]
+    C -- ACCOUNTANT --> F[Modal Lap de xuat PENDING]
+    C -- BQT --> G[Nut Phe duyet PENDING -> ACTIVE]
+    C -- BQT --> H[Modal Thu hoi kem ly do bat buoc]
 ```
 
 ### Bố cục màn hình
-- **Modal Lịch sử đơn giá (`ratesModalOpen` trong `FeeCatalogPage.tsx`)**: Nếu khoản thu đang `ACTIVE`, phần trên hiển thị form `Thiết lập đơn giá mới` (`unit_price` số nguyên `>= 0` và `effective_from` kiểu `date`) cùng ghi chú tự khép đơn giá mở trước đó; phần dưới là bảng lịch sử xếp từ mới đến cũ với badge `Đang mở hiệu lực` (`success`) và `Đã khép kỳ` (`neutral`).
-- **Màn hình Chính sách miễn giảm (`FeeExemptionsPage.tsx`)**: Thanh lọc 3 hộp chọn (`householdFilter`, `feeTypeFilter`, `statusFilter`), bảng phân trang `PAGE_SIZE = 20` hiển thị hộ gia đình, khoản thu, mức giảm (`%` hoặc `VNĐ`), khoảng hiệu lực (`valid_from` - `valid_to`), số quyết định (`decision_no`), lý do (`reason`), trạng thái và nút `Thu hồi` với bản ghi `ACTIVE`; nút `Tạo chính sách miễn giảm` mở Modal nhập liệu (`Tạo chính sách miễn giảm phí`).
+- **Modal Lịch sử đơn giá (`FeeCatalogPage`)**: Nếu người dùng là `ACCOUNTANT` và khoản thu đang `ACTIVE`, phần trên hiển thị form `Thiết lập đơn giá mới` gồm `effective_from` và tùy chọn chế độ nhập **Đơn giá cố định (`unit_price`)** hoặc **Biểu giá bậc thang (`tier_rates` — ngưỡng từ, ngưỡng đến, đơn giá từng bậc)**; `BQT` chỉ xem phần bảng lịch sử (`Đang mở hiệu lực` / `Đã khép kỳ`).
+- **Màn hình Chính sách miễn giảm (`FeeExemptionsPage`)**: Thanh lọc theo Hộ, Khoản thu, Trạng thái (`ALL`, `PENDING`, `ACTIVE`, `EXPIRED`, `REVOKED`) và Kỳ thu; bảng phân trang `PAGE_SIZE = 20` hiển thị Hộ, Khoản thu, mức giảm (`%` hoặc `VNĐ`), khoảng hiệu lực, số quyết định (`decision_no`), lý do, trạng thái badge và nhóm nút hành động theo vai trò:
+  - **`ACCOUNTANT`**: Hiển thị nút *Lập đề xuất miễn giảm* (bắt buộc nhập `decision_no` và `reason`); ẩn nút *Phê duyệt* và *Thu hồi*.
+  - **`BQT`**: Ẩn nút *Lập đề xuất*; hiển thị nút **Phê duyệt** trên bản ghi `PENDING` và nút **Thu hồi** kèm hộp thoại nhập lý do bắt buộc trên bản ghi `ACTIVE`.
 
 ### Thành phần giao diện
-- `FeeCatalogPage`: Modal nội tuyến lịch sử đơn giá (`openRatesModal`, `handleCreateRate`), bộ nút xem/điều chỉnh đơn giá, sửa và ngừng áp dụng khoản thu (`PAGE_SIZE = 50`).
-- `FeeExemptionsPage`: Bảng liệt kê miễn giảm (`PAGE_SIZE = 20`), `Modal` tạo miễn giảm tự đổi nhãn/placeholder theo `DiscountType` (`PERCENT` hay `AMOUNT`) và hộp thoại/xác nhận thu hồi.
+- `FeeCatalogPage`: Modal nội tuyến lịch sử đơn giá đồng giá/bậc thang (`PAGE_SIZE = 50` cho bảng khoản thu), phân tách quyền chỉ xem cho `BQT`.
+- `FeeExemptionsPage`: Bảng liệt kê miễn giảm (`PAGE_SIZE = 20`), Modal lập đề xuất (`ExemptionCreate` với `decision_no` bắt buộc, đổi nhãn/placeholder theo `PERCENT`/`AMOUNT`), nút xác nhận Phê duyệt (`BQT`) và Modal nhập lý do Thu hồi (`ExemptionRevoke.reason` bắt buộc cho `BQT`).
 
 ### Quản lý trạng thái giao diện
-- **Modal đơn giá (`FeeCatalogPage.tsx`)**: `ratesModalOpen`, `ratesTargetFee: FeeType | null`, `ratesList: FeeRate[]`, `loadingRates`, `newUnitPrice`, `newEffectiveFrom`, `submittingRate`.
-- **`FeeExemptionsPage`**: `exemptions: FeeExemption[]`, `total`, `page` (`PAGE_SIZE = 20`), `households`, `feeTypes`, `householdFilter`, `feeTypeFilter`, `statusFilter`, cùng state form tạo (`addOpen`, `householdId`, `feeTypeId`, `discountType`, `discountValue`, `validFrom`, `validTo`, `decisionNo`, `reason`).
+- **Modal đơn giá (`FeeCatalogPage`)**: Dữ liệu khoản thu mục tiêu, danh sách `FeeRate[]`, trạng thái tải/gửi, chế độ nhập đồng giá vs mảng bậc thang `FeeTierRate[]` và ngày hiệu lực mới.
+- **`FeeExemptionsPage`**: Danh sách phân trang `FeeExemption[]` (`PAGE_SIZE = 20`), tổng bản ghi, danh mục Hộ & Khoản thu tham chiếu, giá trị bộ lọc (Hộ, Khoản thu, Trạng thái, Kỳ thu), dữ liệu form đề xuất mới và dữ liệu lý do thu hồi đang xác nhận.
 
 ### Tích hợp API
-- Đơn giá (`US-14`): `ApiClient.getFeeType(id)` + `ApiClient.getFeeRates(id)` khi mở modal và sau khi tạo; `ApiClient.createFeeRate(id, { unit_price, effective_from })` $\rightarrow$ `POST /api/v1/fee-types/{id}/rates`.
-- Miễn giảm (`US-15`, `US-16`): `ApiClient.fetchAllPages` tải `households` và `feeTypes` cho dropdown; `ApiClient.getFeeExemptions({ page, page_size: 20, household_id, fee_type_id, status })`; `ApiClient.createFeeExemption(...)`; `ApiClient.revokeFeeExemption(id)` $\rightarrow$ `POST /api/v1/fee-exemptions/{id}/revoke`.
+- Đơn giá (`US-14`): `ApiClient.getFeeType(id)`, `getFeeRates(id)`, `createFeeRate(id, { unit_price, tier_rates, effective_from })` $\rightarrow$ `/api/v1/fee-types/{id}/rates`.
+- Miễn giảm (`US-16`): `ApiClient.getFeeExemptions({ page, page_size: 20, household_id, fee_type_id, status, billing_period_id })`, `createFeeExemption(...)`, `approveExemption(id)` $\rightarrow$ `POST /api/v1/fee-exemptions/{id}/approve`, `revokeExemption(id, { reason })` $\rightarrow$ `POST /api/v1/fee-exemptions/{id}/revoke`.
 
 ## Danh sách chỉnh sửa
 
@@ -78,3 +81,11 @@ flowchart LR
 
 #### Nội dung mới
 - Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `FeeCatalogPage.tsx` và `FeeExemptionsPage.tsx` khớp hoàn toàn với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml`, CSDL và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Frontend `v1.2` gán `RoleRoute(['ADMIN', 'ACCOUNTANT'])`, thiếu hỗ trợ nhập biểu giá bậc thang `tier_rates`, gộp thao tác tạo và thu hồi miễn giảm không phân tách `ACCOUNTANT` vs `BQT`, thiếu trạng thái `PENDING`/`EXPIRED`, thiếu nút Phê duyệt (`/approve`) và modal nhập lý do Thu hồi (`reason`), còn chứa tên biến state nội bộ và thuật ngữ `hộ gia đình`.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` & `ACCOUNTANT`), tách quyền tạo/duyệt/thu hồi SoD (`ACCOUNTANT` lập đề xuất `PENDING`, `BQT` Phê duyệt / Thu hồi kèm lý do), hỗ trợ `FeeTierRate[]` trong Modal đơn giá (`BQT` chỉ xem), bổ sung lọc `billing_period_id`, chuẩn hóa thuật ngữ `Hộ` và gỡ biến state nội bộ khỏi tài liệu thiết kế.

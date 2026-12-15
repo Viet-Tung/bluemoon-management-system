@@ -1,31 +1,31 @@
 # Thiết kế Backend cụm Nhân khẩu Tìm kiếm
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [RESIDENTS_SEARCH.md](../../../specs/sprint_2/RESIDENTS_SEARCH.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [RESIDENTS_SEARCH.md](../../../specs/sprint_2/RESIDENTS_SEARCH.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Nhân khẩu và Tìm kiếm gồm các router `residents.py`, `import_data.py`, `search.py`, service `import_service.py` và các schema tương ứng (sử dụng ORM model `Apartment`, `Household`, `ApartmentOccupancy`, `Resident`, `Vehicle`, `User`, `Role`, `AuditLog`):
+Cụm Nhân khẩu và Tìm kiếm đặt tại router `residents.py`, `import_data.py`, `search.py`, service `import_service.py` và các schema tương ứng (phối hợp với `Apartment`, `Household`, `ApartmentOccupancy`, `Resident`, `Vehicle`, `FeeType`, `User`, `Role`, `AuditLog`):
 
 ```text
 backend/app/
-├── main.py                       # Mount residents_router, import_data_router, search_router
+├── main.py                       # Mount residents_router, import_data_router, search_router (/api/v1)
 ├── schemas/
-│   ├── resident.py               # _validate_cccd, ResidentCreate, ResidentUpdate, ResidentResponse, ResidentPage
-│   ├── import_data.py            # ImportResult
-│   └── search.py                 # SearchEntityType, SearchHit, SearchResult
+│   ├── resident.py               # ResidentCreate (permanent_address, no_cccd_reason, arrival_event), ResidentUpdate, Resident, ResidentPage
+│   ├── import_data.py            # ImportPreviewResult, ImportResult (+ created_accounts)
+│   └── search.py                 # SearchEntityType (+ FEE_TYPE), SearchHit, SearchResult
 ├── services/
-│   └── import_service.py         # import_residents_excel + helpers (_parse_date, _normalize_gender, _is_truthy)
+│   └── import_service.py         # preview_residents_excel, import_residents_excel
 └── routers/
-    ├── residents.py              # GET /households/{id}/residents, POST, GET/PATCH/DELETE /residents/{id} (+ events ở Sprint 3)
-    ├── import_data.py            # POST /api/v1/import/excel (UploadFile, 10MB max)
-    └── search.py                 # GET /api/v1/search (_calc_relevance_score, global_search)
+    ├── residents.py              # GET /households/{id}/residents, POST, GET/PATCH/DELETE /residents/{id} (chỉ BQT)
+    ├── import_data.py            # POST /api/v1/import/excel/preview, POST /api/v1/import/excel (chỉ BQT)
+    └── search.py                 # GET /api/v1/search (BQT & ACCOUNTANT; hỗ trợ không dấu + NFR-011)
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -34,22 +34,23 @@ backend/app/
 classDiagram
     class ResidentsRouter {
         +list_household_residents(household_id, page, page_size, residence_status, include_deleted, db, current_user) ResidentPage
-        +create_resident(household_id, req, request, db, current_user) ResidentResponse
-        +get_resident(resident_id, db) ResidentResponse
-        +update_resident(resident_id, req, request, db, current_user) ResidentResponse
+        +create_resident(household_id, req, request, db, current_user) Resident
+        +get_resident(resident_id, db, current_user) Resident
+        +update_resident(resident_id, req, request, db, current_user) Resident
         +delete_resident(resident_id, request, reason, db, current_user) None
     }
     class ImportDataRouter {
+        +preview_excel(file, current_user, db) ImportPreviewResult
         +import_excel(request, file, db, current_user) ImportResult
     }
     class ImportService {
-        +import_residents_excel(file_bytes, db, current_user_id, client_ip, user_agent) ImportResult
+        +preview_residents_excel(file_bytes, db) ImportPreviewResult
+        +import_residents_excel(file_bytes, db, current_user_id, ip, ua) ImportResult
     }
     class SearchRouter {
-        -_calc_relevance_score(fields, q_lower) int
-        +global_search(q, limit, db) SearchResult
+        +global_search(q, limit, db, current_user) SearchResult
     }
-    ImportDataRouter --> ImportService : "delegates .xlsx"
+    ImportDataRouter --> ImportService : "preview & commit .xlsx"
     ImportService --> AuditLog : "IMPORT_EXCEL"
     ResidentsRouter --> AuditLog : "CREATE/UPDATE/DELETE_RESIDENT"
 ```
@@ -57,52 +58,57 @@ classDiagram
 #### ResidentsRouter
 
 ##### Thuộc tính
-- `router`: `APIRouter(tags=["Residents"])`, gắn tại `/api/v1`.
+- `router`: `APIRouter(tags=["Residents"])`, gắn tại `/api/v1`, mọi thao tác đọc/ghi giới hạn `require_roles("BQT")` (`ADMIN` và `ACCOUNTANT` bị chặn `403 FORBIDDEN` theo `NFR-011`).
 
 ##### Phương thức
-- `list_household_residents(...)`: chỉ `ADMIN` với `include_deleted = True` mới xem được bản ghi đã xóa mềm; lọc `residence_status`; sắp `is_head DESC, id ASC`.
-- `create_resident(...)`: kiểm tra hộ tồn tại (`404 NOT_FOUND`), tuổi `>= 14` bắt buộc `cccd`, không trùng `cccd` (`DUPLICATE_CCCD`), tối đa 1 chủ hộ hoạt động (`residence_status IN ('THUONG_TRU', 'TAM_VANG')`), bắt `IntegrityError` và ghi `AuditLog`.
-- `update_resident(...)`: kiểm tra `date_of_birth` hoặc `cccd` chỉ khi có mặt trong `model_fields_set`; bắt `IntegrityError` (`DUPLICATE_CCCD`); ghi `AuditLog`.
-- `delete_resident(...)`: từ chối `reason` toàn khoảng trắng (`400`), chặn xóa Chủ hộ khi hộ `ACTIVE` (`409 CANNOT_DELETE_HEAD`), cập nhật `is_deleted = True`, `deleted_at`, `deleted_by`, `delete_reason` và ghi `AuditLog`.
+- `list_household_residents(...)` & `get_resident(...)`: chỉ `BQT` với `include_deleted = True` mới xem bản ghi đã xóa mềm; lọc `residence_status`; sắp `is_head DESC, id ASC`.
+- `create_resident(...)`: kiểm tra hộ tồn tại (`404 NOT_FOUND`) và đang `ACTIVE` (`409 HOUSEHOLD_INACTIVE`), bắt buộc `permanent_address`, kiểm tra `cccd` hợp lệ hoặc có `no_cccd_reason` đối với trẻ nhỏ (`D-08`), kiểm tra trùng `cccd` (`409 DUPLICATE_CCCD` kèm `apartment_code` trong `details`), tối đa 1 chủ hộ hoạt động (`residence_status IN ('THUONG_TRU', 'TAM_VANG')` $\rightarrow$ `409 HEAD_ALREADY_EXISTS`), hỗ trợ `arrival_event` nếu có, bắt `IntegrityError` và ghi `AuditLog (CREATE_RESIDENT)`.
+- `update_resident(...)`: kiểm tra các trường hiện diện trong `model_fields_set` (quy tắc `cccd` / `no_cccd_reason`, `permanent_address`), bắt `IntegrityError` (`409 DUPLICATE_CCCD` kèm Mã căn hộ), ghi `AuditLog (UPDATE_RESIDENT)`.
+- `delete_resident(...)`: từ chối `reason` toàn khoảng trắng (`400 VALIDATION_ERROR`), chặn xóa Chủ hộ khi hộ `ACTIVE` (`409 CANNOT_DELETE_HEAD`), cập nhật `is_deleted = True`, `deleted_at`, `deleted_by`, `delete_reason`, ghi `AuditLog (DELETE_RESIDENT)` và trả `204`.
 
 #### ImportService
 
 ##### Thuộc tính
-- Bảng ánh xạ từ khóa 12 cột Excel (`7` cột bắt buộc: `apartment_code`, `floor`, `area_m2`, `household_code`, `full_name`, `date_of_birth`, `gender`) và bộ đếm `errors`, `file_apartments`, `file_households`, `file_cccds`, `apt_to_household`.
+- Bảng ánh xạ cột chuẩn theo `DOC-01` (gồm `apartment_code`, `address`, `floor`, `area_m2`, `household_code`, `contact_phone`, `full_name`, `date_of_birth`, `gender`, `relationship_to_head`, `permanent_address`, `cccd`, `no_cccd_reason`) và bộ thu thập lỗi/trùng lặp nội file & CSDL.
 
 ##### Phương thức
-- `_calculate_age`, `_parse_date`, `_is_truthy`, `_normalize_gender`: chuẩn hóa kiểu dữ liệu từng ô Excel.
-- `import_residents_excel(...)`: đọc `openpyxl.load_workbook(..., data_only=True)`, kiểm tra toàn bộ file & đối chiếu DB (căn hộ đang có hộ ở, mã hộ trùng, CCCD trùng); nếu có lỗi thì `db.rollback()` và ném `422 IMPORT_FAILED`; nếu hợp lệ thì ghi toàn bộ trong 1 transaction ACID và sinh tài khoản `RESIDENT` tự động.
+- `preview_residents_excel(file_bytes, db)`: phân tích `openpyxl.load_workbook(..., data_only=True)`, kiểm tra cấu trúc cột, `area_m2 > 0`, `address`/`permanent_address`, quy tắc `cccd`/`no_cccd_reason`, trùng Mã căn hộ/mã hộ/CCCD mà **không ghi CSDL**, trả về `ImportPreviewResult` (`total_rows`, `valid_rows`, `error_rows`, `errors`).
+- `import_residents_excel(...)`: xác thực lại toàn bộ file & CSDL; nếu có lỗi thì `db.rollback()` và ném `422 IMPORT_FAILED`; nếu sạch 100% thì ghi đồng loạt `Apartment`, `Household`, `ApartmentOccupancy`, `User (RESIDENT)`, `Resident`, `AuditLog (IMPORT_EXCEL)` trong 1 transaction ACID và trả `ImportResult` kèm `households_created`, `residents_created`, `created_accounts`.
 
 #### SearchRouter
 
 ##### Thuộc tính
-- `router`: `APIRouter(tags=["Search"])` gắn tại `/api/v1/search`, phân quyền `ADMIN`, `ACCOUNTANT`, `TREASURER`.
+- `router`: `APIRouter(tags=["Search"])` gắn tại `/api/v1/search`, phân quyền `require_roles("BQT", "ACCOUNTANT")` (`ADMIN` và `TREASURER` nhận `403 FORBIDDEN`).
 
 ##### Phương thức
-- `_calc_relevance_score(fields, q_lower)`: cho điểm `0` (exact), `1` (prefix), `2` (substring), `3` (khác).
-- `global_search(q, limit, db)`: escape wildcard `\`, `%`, `_`; dùng `selectinload` tránh nhân bản dòng trên `Household` & `Apartment`; chuẩn hóa biển số xe (`canon_plate_col` bỏ `' '`, `'-'`, `'.'`); gộp kết quả 4 nhóm `HOUSEHOLD`, `RESIDENT`, `APARTMENT`, `VEHICLE`, sắp tăng dần theo score rồi cắt `[:limit]`.
+- `global_search(q, limit, db, current_user)`: chuẩn hóa `q` dạng không dấu tiếng Việt và chữ thường (`unicodedata`/bảng bỏ dấu, hỗ trợ `pg_trgm`), thoát wildcard SQL, thực thi lọc theo vai trò:
+  - **`BQT`:** tìm trên cả `HOUSEHOLD`, `APARTMENT`, `RESIDENT` (tên, CCCD, SĐT), `VEHICLE` (biển số chuẩn hóa bỏ `' '`, `'-'`, `'.'`) và `FEE_TYPE` (`FeeType.name`, `code`).
+  - **`ACCOUNTANT` (`NFR-011`, `AC-23.5`):** chỉ truy vấn **`HOUSEHOLD`** (theo Mã căn hộ hoặc tên Chủ hộ), **`APARTMENT`** (Mã căn hộ/địa chỉ) và **`FEE_TYPE`** (tên/mã khoản thu); tuyệt đối bỏ qua truy vấn `RESIDENT` (không tra CCCD, không trả nhân khẩu cá nhân) và `VEHICLE`.
+  - Xếp hạng độ liên quan (khớp hoàn toàn $\rightarrow$ tiền tố $\rightarrow$ chuỗi con) và trả `SearchResult` trong $\le 1\text{s}$ (`1.000` Hộ / `5.000` Nhân khẩu).
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant A as Admin
+    participant B as BQT Client
     participant R as ImportDataRouter
     participant S as ImportService
     participant DB as PostgreSQL
 
-    A->>R: POST /api/v1/import/excel (multipart .xlsx <= 10MB)
-    R->>S: import_residents_excel(bytes, db, user_id, sanitize_ip)
-    S->>S: Quet dong Excel va kiem tra chong cheo noi bo
-    S->>DB: SELECT Apartment / Occupancy / Household / Resident (check conflict)
+    B->>R: POST /api/v1/import/excel/preview (.xlsx <= 10MB)
+    R->>S: preview_residents_excel(bytes, db)
+    S->>DB: SELECT kiem tra trung Apartment / Household / CCCD (chi doc)
+    S-->>B: 200 OK ImportPreviewResult (valid_rows, error_rows, errors)
+
+    B->>R: POST /api/v1/import/excel (xac nhan nhap)
+    R->>S: import_residents_excel(bytes, db, user_id, ip, ua)
     alt Co loi du lieu hoac trung lap
         S->>DB: ROLLBACK
-        S-->>A: 422 IMPORT_FAILED (details sorted by row)
+        S-->>B: 422 IMPORT_FAILED (details sorted by row)
     else Hop le 100%
         S->>DB: INSERT Apartments, Households, Occupancies, Users, Residents, AuditLog
         S->>DB: COMMIT
-        S-->>A: 200 OK (ImportResult)
+        S-->>B: 200 OK ImportResult (+ created_accounts)
     end
 ```
 
@@ -119,12 +125,14 @@ erDiagram
     residents {
         bigint id PK
         bigint household_id FK
-        varchar full_name
+        text full_name
         date date_of_birth
-        varchar gender
-        varchar cccd
+        text gender
+        text cccd
+        text no_cccd_reason
+        text permanent_address
         boolean is_head
-        varchar residence_status
+        text residence_status
         boolean is_deleted
         bigint deleted_by FK
         text delete_reason
@@ -132,8 +140,8 @@ erDiagram
 ```
 
 #### Danh sách bảng
-- **`residents`**: Áp dụng 2 partial unique index tại PostgreSQL: `ux_residents_cccd` (`cccd IS NOT NULL AND is_deleted = false`) và `ux_residents_one_head` (`is_head = true AND is_deleted = false AND residence_status IN ('THUONG_TRU', 'TAM_VANG')`).
-- **`apartments`, `households`, `apartment_occupancies`, `users`, `vehicles`**: Tham gia kiểm tra tính duy nhất trong quá trình `import_residents_excel` và `global_search`.
+- **`residents`**: Chứa `permanent_address`, `no_cccd_reason`, 2 partial unique index tại PostgreSQL (`ux_residents_cccd` và `ux_residents_one_head`).
+- **`apartments`, `households`, `apartment_occupancies`, `users`, `vehicles`, `fee_types`**: Tham gia kiểm tra tính duy nhất trong quá trình preview/import và truy vấn không dấu qua `global_search`.
 
 ## Danh sách chỉnh sửa
 
@@ -172,3 +180,11 @@ erDiagram
 #### Nội dung mới
 - Trong giai đoạn Sprint 3, mở rộng `residents.py` với `GET/POST /residents/{resident_id:int}/events` (được mô tả chi tiết tại thiết kế cụm Biến động Cư trú).
 - Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), `docs/openapi.yaml`, lược đồ CSDL và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Backend `v1.3` gán quyền nhân khẩu/import cho `ADMIN` và mở `GET` cho `ACCOUNTANT`, thiếu `POST /import/excel/preview` (`ImportPreviewResult`), thiếu `permanent_address`/`no_cccd_reason`/`HOUSEHOLD_INACTIVE`/`created_accounts`, mở `GET /search` cho `ADMIN`/`TREASURER` nhưng thiếu `FEE_TYPE`, tìm không dấu tiếng Việt và lọc PII cho `ACCOUNTANT`, còn tham chiếu `docs/API_CONTRACT.md` và hàm helper nội bộ.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): chuyển `ResidentsRouter` & `ImportDataRouter` về `require_roles("BQT")`, bổ sung `preview_residents_excel`, `ImportResult.created_accounts`, `permanent_address`, `no_cccd_reason`, `HOUSEHOLD_INACTIVE`, `DUPLICATE_CCCD` kèm `apartment_code`; cập nhật `SearchRouter` về `require_roles("BQT", "ACCOUNTANT")`, hỗ trợ bỏ dấu tiếng Việt, `FEE_TYPE` và chặn `RESIDENT`/CCCD cho `ACCOUNTANT` (`NFR-011`); gỡ `API_CONTRACT.md` và helper nội bộ khỏi `classDiagram`.
