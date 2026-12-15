@@ -104,17 +104,17 @@ docker compose exec -T postgres sh -lc 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES
 
 ### Kiểm thử trên DB tạm
 
-Bài kiểm thử `database/tests/ssot.sql` chạy được với bộ demo độc lập hoặc bộ dữ liệu Sprint. Để kiểm thử riêng Sprint, chạy lần lượt `database/01_schema.sql`, `backend/sql/seed_sprint1_test.sql`, `backend/sql/seed_sprint2_test.sql`, rồi `database/tests/ssot.sql` với `psql -X -v ON_ERROR_STOP=1`. Có thể chạy cùng bài kiểm thử sau khi nâng cấp DB chứa seed cũ. Bài kiểm thử tự rollback, các sequence identity vẫn có thể tăng.
+Bài kiểm thử `database/tests/test_database_constraints.sql` chạy được với bộ demo độc lập hoặc bộ dữ liệu Sprint. Để kiểm thử riêng Sprint, chạy lần lượt `database/01_schema.sql`, `backend/sql/seed_sprint1_test.sql`, `backend/sql/seed_sprint2_test.sql`, rồi `database/tests/test_database_constraints.sql` với `psql -X -v ON_ERROR_STOP=1`. Có thể chạy cùng bài kiểm thử sau khi nâng cấp DB chứa seed cũ. Bài kiểm thử tự rollback, các sequence identity vẫn có thể tăng.
 
 ### Kiểm thử riêng bộ demo 100 căn
 
 Chạy từ thư mục gốc với `TEST_DATABASE_URL` trỏ tới một DB PostgreSQL thử nghiệm **trống**. Script tự tạo schema và chỉ nạp `seed_demo_data.sql`. Dữ liệu mẫu được commit vào DB thử nghiệm.
 
 ```bash
-psql -X -d "${TEST_DATABASE_URL:?Cần URL của DB thử nghiệm trống}" -f database/tests/seed_demo.sql
+psql -X -d "${TEST_DATABASE_URL:?Cần URL của DB thử nghiệm trống}" -f database/tests/test_demo_seed.sql
 ```
 
-[seed_demo.sql](tests/seed_demo.sql) kiểm tra tài khoản, đơn giá, hóa đơn, tổng thu hộ, 20 căn mỗi tòa A–E, 94 hộ, 121 nhân khẩu, liên kết của 76 căn bổ sung và căn trống C0901. Script nạp lại seed demo để so sánh nội dung các bảng rồi chạy tiếp [ssot.sql](tests/ssot.sql).
+[test_demo_seed.sql](tests/test_demo_seed.sql) kiểm tra tài khoản, đơn giá, hóa đơn, tổng thu hộ, 20 căn mỗi tòa A–E, 94 hộ, 121 nhân khẩu, liên kết của 76 căn bổ sung và căn trống C0901. Script nạp lại seed demo để so sánh nội dung các bảng rồi chạy tiếp [test_database_constraints.sql](tests/test_database_constraints.sql).
 
 ## 6. Sao lưu và phục hồi
 

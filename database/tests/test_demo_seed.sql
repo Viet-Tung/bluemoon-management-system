@@ -62,4 +62,4 @@ BEGIN
     END LOOP;
 END $$;
 
-\ir ssot.sql
+\ir test_database_constraints.sql
