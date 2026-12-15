@@ -89,7 +89,7 @@ classDiagram
 - `id`, `campaign_id`, `household_id`, `voucher_no` (`UK`, dạng `QT00000001`), `amount` (`> 0`), `donated_at`, `method` (`CASH` | `BANK_TRANSFER`), `reference_no`, `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `cancelled_by`, `cancelled_at`, `print_count`, `note`.
 
 ##### Phương thức
-- `campaign_name`, `household_code`, `apartment_code`, `collector_name`; bảo vệ số nguyên dương trên `DonationCreate` (`amount > 0`), và giữ `print_count` nguyên tử qua `.with_for_update()` khi dựng PDF (`BẢN SAO` khi `print_count >= 1`).
+- `campaign_name`, `household_code`, `apartment_code`, `collector_name`; bảo vệ số nguyên dương trên `DonationCreate` (`amount > 0`), và giữ `print_count` nguyên tử qua `.with_for_update()` khi dựng PDF (`BẢN SAO` khi `print_count >= 2` sau khi tăng `print_count += 1`).
 
 #### DonationsRouter
 

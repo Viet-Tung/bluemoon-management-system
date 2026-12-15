@@ -117,7 +117,7 @@ classDiagram
 ##### Phương thức
 - Nạp biến môi trường từ `.env`, cấu hình connection pool CSDL đáp ứng tải đồng thời tối thiểu `20` người dùng (`NFR-010`) và các ngưỡng thời gian `NFR-005` (`<= 1s / 2s / 3s / 10s`), đồng thời cung cấp dependency `get_db()` bảo đảm mỗi HTTP request mở một session độc lập, tự rollback khi có ngoại lệ và đóng sau xử lý.
 - Điểm lắp ghép `main.py` gắn router thống nhất dưới tiền tố chuẩn `/api/v1` theo hợp đồng [openapi.yaml](../../../openapi.yaml).
-- Hỗ trợ cơ chế `Idempotency-Key` (`idempotency_keys`) và cấp số chứng từ nguyên tử `next_document_no` bằng row-level lock trên `document_counters` (`AC-46.2`, `NFR-008`).
+- Hỗ trợ cơ chế `Idempotency-Key` (lưu cột `idempotency_key text UNIQUE` trực tiếp trên các bảng giao dịch như `payments`, `utility_payments`) và cấp số chứng từ nguyên tử `next_document_no` bằng row-level lock trên `document_counters` (`AC-46.2`, `NFR-008`).
 
 #### SecurityModule & RBACMiddleware
 ##### Thuộc tính
@@ -207,7 +207,7 @@ erDiagram
         bigint user_id FK
         text action
         text entity_type
-        bigint entity_id
+        text entity_id
         jsonb old_value
         jsonb new_value
         text reason

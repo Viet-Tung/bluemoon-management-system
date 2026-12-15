@@ -62,7 +62,7 @@
 - [ServiceProvidersPage.tsx](../../frontend/src/pages/billing/ServiceProvidersPage.tsx): Quản lý kỳ đối soát theo `billing_month` (bổ sung nút tạo bản ghi đối soát `POST /provider-settlements`), bổ sung giao diện quản lý gói cước cố định `/utility-subscriptions` và tạo/theo dõi hóa đơn thu hộ `/utility-bills` tách khỏi kỳ thu bắt buộc.
 - [CashierPage.tsx](../../frontend/src/pages/cashier/CashierPage.tsx):
   - Hiển thị công nợ bắt buộc từng khoản có trừ `credit_applied` (`DebtItem.credit_applied`) và tách riêng khối/tab **Thu hộ tiện ích** (`total_utility_debt`, `unpaid_utility_bills`, ghi nhận `/utility-payments` kèm `Idempotency-Key`, hủy và in biên lai thu hộ `BẢN SAO`).
-  - Cho phép `ACCOUNTANT` sử dụng nút in biên lai (`US-20`), gỡ nút hủy khỏi `TREASURER` (`AC-22.2`), bổ sung hộp thoại xác nhận nộp thừa (`confirm_overpayment` khi `409 OVERPAYMENT_CONFIRMATION_REQUIRED`, `AC-19.5`), bỏ chặn `PERIOD_CLOSED` cũ (`TD-02`) và xử lý thông báo `409 CREDIT_ALREADY_APPLIED` / `409 ALREADY_RECONCILED`.
+  - Cho phép `ACCOUNTANT` sử dụng nút in biên lai (`US-20`), gỡ nút hủy khỏi `TREASURER` (`AC-22.2`), bổ sung hộp thoại xác nhận thanh toán vượt phải nộp (`confirm_overpayment` khi `409 OVERPAYMENT_CONFIRMATION_REQUIRED`, `AC-19.5`), bỏ chặn `PERIOD_CLOSED` cũ (`TD-03`) và xử lý thông báo `409 CREDIT_ALREADY_APPLIED` / `409 ALREADY_RECONCILED`.
 - [DonationsPage.tsx](../../frontend/src/pages/donations/DonationsPage.tsx): Bắt buộc nhập `end_date` khi tạo đợt vận động (`ACTIVE`/`CLOSED`), thêm trường `reference_no` khi ghi nhận đóng góp, và bổ sung nút tải/in phiếu xác nhận PDF `DOC-02` (`GET /donations/{id}/receipt`).
 
 #### CR-FE-07 — Hoàn thiện Giao diện Sprint 4 (`DashboardPage`, `PortalPage`, `SystemBackupPage`, Báo cáo)

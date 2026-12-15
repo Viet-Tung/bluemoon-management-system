@@ -99,7 +99,7 @@ flowchart TD
 ```
 
 ### Dữ liệu xử lý
-- **`billing_periods`**: `id`, `period_month` (`DATE UK`), `name`, `cycle` (`MONTHLY`, `QUARTERLY`, `YEARLY`), `due_date` (`NOT NULL`), `status` (`DRAFT` | `OPEN` | `CLOSED`), `generated_at`, `closed_at`, `created_by`, `created_at`, `updated_at`.
+- **`billing_periods`**: `id`, `period_month` (`DATE UK`), `name`, `cycle` (`MONTHLY` | `QUARTERLY` | `YEARLY`), `due_date` (`NOT NULL`), `status` (`DRAFT` | `OPEN` | `CLOSED`), `generated_at`, `closed_at`, `created_by`, `created_at`, `updated_at` *(cột `cycle` và `due_date NOT NULL` đồng bộ theo `openapi.yaml` và yêu cầu nâng cấp CSDL `CR-DB-04`; xem hiện trạng `database/01_schema.sql` L381-392 trước khi áp migration)*.
 - **`invoices`**: `id`, `billing_period_id` (`NOT NULL`), `household_id`, `apartment_id`, `apartment_area` (`> 0`), `fee_amount`, `discount_amount`, `previous_debt`, `credit_applied`, `total_due`, `paid_amount`, `status` (`UNPAID` | `PARTIAL` | `PAID`; API mở rộng tính **`OVERDUE`** kèm `due_date`, `days_overdue`), `created_at`, `updated_at`.
 - **`invoice_items`**: `id`, `invoice_id`, `fee_type_id`, `quantity`, `unit_price`, `gross_amount`, `discount_amount`, `net_amount`, `credit_applied`, `paid_amount`, `exemption_reason`, `description`.
 - **`household_credit_ledger`**: `id`, `household_id`, `entry_type` (`OVERPAYMENT` | `APPLIED` | `REVERSAL` | `ADJUSTMENT`), `amount`, `payment_id`, `invoice_id`, `note`, `created_by`, `created_at`.

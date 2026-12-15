@@ -51,7 +51,7 @@ flowchart LR
 - `CashierPage`: 4 modal nghiệp vụ gồm kết quả thu tiền thành công (kèm tải PDF ngay), chi tiết biên lai, xác nhận hủy biên lai bắt buộc nhập lý do (`ACCOUNTANT`) và xem sổ cái Số dư có của hộ.
 
 ### Quản lý trạng thái giao diện
-- Trạng thái Quầy thu ngân: danh sách hộ gợi ý, hộ đang chọn, chế độ phân bổ tự động/thủ công, số tiền/phương thức/ghi chú, hộp thoại xác nhận nộp thừa và mã `Idempotency-Key` làm mới sau mỗi giao dịch thành công.
+- Trạng thái Quầy thu ngân: danh sách hộ gợi ý, hộ đang chọn, chế độ phân bổ tự động/thủ công, số tiền/phương thức/ghi chú, hộp thoại xác nhận thanh toán vượt phải nộp và mã `Idempotency-Key` làm mới sau mỗi giao dịch thành công.
 - Trạng thái Biên lai & Công nợ: danh sách biên lai phân trang, trạng thái tải PDF, lý do hủy biên lai, dữ liệu sổ Số dư có, bộ lọc báo cáo công nợ (gồm `fee_type_id`, `overdue_only`, `status`) và trạng thái xuất Excel/PDF.
 
 ### Tích hợp API

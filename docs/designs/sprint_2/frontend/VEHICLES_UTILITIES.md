@@ -15,13 +15,13 @@ Quản lý phương tiện đặt tại màn hình `/vehicles` (`RoleRoute(['BQT
 
 ```text
 frontend/src/
-├── App.tsx                                 # Route /vehicles và tuyến thu hộ (RoleRoute(['BQT', 'ACCOUNTANT']))
-├── components/layout/Sidebar.tsx           # Menu "Phương tiện gửi xe" và phân hệ Thu hộ / Kỳ thu
+├── App.tsx                                 # Route /vehicles và /utilities (RoleRoute(['BQT', 'ACCOUNTANT']))
+├── components/layout/Sidebar.tsx           # Menu "Phương tiện gửi xe" và "Thu hộ Tiện ích"
 ├── types/index.ts                          # VehicleType, VehicleStatus, Vehicle (plate_number nullable), UtilityReading (+ tier_breakdown), UtilitySubscription, UtilityBill
 ├── api/index.ts                            # getVehicles, createVehicle, updateVehicle, unregisterVehicle, get/create/updateUtilityReadings, get/create/deactivateUtilitySubscriptions, get/generateUtilityBills
 └── pages/
     ├── vehicles/VehiclesPage.tsx           # Màn hình quản lý phương tiện gửi xe (chỉ BQT ghi, ACCOUNTANT chỉ xem)
-    └── billing/BillingPage.tsx             # Tab thu hộ dùng billing_month + ServiceProvidersPage (/utility-subscriptions, /utility-bills)
+    └── utilities/UtilitiesPage.tsx         # Màn hình Thu hộ Tiện ích /utilities theo billing_month (chỉ số, gói cước, utility-bills)
 ```
 
 ### Sơ đồ chuyển màn hình
@@ -44,7 +44,7 @@ flowchart LR
 
 ### Thành phần giao diện
 - `VehiclesPage`: 3 modal chức năng (*Đăng ký phương tiện*, *Cập nhật phương tiện*, *Hủy đăng ký gửi xe*) giới hạn cho `BQT`; hỗ trợ `plate_number` tùy chọn với `BICYCLE`.
-- Giao diện Thu hộ tiện ích (`US-38`): Tách tách biệt khỏi tab kỳ thu phí quản lý (`BillingPage` tab `utilities` chuyển sang `billing_month`, phối hợp quản trị gói cước/hóa đơn thu hộ); cảnh báo lỗi `409 TARIFF_NOT_CONFIGURED`, `DUPLICATE_READING`, `UTILITY_BILL_ALREADY_PAID`, `DUPLICATE_UTILITY_BILL`.
+- Giao diện Thu hộ tiện ích (`US-38` tại `/utilities` — `UtilitiesPage`): Tách biệt hoàn toàn khỏi kỳ thu phí quản lý (`BillingPage`), tổ chức quản trị theo `billing_month` (chỉ số điện nước bậc thang, gói cước cố định và hóa đơn thu hộ); cảnh báo lỗi `409 TARIFF_NOT_CONFIGURED`, `DUPLICATE_READING`, `UTILITY_BILL_ALREADY_PAID`, `DUPLICATE_UTILITY_BILL`.
 
 ### Quản lý trạng thái giao diện
 - **`VehiclesPage`**: Danh sách phân trang phương tiện (`PAGE_SIZE = 20`), tổng bản ghi, danh mục Hộ tham chiếu, các giá trị lọc (từ khóa biển số có debounce, Hộ, loại xe, trạng thái) và dữ liệu biểu mẫu các modal tạo/sửa/hủy.

@@ -102,7 +102,7 @@ classDiagram
 #### BillingPeriod
 
 ##### Thuộc tính
-- `id`, `period_month` (`DATE UK`), `name`, `cycle` (`MONTHLY` | `QUARTERLY` | `YEARLY`, default `MONTHLY`), `due_date` (`DATE NOT NULL`), `status` (`DRAFT` | `OPEN` | `CLOSED`), `generated_at`, `closed_at`, `created_by`.
+- `id`, `period_month` (`DATE UK`), `name`, `cycle` (`MONTHLY` | `QUARTERLY` | `YEARLY`, default `MONTHLY`), `due_date` (`DATE NOT NULL`), `status` (`DRAFT` | `OPEN` | `CLOSED`), `generated_at`, `closed_at`, `created_by` *(hai cột `cycle` và `due_date NOT NULL` tuân thủ `openapi.yaml` và gói nâng cấp `CR-DB-04` bổ sung lên `database/01_schema.sql`)*.
 
 ##### Phương thức
 - Ràng buộc `due_date >= period_month`, chuẩn hóa ngày `01` của tháng trên `BillingPeriodCreate` và bắt buộc `cycle`, `due_date`.
@@ -221,7 +221,7 @@ erDiagram
 ```
 
 #### Danh sách bảng
-- **`billing_periods`**: Mỗi tháng `period_month` duy nhất, bắt buộc `cycle` và `due_date`; đóng băng các kỳ `CLOSED`.
+- **`billing_periods`**: Mỗi tháng `period_month` duy nhất, bắt buộc `cycle` và `due_date` (đồng bộ `openapi.yaml` & `CR-DB-04` trên `01_schema.sql`); đóng băng các kỳ `CLOSED`.
 - **`invoices` & `invoice_items`**: Lưu snapshot diện tích, đơn giá, miễn giảm, khấu trừ Số dư có (`credit_applied`) và `exemption_reason` tại thời điểm tính phí (`billing_period_id NOT NULL`).
 - **`household_credit_ledger`**: Sổ cái ghi kép giữ cân đối Số dư có của từng Hộ.
 
