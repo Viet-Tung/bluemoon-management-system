@@ -1,33 +1,197 @@
 # Thiết kế Backend cụm Biến động Cư trú
 
 ## Phiên bản hiện tại
+v1.2
 
 ## Nội dung
 
 ### Đặc tả nguồn
+- Đặc tả tính năng: [RESIDENCY_STAYS.md](../../../specs/sprint_3/RESIDENCY_STAYS.md) (`v1.3`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
+Cụm Biến động Cư trú nằm tại `models/residency.py`, `schemas/residency.py`, router `routers/temporary_stays.py` và phần endpoint biến động trong `routers/residents.py`:
+
+```text
+backend/app/
+├── main.py                       # Mount temporary_stays_router và residents_router tại /api/v1
+├── models/
+│   └── residency.py              # TemporaryResidence, TemporaryAbsence, ResidencyEvent
+├── schemas/
+│   └── residency.py              # TemporaryStay*, TemporaryAbsence*, ResidencyEvent*, ExpiringStay
+└── routers/
+    ├── residents.py              # POST /residents/{resident_id:int}/events (US-07, chặn máy trạng thái & Chủ hộ)
+    └── temporary_stays.py        # _write_audit_log, temporary-stays/*, expiring, temporary-absences/*
+```
 
 ### Sơ đồ lớp thiết kế
 
-#### Tên lớp
+```mermaid
+classDiagram
+    class TemporaryResidence {
+        +int id
+        +int household_id
+        +int apartment_id
+        +str full_name
+        +str cccd
+        +str permanent_address
+        +date start_date
+        +date end_date
+        +str status
+        +household_code() str
+        +apartment_code() str
+    }
+    class TemporaryAbsence {
+        +int id
+        +int resident_id
+        +date start_date
+        +date end_date
+        +str destination
+        +str reason
+        +str status
+        +date returned_date
+        +resident_name() str
+        +household_id() int
+        +household_code() str
+    }
+    class ResidencyEvent {
+        +int id
+        +int resident_id
+        +int temporary_residence_id
+        +str event_type
+        +date effective_date
+        +str reason
+        +int created_by
+    }
+    class TemporaryStaysRouter {
+        +list_temporary_stays(...) TemporaryStayPage
+        +create_temporary_stay(...) TemporaryStay
+        +list_expiring_stays(db) List
+        +end_temporary_stay(...) TemporaryStay
+        +list_temporary_absences(...) TemporaryAbsencePage
+        +create_temporary_absence(...) TemporaryAbsence
+        +return_temporary_absence(...) TemporaryAbsence
+    }
+    TemporaryStaysRouter --> TemporaryResidence : "registers & ends"
+    TemporaryStaysRouter --> TemporaryAbsence : "creates & returns"
+    TemporaryStaysRouter --> ResidencyEvent : "auto logs TAM_TRU/TAM_VANG/TRO_VE/CHUYEN_DI"
+```
+
+#### TemporaryResidence
 
 ##### Thuộc tính
+- `id`, `household_id`, `apartment_id`, `full_name`, `date_of_birth`, `gender`, `cccd`, `phone`, `permanent_address`, `start_date`, `end_date`, `status` (`ACTIVE` | `EXPIRED` | `ENDED`), `note`, `created_by`.
 
 ##### Phương thức
+- `household_code` và `apartment_code` tính qua quan hệ `household`/`apartment`; kiểm chuẩn khoảng ngày `end_date > start_date` và CCCD `9–12` chữ số trong `TemporaryStayCreate`.
+
+#### TemporaryAbsence
+
+##### Thuộc tính
+- `id`, `resident_id`, `start_date`, `end_date`, `destination`, `reason`, `status` (`ACTIVE` | `ENDED` | `RETURNED`), `returned_date`, `created_by`.
+
+##### Phương thức
+- `resident_name`, `household_id`, `household_code` suy từ relation `resident`; kiểm chuẩn khoảng ngày `end_date >= start_date` qua `TemporaryAbsenceCreate`.
+
+#### ResidencyEvent
+
+##### Thuộc tính
+- `id`, `resident_id`, `temporary_residence_id`, `event_type`, `effective_date`, `reason`, `created_by`, `created_at`.
+
+##### Phương thức
+- Lưu bất biến các sự kiện phát sinh từ `create_residency_event` (`residents.py`) và tự động từ `create_temporary_stay`, `end_temporary_stay`, `create_temporary_absence`, `return_temporary_absence`.
+
+#### TemporaryStaysRouter
+
+##### Thuộc tính
+- `router`: `APIRouter(tags=["Temporary stays"])`, hằng `_EXPIRING_WARNING_DAYS = 15`, quyền `ADMIN`.
+
+##### Phương thức
+- `create_temporary_stay`: xác thực `Household` & `Apartment` tồn tại, `Household.status == 'ACTIVE'`, không có hộ khác đang ở `apartment_id`, tạo `ResidencyEvent (TAM_TRU)` và `AuditLog`.
+- `list_expiring_stays`: tổng hợp `TemporaryResidence` và `TemporaryAbsence` (`status == 'ACTIVE'`, `end_date <= today + 15 days`), sắp xếp theo `days_left ASC`.
+- `end_temporary_stay` và `return_temporary_absence`: truy vấn `.with_for_update()` độc lập không kèm `joinedload`, đồng bộ trạng thái `Resident`/`ResidencyEvent` và ghi `AuditLog`.
 
 ### Sơ đồ trình tự
+
+```mermaid
+sequenceDiagram
+    participant A as Admin
+    participant R as TemporaryStaysRouter
+    participant DB as PostgreSQL
+
+    A->>R: POST /api/v1/temporary-absences/{id}/return (returned_date)
+    R->>DB: SELECT TemporaryAbsence FOR UPDATE
+    R->>DB: SELECT Resident FOR UPDATE
+    R->>R: Kiem tra status=ACTIVE va returned_date >= start_date
+    R->>DB: UPDATE absence=RETURNED, resident=THUONG_TRU
+    R->>DB: INSERT ResidencyEvent (TRO_VE) + AuditLog
+    R->>DB: COMMIT
+    R-->>A: 200 OK (TemporaryAbsence)
+```
 
 ### Thiết kế cơ sở dữ liệu
 
 #### Sơ đồ thực thể
 
+```mermaid
+erDiagram
+    households ||--o{ temporary_residences : "tiep nhan"
+    apartments ||--o{ temporary_residences : "dia chi"
+    residents ||--o{ temporary_absences : "khai bao"
+    residents ||--o{ residency_events : "lich su"
+    temporary_residences ||--o{ residency_events : "lien ket"
+    temporary_residences {
+        bigint id PK
+        bigint household_id FK
+        bigint apartment_id FK
+        varchar cccd
+        date start_date
+        date end_date
+        varchar status
+    }
+    temporary_absences {
+        bigint id PK
+        bigint resident_id FK
+        date start_date
+        date end_date
+        varchar status
+        date returned_date
+    }
+    residency_events {
+        bigint id PK
+        bigint resident_id FK
+        bigint temporary_residence_id FK
+        varchar event_type
+        date effective_date
+    }
+```
+
 #### Danh sách bảng
+- **`temporary_residences`**, **`temporary_absences`**, **`residency_events`**: Lưu toàn bộ trạng thái cư trú tạm thời và lịch sử biến động, gắn khóa ngoại chuẩn về `households`, `apartments`, `residents` và `users`.
 
 ## Danh sách chỉnh sửa
 
-### Mã phiên bản
+### v1.0
 
 #### Nội dung cũ
+Chưa có mô hình và API quản lý biến động nhân khẩu, tạm trú và tạm vắng.
 
 #### Nội dung mới
+Commit `23ea199` (`12/12/2026`) khởi tạo `models/residency.py`, `schemas/residency.py`, `routers/temporary_stays.py` và mở rộng `routers/residents.py`. Bản đầu này thiếu các bước kiểm tra chuyển trạng thái trên `create_residency_event`, thiếu kiểm tra hộ khác cư trú trong `create_temporary_stay`, và gọi `.with_for_update()` chung với `joinedload` trong `end_temporary_stay` / `return_temporary_absence`.
+
+### v1.1
+
+#### Nội dung cũ
+Tồn tại các lỗ hổng máy trạng thái và xung đột PostgreSQL `FOR UPDATE` trên outer join (`BUG_BE_US_07_RESIDENCY_GUARDS_01`, `BUG_BE_US_08_STAY_LOCK_CONFLICT_02`).
+
+#### Nội dung mới
+Commit `28c1d4a` (`12/12/2026`) bổ sung đầy đủ chốt bảo vệ trên `residents.py`, kiểm tra `other_household_occupancy` trên `create_temporary_stay`, tách `with_for_update()` khỏi `joinedload` và đảm bảo `effective_date = max(date.today(), stay.start_date)`.
+
+### v1.2
+
+#### Nội dung cũ
+Cần chốt phiên bản thiết kế Backend đồng bộ mã nguồn `HEAD`.
+
+#### Nội dung mới
+Rà soát và đồng bộ tài liệu Thiết kế Backend cụm Biến động Cư trú khớp hoàn toàn `HEAD`.
