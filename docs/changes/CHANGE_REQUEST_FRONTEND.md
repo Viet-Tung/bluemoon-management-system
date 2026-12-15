@@ -1,7 +1,7 @@
 # Yêu cầu Thay đổi Frontend & Thiết kế Giao diện (CR-FE-01)
 
 ## Phiên bản hiện tại
-`v1.0`
+`v1.1`
 
 ---
 
@@ -21,9 +21,9 @@
 
 ### 2. Phạm vi thay đổi chi tiết trên `frontend/` & `docs/designs/*/frontend/`
 
-#### CR-FE-01 — Cập nhật Tài liệu Thiết kế Giao diện (*Design-Before-Code*)
-- **Sprint 1–3 (`docs/designs/sprint_1..3/frontend/*.md`):** Cập nhật các màn hình chịu thay đổi từ 4 SSOT (5 vai trò `BQT`/`ADMIN`, chuyển nhượng 1 bước, Import Preview 2 bước, ẩn PII với `ACCOUNTANT`, luồng duyệt miễn giảm `US-16`, tách thu hộ tiện ích *Phương án A*); gỡ các chi tiết *code-first* bị đặt lệch Sprint (như mục `RatesModal` đang nằm ở Sprint 1 [designs/sprint_1/frontend/FEE_CATALOG.md](../designs/sprint_1/frontend/FEE_CATALOG.md)).
-- **Sprint 4 (`docs/designs/sprint_4/frontend/*.md`):** Viết mới thiết kế chi tiết cho 3 cụm đang là khung rỗng ([DONATION_SETTLEMENT.md](../designs/sprint_4/frontend/DONATION_SETTLEMENT.md), [REPORTS_DASHBOARD.md](../designs/sprint_4/frontend/REPORTS_DASHBOARD.md), [RESIDENT_PORTAL_FINANCE.md](../designs/sprint_4/frontend/RESIDENT_PORTAL_FINANCE.md)) trước khi cài đặt màn hình mới.
+#### CR-FE-01 — Cập nhật Tài liệu Thiết kế Giao diện (*Design-Before-Code*) *(Đã hoàn tất bản `v2.0`)*
+- **Sprint 1–4 (`docs/designs/sprint_1..4/frontend/*.md`):** Đã cập nhật hoàn chỉnh toàn bộ 14 tài liệu thiết kế Frontend lên phiên bản `v2.0` đồng bộ 100% với 4 SSOT (5 vai trò `BQT`/`ADMIN`, chỉ giữ thao tác *Ngừng áp dụng* theo `No Hard Delete` cho `US-13`, chuyển nhượng 1 bước, Import Preview 2 bước, ẩn PII với `ACCOUNTANT`, luồng duyệt miễn giảm `US-16`, tách thu hộ tiện ích *Phương án A*, hướng dẫn vận hành phục hồi `PA B` và bộ màn hình Sprint 4).
+- Đã gỡ toàn bộ chi tiết *code-first* (tên biến state React, số dòng code, mốc commit) và chuẩn hóa thuật ngữ SSOT.
 
 #### CR-FE-02 — Áp dụng Ma trận Phân quyền 5 Vai trò & Quy tắc Riêng tư `NFR-011` (`US-31`, `US-23`)
 - [frontend/src/types/index.ts](../../frontend/src/types/index.ts): Mở rộng `RoleCode` từ `ADMIN | ACCOUNTANT | TREASURER | RESIDENT` sang **`ADMIN | BQT | ACCOUNTANT | TREASURER | RESIDENT`**.
@@ -62,7 +62,7 @@
 - [ServiceProvidersPage.tsx](../../frontend/src/pages/billing/ServiceProvidersPage.tsx): Quản lý kỳ đối soát theo `billing_month` (bổ sung nút tạo bản ghi đối soát `POST /provider-settlements`), bổ sung giao diện quản lý gói cước cố định `/utility-subscriptions` và tạo/theo dõi hóa đơn thu hộ `/utility-bills` tách khỏi kỳ thu bắt buộc.
 - [CashierPage.tsx](../../frontend/src/pages/cashier/CashierPage.tsx):
   - Hiển thị công nợ bắt buộc từng khoản có trừ `credit_applied` (`DebtItem.credit_applied`) và tách riêng khối/tab **Thu hộ tiện ích** (`total_utility_debt`, `unpaid_utility_bills`, ghi nhận `/utility-payments` kèm `Idempotency-Key`, hủy và in biên lai thu hộ `BẢN SAO`).
-  - Cho phép `ACCOUNTANT` sử dụng nút in biên lai (`US-20`), gỡ giới hạn UI cũ chặn hủy biên lai kỳ đã `CLOSED` (`AC-17.5`, `AC-22.1`) và xử lý thông báo lỗi `409 CREDIT_ALREADY_APPLIED` / `409 ALREADY_RECONCILED`.
+  - Cho phép `ACCOUNTANT` sử dụng nút in biên lai (`US-20`), gỡ nút hủy khỏi `TREASURER` (`AC-22.2`), bổ sung hộp thoại xác nhận nộp thừa (`confirm_overpayment` khi `409 OVERPAYMENT_CONFIRMATION_REQUIRED`, `AC-19.5`), bỏ chặn `PERIOD_CLOSED` cũ (`TD-02`) và xử lý thông báo `409 CREDIT_ALREADY_APPLIED` / `409 ALREADY_RECONCILED`.
 - [DonationsPage.tsx](../../frontend/src/pages/donations/DonationsPage.tsx): Bắt buộc nhập `end_date` khi tạo đợt vận động (`ACTIVE`/`CLOSED`), thêm trường `reference_no` khi ghi nhận đóng góp, và bổ sung nút tải/in phiếu xác nhận PDF `DOC-02` (`GET /donations/{id}/receipt`).
 
 #### CR-FE-07 — Hoàn thiện Giao diện Sprint 4 (`DashboardPage`, `PortalPage`, `SystemBackupPage`, Báo cáo)
@@ -70,13 +70,13 @@
 - [PortalPage.tsx](../../frontend/src/pages/portal/PortalPage.tsx):
   - Hiển thị thêm `temporary_stays`, `temporary_absences`, `residency_events` từ `GET /portal/household` (`AC-33.1`); hỗ trợ tải tệp minh chứng lên `/portal/change-requests/evidence` khi gửi đề nghị sửa hồ sơ (`US-34`).
   - Bổ sung các tab/khối tài chính cư dân (`US-35`, `US-41`, `US-47`): danh sách/chi tiết giấy báo & tải notice PDF (`/portal/invoices*`), lịch sử thanh toán (`/portal/payments`), chỉ số/hóa đơn/thanh toán/biên lai thu hộ tiện ích (`/portal/utility-*`), lịch sử & phiếu xác nhận đóng góp tự nguyện (`/portal/donations*`).
-- [SystemBackupPage.tsx](../../frontend/src/pages/admin/SystemBackupPage.tsx): Bổ sung form cấu hình chính sách sao lưu định kỳ (`GET/PATCH /system/backup-policy`), xem chi tiết job (`GET /system/backups/{id}`) và thao tác khôi phục bản sao lưu (`POST /system/backups/{id}/restore`).
+- [SystemBackupPage.tsx](../../frontend/src/pages/admin/SystemBackupPage.tsx): Bổ sung form cấu hình chính sách sao lưu định kỳ (`GET/PATCH /system/backup-policy`), xem chi tiết job (`GET /system/backups/{id}`) và thao tác khôi phục bản sao lưu (`POST /system/backups/{id}/restore` theo `PA B` — hiển thị rõ vị trí CSDL phục hồi độc lập để quản trị viên chuyển kết nối `DATABASE_URL`, `TD-07`).
 
 ---
 
 ### 3. Ngoài phạm vi & Tiêu chuẩn hoàn thành (`DoD`)
-- **Ngoài phạm vi `v1.0`:** Không tự ý thay đổi [docs/openapi.yaml](../openapi.yaml) hay mở rộng sang 5 edge case đã dời sau Sprint 4 (`v1.1`).
-- **Tiêu chuẩn hoàn thành:** `npx tsc --noEmit` đạt `0` lỗi, `npm run lint` (`oxlint`) đạt `0` errors, không còn route/nút bấm sai thẩm quyền theo Ma trận phân quyền 5 vai trò trong `openapi.yaml`, cập nhật đủ `docs/designs/sprint_*/frontend/`, và qua Peer Review (`TV3` $\leftrightarrow$ `TV4`).
+- **Ngoài phạm vi `v1.0`:** Không tự ý thay đổi [docs/openapi.yaml](../openapi.yaml); toàn bộ `7` hạng mục nợ kỹ thuật hậu Sprint 4 (`v1.1`) tham chiếu tập trung tại [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`, bao gồm `PA 3` & `PA B`).
+- **Tiêu chuẩn hoàn thành:** `npx tsc --noEmit` đạt `0` lỗi, `npm run lint` (`oxlint`) đạt `0` errors, không còn route/nút bấm sai thẩm quyền theo Ma trận phân quyền 5 vai trò trong `openapi.yaml`, giữ vững `No Hard Delete` trên UI (`US-13` chỉ có thao tác Ngừng áp dụng), cập nhật đủ `docs/designs/sprint_*/frontend/`, và qua Peer Review (`TV3` $\leftrightarrow$ `TV4`).
 
 ---
 
@@ -89,3 +89,11 @@ Chưa có hồ sơ yêu cầu thay đổi tách riêng; giao diện Frontend hi�
 
 #### Nội dung mới
 Ban hành `CR-FE-01` làm căn cứ trung gian để `Frontend Developer (TV3, TV4)` cập nhật đồng bộ tài liệu thiết kế FE và mã nguồn React/TypeScript theo bộ 4 SSOT.
+
+### v1.1
+
+#### Nội dung cũ
+- `CR-FE-01 v1.0` được lập trước khi hoàn thành bộ thiết kế Frontend `v2.0` và tách [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`).
+
+#### Nội dung mới
+- Cập nhật trạng thái hoàn tất thiết kế giao diện Sprint 1–4 (`v2.0`), bổ sung xác nhận `PA B` trên màn hình sao lưu (`TD-07`), hộp thoại xác nhận `confirm_overpayment`, giữ nguyên quy tắc `No Hard Delete` (`US-13`) và gắn liên kết [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md).

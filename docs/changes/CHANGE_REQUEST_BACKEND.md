@@ -1,7 +1,7 @@
 # Yêu cầu Thay đổi Backend & Bộ Tài liệu Đặc tả/Thiết kế (CR-BE-01)
 
 ## Phiên bản hiện tại
-`v1.0`
+`v1.1`
 
 ---
 
@@ -21,13 +21,11 @@
 
 ### 2. Phạm vi thay đổi chi tiết
 
-#### CR-BE-01 — Đồng bộ Bộ Đặc tả, Thiết kế Backend & ADR trước khi sửa code (`docs/`)
-- **Đồng bộ Sprint 1–3 (`docs/specs/sprint_1..3/*.md`, `docs/designs/sprint_1..3/backend/*.md`):**
-  - Cập nhật nội dung và nối mục `Danh sách chỉnh sửa` khớp 4 SSOT (5 vai trò `BQT`/`ADMIN`, đổi nhãn `US-15` = chu kỳ thu / `US-16` = miễn giảm, tách thu hộ *Phương án A*, `US-04` preview, `NFR-011` với `ACCOUNTANT`, `credit_applied` trên `InvoiceItem`/`DebtItem`, bỏ `PERIOD_CLOSED` ở `cancel_payment`).
-  - Rà soát gỡ văn phong *code-first* khỏi thân Spec/Design (như tham chiếu tên biến state React, mã commit Git và phần `RatesModal` bị đặt nhầm sang Sprint 1 [FEE_CATALOG.md](../specs/sprint_1/FEE_CATALOG.md)).
-  - Chuyển phân loại các đợt bug ghi nhầm Sprint ở [docs/bugs/sprint_1/](../bugs/sprint_1/) (Đợt 4–6 chứa hạng mục Sprint 2–3) về đúng thư mục Sprint 2–3.
-- **Viết mới *Spec-First* Sprint 4:** Hoàn thiện 3 tài liệu đặc tả ([DONATION_SETTLEMENT.md](../specs/sprint_4/DONATION_SETTLEMENT.md), [REPORTS_DASHBOARD.md](../specs/sprint_4/REPORTS_DASHBOARD.md), [RESIDENT_PORTAL_FINANCE.md](../specs/sprint_4/RESIDENT_PORTAL_FINANCE.md)) và 3 tài liệu thiết kế BE tương ứng trong [docs/designs/sprint_4/backend/](../designs/sprint_4/backend/) trước khi lập trình các endpoint Sprint 4.
-- **Cập nhật ADR & Sơ đồ điều hướng:** Ghi bổ sung `ADR-014` vào [DECISIONS.md](../backend_spec/DECISIONS.md) (ghi nhận *Phương án A*, `NFR-011`, chuyển nhượng 1 bước và 5 biên nghiệp vụ hoãn sau Sprint 4) và cập nhật [docs/backend_spec/README.md](../backend_spec/README.md).
+#### CR-BE-01 — Đồng bộ Bộ Đặc tả, Thiết kế Backend & ADR trước khi sửa code (`docs/`) *(Đã hoàn tất bản `v2.0`)*
+- **Đồng bộ Sprint 1–4 (`docs/specs/sprint_1..4/*.md`, `docs/designs/sprint_1..4/backend/*.md`):**
+  - Hoàn tất cập nhật toàn bộ 14 Spec + 14 BE Design lên phiên bản `v2.0` khớp 100% với 4 SSOT và [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`, `PA 3`, `PA B`), gắn [Nhóm_18_Epic_User_story.md](../Nh%C3%B3m_18_Epic_User_story.md) làm cây tra cứu chuẩn.
+  - Gỡ văn phong *code-first*, các thuật ngữ cũ và tham chiếu dead link khỏi thân Spec/Design; tách rạch ròi tài liệu Change Request với báo cáo lỗi lịch sử (`docs/bugs/`).
+- **Cập nhật ADR & Sơ đồ điều hướng:** Đã ghi bổ sung `ADR-014` vào [DECISIONS.md](../backend_spec/DECISIONS.md) và đồng bộ [docs/backend_spec/README.md](../backend_spec/README.md) theo 5 vai trò.
 
 #### CR-BE-02 — Chuẩn hóa 5 Vai trò RBAC & Giới hạn PII Kế toán (`NFR-011`, `US-30`, `US-31`, `US-23`)
 - Cập nhật mô hình quyền trong [core/rbac_middleware.py](../../backend/app/core/rbac_middleware.py), [routers/roles.py](../../backend/app/routers/roles.py), [routers/users.py](../../backend/app/routers/users.py), [routers/audit_logs.py](../../backend/app/routers/audit_logs.py) và **`91`** điểm `require_roles(...)` trên toàn bộ router:
@@ -38,7 +36,7 @@
 #### CR-BE-03 — Dọn kỹ thuật `main.py`, Ràng buộc ORM & Hệ thống Sao lưu (`US-45`, `US-46`)
 - [app/main.py](../../backend/app/main.py): Gỡ 2 route kỹ thuật `/api/v1/test/admin-only`, `/api/v1/test/households/{household_id}` ([L191-L213](../../backend/app/main.py#L191-L213)) và gỡ mount trùng lần 2 của 14 router không tiền tố `/api/v1` ([L140-L168](../../backend/app/main.py#L140-L168)).
 - [app/models/billing.py](../../backend/app/models/billing.py): Khớp `CR-DB-04` đặt `Invoice.billing_period_id` thành `nullable=False` ([L99-L102](../../backend/app/models/billing.py#L99-L102)), đồng bộ các cột mới ở `models/*.py`.
-- [routers/system.py](../../backend/app/routers/system.py) & [services/backup_service.py](../../backend/app/services/backup_service.py): Bổ sung `GET /system/backups/{id}`, `GET/PATCH /system/backup-policy`, `POST /system/backups/{id}/restore` (kèm bước đồng bộ `document_counters` chống trùng số chứng từ), mở rộng `BackupJob` (`job_type`, `trigger_type`, `source_backup_id`, `storage_location`, `expires_at`) và lập lịch tự động `02:00` sáng (`AC-45.1`).
+- [routers/system.py](../../backend/app/routers/system.py) & [services/backup_service.py](../../backend/app/services/backup_service.py): Triển khai **Phương án B (`PA B`)** — sao lưu ghi qua tệp tạm `.partial` + kiểm định `pg_restore --list` + tạo `.sha256` kèm scheduler cron `02:00` sáng (`retention_days >= 30`, `AC-45.1`); bổ sung `GET /system/backups/{id}`, `GET/PATCH /system/backup-policy`, `POST /system/backups/{id}/restore` thực hiện `createdb` + `pg_restore` vào CSDL đích độc lập (như `bluemoon_restored`, không `--clean` đè DB đang chạy), gọi `sync_document_counters` chống trùng số chứng từ (`AC-46.2`) và ghi `AuditLog` (`TD-07`).
 
 #### CR-BE-04 — Căn hộ, Hộ, Nhân khẩu, Biến động, Nhập Excel & Xe (`US-01..10`, `US-36`)
 - [routers/apartments.py](../../backend/app/routers/apartments.py): Bắt buộc trường `address` ở `ApartmentCreate` & trả `address` trong `Apartment`.
@@ -56,15 +54,15 @@
 #### CR-BE-05 — Khoản thu, Biểu giá, Miễn giảm, Tính phí, Quầy thu & Quỹ (`US-12..22`, `US-37`, `US-40..41`, `US-47`)
 - [routers/fee_types.py](../../backend/app/routers/fee_types.py): Bổ sung `is_mandatory` (`FeeType`/`FeeTypeCreate`), hỗ trợ `tier_rates` trên `FeeRateCreate`/`FeeRate` (`unit_price` nullable khi dùng biểu giá bậc thang `AC-38.3`), chuẩn hóa thông điệp/quyền `ACCOUNTANT`/`BQT`.
 - [routers/fee_exemptions.py](../../backend/app/routers/fee_exemptions.py): Chuyển sang mã `US-16` theo SSOT; bắt buộc `decision_no` ở `ExemptionCreate`; tách tạo mới (`ACCOUNTANT` tạo với `status = 'PENDING'`) và bổ sung `POST /fee-exemptions/{id}/approve` (`BQT`), còn `POST /fee-exemptions/{id}/revoke` giới hạn cho `BQT` + `INVALID_EXEMPTION_STATUS`.
-- [routers/billing.py](../../backend/app/routers/billing.py): Bổ sung `cycle` & `due_date` bắt buộc ở `BillingPeriod`, áp dụng `PER_PERSON` đếm `THUONG_TRU`/`TAM_VANG` chưa xóa mềm, truyền `exemption_reason` & `credit_applied` cho `InvoiceItem`, và triển khai xuất giấy báo `GET /invoices/{id}/notice` + `GET /billing-periods/{id}/notices` (`AC-47.1`).
+- [routers/billing.py](../../backend/app/routers/billing.py): Bổ sung `cycle` & `due_date` bắt buộc ở `BillingPeriod`, áp dụng `PER_PERSON` đếm `THUONG_TRU`/`TAM_VANG` chưa xóa mềm, truyền `exemption_reason` & `credit_applied` cho `InvoiceItem` (giữ `fee_types.name` live-join theo `PA 3` / `TD-06`), tính `OVERDUE`/`days_overdue`, và triển khai xuất giấy báo `GET /invoices/{id}/notice` + `GET /billing-periods/{id}/notices` (`AC-47.1`).
 - [routers/cashier.py](../../backend/app/routers/cashier.py) & [schemas/payment.py](../../backend/app/schemas/payment.py):
   - Cập nhật `InvoiceItem` & `DebtItem` trả đủ `credit_applied` với `outstanding = net_amount - credit_applied - paid_amount`; chuẩn hóa `Invoice.paid_amount` & `status` không cộng trùng `previous_debt`.
-  - Sửa `cashier_search` kiểm tra/lọc hộ `ACTIVE`; gỡ chặn `409 PERIOD_CLOSED` tại `POST /payments/{id}/cancel` (`AC-17.5`, `AC-22.1`) và giữ chốt `409 CREDIT_ALREADY_APPLIED`; làm rõ bắt buộc `note` khi `BANK_TRANSFER` (`D-03`).
+  - Sửa `cashier_search` kiểm tra/lọc hộ `ACTIVE`; gỡ chặn `409 PERIOD_CLOSED` tại `POST /payments/{id}/cancel` (`openapi.yaml` chỉ dùng `ALREADY_CANCELLED`, `CREDIT_ALREADY_APPLIED`; chặn sau chốt kỳ ghi ở `TD-02`), hỗ trợ `confirm_overpayment` (`OVERPAYMENT_CONFIRMATION_REQUIRED`, `AC-19.5`), tách kênh `ACCOUNTANT` chỉ `BANK_TRANSFER` + `note` (`D-03`, `AC-19.8`) và giữ quyền hủy riêng cho `ACCOUNTANT`.
 - [routers/donations.py](../../backend/app/routers/donations.py): Chặn tạo đóng góp cho hộ không `ACTIVE`, bắt buộc `end_date` khi tạo chiến dịch (`ACTIVE`/`CLOSED`), bổ sung `reference_no` & quyền `GET /donations/{id}/receipt` (`DOC-02` phiếu đóng góp).
 
 #### CR-BE-06 — Tách Thu hộ tiện ích (*Phương án A* — `US-38`, `US-39`)
 - Cập nhật [routers/service_providers.py](../../backend/app/routers/service_providers.py) và tách mới router/service cho luồng thu hộ ngoài `billing_periods`:
-  - Chuyển `utility-readings` & `provider-settlements` sang `billing_month`, hỗ trợ `tier_breakdown`, bổ sung `POST /provider-settlements` và kiểm tra biên `amount_remitted` (`> 0`, `<= total_collected`) khi `reconcile`.
+  - Chuyển `utility-readings` & `provider-settlements` sang `billing_month`, hỗ trợ `tier_breakdown`, bổ sung `POST /provider-settlements`, hỗ trợ xuất báo cáo đối soát Excel/PDF (`AC-39.2`) và kiểm chuẩn `amount_remitted >= 0` (`ProviderSettlementReconcile`) khi `reconcile`.
   - Triển khai đầy đủ nhóm endpoint mới: `GET/POST /utility-subscriptions`, `POST /utility-subscriptions/{id}/deactivate`, `GET /utility-bills`, `POST /utility-bills/generate`, `GET /utility-bills/{id}`, `GET/POST /utility-payments` (bắt buộc `Idempotency-Key`), `POST /utility-payments/{id}/cancel` (chặn `409 ALREADY_RECONCILED`), `GET /utility-payments/{id}/receipt` (đóng dấu `BẢN SAO`).
   - Mở rộng `CashierHousehold` (`total_utility_debt`, `unpaid_utility_bills`) tách khỏi công nợ phí bắt buộc (`total_debt`).
 
@@ -79,7 +77,7 @@
 ---
 
 ### 3. Ngoài phạm vi & Tiêu chuẩn hoàn thành (`DoD`)
-- **Ngoài phạm vi `v1.0`:** Không chỉnh sửa [frontend/](../../frontend/) (thuộc quyền `TV3`/`TV4`) hay tự ý sửa [01_schema.sql](../../database/01_schema.sql) (thuộc `TV5`); giữ nguyên 5 edge case hoãn sau Sprint 4 (`v1.1`).
+- **Ngoài phạm vi `v1.0`:** Không chỉnh sửa [frontend/](../../frontend/) (thuộc quyền `TV3`/`TV4`) hay tự ý sửa [01_schema.sql](../../database/01_schema.sql) (thuộc `TV5`); toàn bộ `7` hạng mục hoãn sang `v1.1` quản lý tập trung tại [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`, bao gồm `PA 3` & `PA B`).
 - **Tiêu chuẩn hoàn thành:** `100%` endpoint của `openapi.yaml` (`132/132`) được triển khai, `test_contract_drift.py` (2 chiều) và toàn bộ `pytest` chạy gộp pass 100% (kèm xác minh kịch bản cốt lõi trên PostgreSQL 16 Docker), `docs/specs/` & `docs/designs/backend/` khớp 1-1 với 4 SSOT và đã qua Peer Review (`TV1` $\leftrightarrow$ `TV2`).
 
 ---
@@ -93,3 +91,11 @@ Mã nguồn Backend hiện cài đặt `93/132` operations với mô hình 4 vai
 
 #### Nội dung mới
 Ban hành `CR-BE-01` làm căn cứ đồng bộ Spec/Design trước code, triển khai đầy đủ thay đổi hợp đồng và nghiệp vụ Backend theo bộ 4 SSOT cùng nâng cấp hạ tầng kiểm thử Unit/Integration.
+
+### v1.1
+
+#### Nội dung cũ
+- `CR-BE-01 v1.0` được lập trước khi hoàn tất cập nhật toàn bộ `docs/specs/` & `docs/designs/`, trước khi tách [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`) và chốt `PA 3`/`PA B`.
+
+#### Nội dung mới
+- Cập nhật trạng thái hoàn thành cho `CR-BE-01` docs (`v2.0` toàn bộ Sprint 1–4 + `ADR-014`), bổ sung chi tiết `PA B` (restore sang DB độc lập + `sync_document_counters`), `PA 3` (`TD-06`), `confirm_overpayment`, chỉnh điều kiện `ProviderSettlementReconcile.amount_remitted >= 0` khớp `openapi.yaml` và gắn liên kết [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md).
