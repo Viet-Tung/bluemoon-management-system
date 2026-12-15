@@ -1,57 +1,64 @@
 # Thiết kế Frontend cụm Quỹ Đóng góp Tự nguyện
 
 ## Phiên bản hiện tại
-v1.1
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [DONATIONS.md](../../../specs/sprint_3/DONATIONS.md) (`v1.2`)
-- Thiết kế Backend tương ứng: [DONATIONS.md](../backend/DONATIONS.md) (`v1.2`)
+- Đặc tả tính năng: [DONATIONS.md](../../../specs/sprint_3/DONATIONS.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [DONATIONS.md](../backend/DONATIONS.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Cụm Quỹ Đóng góp Tự nguyện ở tầng Frontend gồm màn hình quản trị quyên góp cho nhân sự (`/donations` trong `DonationsPage.tsx`) và tab xem tổng hợp đợt vận động cho cư dân trong `PortalPage.tsx`:
+Cụm Quỹ Đóng góp Tự nguyện ở tầng Frontend gồm màn hình quản trị quyên góp (`/donations` trong `DonationsPage.tsx`) và tab đợt vận động / đóng góp của hộ trên Cổng cư dân (`PortalPage.tsx`):
 
 ```text
 frontend/src/
-├── App.tsx                                    # /donations (ADMIN, ACCOUNTANT, TREASURER) và /portal (RESIDENT)
-├── index.css                                  # .print-portal-root dùng để in phiếu thu đóng góp QT...
-├── utils/householdLookup.ts                   # lookupHouseholdsByKeyword tìm hộ trong modal tạo/lọc đóng góp
-├── types/index.ts                             # DonationCampaignStatus, DonationCampaign, DonationStatus, Donation
-├── api/index.ts                               # getDonationCampaigns/create/close, getDonations/create/cancel, getPortalDonationCampaigns
+├── App.tsx                                    # /donations (RoleRoute(['BQT', 'ACCOUNTANT', 'TREASURER'])) và /portal (RESIDENT)
+├── index.css                                  # .print-portal-root phục vụ xem trước in phiếu thu đóng góp
+├── utils/householdLookup.ts                   # lookupHouseholdsByKeyword tìm hộ đang hoạt động
+├── types/index.ts                             # DonationCampaignStatus ('ACTIVE'|'CLOSED'), DonationCampaign, DonationStatus, Donation
+├── api/index.ts                               # getDonationCampaigns/create/close, getDonations/create/receiptPdf/cancel, getPortalDonationCampaigns/Donations/ReceiptPdf
 └── pages/
-    ├── donations/DonationsPage.tsx            # Quản lý đợt vận động, phiếu thu QT & in phiếu (1.515 dòng)
-    └── portal/PortalPage.tsx                  # Tab 'campaigns' chỉ hiển thị tổng hợp các đợt công khai cho cư dân
+    ├── donations/DonationsPage.tsx            # Quản lý đợt vận động, phiếu thu QT, tải PDF & hủy (phân quyền theo vai trò)
+    └── portal/PortalPage.tsx                  # Tab quỹ tự nguyện: tổng hợp đợt công khai + lịch sử & tải PDF của chính hộ mình
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Menu Quy dong gop tu nguyen] --> B[RoleRoute ADMIN ACCOUNTANT TREASURER]
+    A[Menu Quy dong gop tu nguyen] --> B[RoleRoute BQT ACCOUNTANT TREASURER]
     B --> C[DonationsPage]
-    C --> D[Tab Dot van dong quy -> Modal Tao / Nut Dong dot]
-    C --> E[Tab Phieu thu dong gop -> Modal Ghi nhan QT / Huy / Xem & In phieu]
-    F[PortalPage /portal RESIDENT] --> G[Tab Dot van dong quy campaigns - Chi xem tong hop]
+    C --> D[Tab Dot van dong quy - Tao / Dong chi cho ACCOUNTANT]
+    C --> E[Tab Phieu thu QT - TREASURER & ACCOUNTANT]
+    E --> E1[Tai PDF phieu xac nhan / Huy chi cho ACCOUNTANT]
+    F[PortalPage /portal RESIDENT] --> G[Tong hop dot cong khai & Dong gop cua rieng ho + Tai PDF]
 ```
 
 ### Bố cục màn hình
+- **Phân quyền giao diện**: Tuyến `/donations` cho phép `BQT` (chỉ xem tab Đợt vận động quỹ), `ACCOUNTANT` (toàn quyền đợt vận động, chỉ nhập đóng góp `BANK_TRANSFER`, hủy phiếu) và `TREASURER` (chỉ xem các đợt `ACTIVE`, nhập đóng góp `CASH`/`BANK_TRANSFER`, tải/in PDF, ẩn nút hủy phiếu `AC-41.5`). Tài khoản `ADMIN` bị chặn khỏi tuyến `/donations`.
 - **Màn hình Quỹ đóng góp tự nguyện (`DonationsPage.tsx`)**:
-  - Tab `campaigns` (`Đợt vận động quỹ`): Lọc trạng thái (`ALL`, `DRAFT`, `ACTIVE`, `CLOSED`), bảng phân trang `PAGE_SIZE = 20` hiển thị mã đợt, tên đợt, khoảng ngày, tổng tiền quyên góp (`total_collected`), số lượt đóng góp (`donation_count`), trạng thái và nút `Đóng đợt` (khi `status !== 'CLOSED'`); nút `Tạo đợt vận động`.
-  - Tab `donations` (`Phiếu thu đóng góp`): Bộ lọc theo đợt (`filterCampaignId`), tìm kiếm hộ (`filterHhSearchQuery` dùng `lookupHouseholdsByKeyword`) và trạng thái (`ALL`, `VALID`, `CANCELLED`); bảng `PAGE_SIZE = 20` hiển thị số phiếu `QT...`, đợt vận động, hộ gia đình, số tiền, hình thức, thời gian thu, trạng thái, nút `Xem & In phiếu` và nút `Hủy phiếu`.
-- **Phiếu thu đóng góp in trình duyệt (`printVoucher`)**: Mở `Modal` xem phiếu và kết xuất đồng thời vào `createPortal(..., document.body)` (`.print-portal-root`) để in bằng `window.print()`.
-- **Góc nhìn cư dân trên `PortalPage.tsx` (tab `campaigns` — `Đợt vận động quỹ`)**: Hiển thị lưới thẻ 2 cột liệt kê các đợt vận động công khai (`ACTIVE`/`CLOSED`) cùng `total_collected` và `donation_count`, không hiển thị phiếu chi tiết của từng hộ.
+  - Tab Đợt vận động quỹ: Lọc trạng thái (`ALL`, `ACTIVE`, `CLOSED`), bảng `page_size = 20` hiển thị mã đợt, tên đợt, khoảng ngày, `total_collected`, `donation_count`, trạng thái; nút `Tạo đợt vận động` và `Đóng đợt` chỉ hiển thị cho `ACCOUNTANT`.
+  - Tab Phiếu thu đóng góp (`ACCOUNTANT`, `TREASURER`): Lọc theo đợt, tìm hộ, trạng thái (`VALID`, `CANCELLED`); bảng `page_size = 20` hiển thị số phiếu `QT...`, đợt, hộ, số tiền, hình thức, thời gian thu, trạng thái, nút `Tải PDF / In phiếu` (`GET /donations/{id}/receipt`, vô hiệu hóa nếu phiếu đã hủy) và nút `Hủy phiếu` (chỉ hiển thị cho `ACCOUNTANT`, bắt buộc nhập `cancel_reason`).
+  - Modal ghi nhận ủng hộ: Tích hợp khóa chọn phương thức theo vai trò (khóa `BANK_TRANSFER` cho `ACCOUNTANT`), sinh khóa `Idempotency-Key` chống gửi trùng.
+- **Cổng cư dân (`PortalPage.tsx` — tab Đợt vận động quỹ)**:
+  - Danh sách thẻ tổng hợp các đợt vận động công khai (`ACTIVE`/`CLOSED`) với `total_collected` và `donation_count` (`AC-41.3`).
+  - Bảng lịch sử đóng góp quỹ tự nguyện của **chính hộ đang đăng nhập** (`GET /portal/donations`) kèm nút `Tải phiếu PDF` (`GET /portal/donations/{id}/receipt`, `AC-41.6`), ẩn hoàn toàn đóng góp của các hộ khác.
 
 ### Thành phần giao diện
-- `DonationsPage`: 4 `Modal` gồm `Tạo đợt vận động quỹ tự nguyện`, `Ghi nhận phiếu thu đóng góp tự nguyện`, `Hủy phiếu thu {voucher_no}` và `Phiếu thu đóng góp tự nguyện {voucher_no}` (hỗ trợ `window.print()`).
+- `DonationsPage`: Biểu mẫu tạo đợt, ghi nhận ủng hộ có khóa phương thức theo vai trò, modal hủy phiếu kèm lý do bắt buộc và trình xem/tải PDF phiếu xác nhận `QT...`.
+- `PortalPage` (khối Quỹ tự nguyện): Khối thẻ tổng hợp công khai kết hợp bảng phiếu đóng góp riêng của hộ và nút tải PDF chính chủ.
 
 ### Quản lý trạng thái giao diện
-- **`DonationsPage`**: `activeTab` (`'campaigns' | 'donations'`), `allCampaigns`, `campaigns` (`campaignTotal`, `campaignPage`, `campaignStatusFilter`), `donations` (`donationTotal`, `donationPage`, `filterCampaignId`, `filterHouseholdId`, `filterDonationStatus`), state tìm hộ ở bộ lọc & modal (`lookupHouseholdsByKeyword`), `cancelModalDonation`, `cancelReason`, `printVoucher`.
+- Trạng thái quản lý đợt vận động: danh sách đợt phân trang theo bộ lọc, dữ liệu biểu mẫu tạo đợt và trạng thái đóng đợt.
+- Trạng thái quản lý phiếu thu đóng góp: danh sách phiếu phân trang, bộ lọc đợt/hộ/trạng thái, chọn hộ đang hoạt động, `Idempotency-Key` theo phiên gửi, lý do hủy phiếu bắt buộc và trạng thái tải tệp PDF.
+- Trạng thái Cổng cư dân: danh sách đợt công khai, danh sách phiếu đóng góp của riêng hộ và trạng thái tải tệp PDF xác nhận.
 
 ### Tích hợp API
-- Nhân sự (`/donations`): `ApiClient.getDonationCampaigns`, `createDonationCampaign`, `closeDonationCampaign`, `getDonations`, `createDonation`, `cancelDonation`.
-- Cư dân (`/portal`): `ApiClient.getPortalDonationCampaigns({ page, page_size: 20 })` gọi `GET /api/v1/portal/donation-campaigns`.
+- Nhân sự (`/donations`): `GET /api/v1/donation-campaigns` (`BQT`, `ACCOUNTANT`, `TREASURER`), `POST /api/v1/donation-campaigns` (`ACCOUNTANT`), `POST /api/v1/donation-campaigns/{id}/close` (`ACCOUNTANT`), `GET /api/v1/donations`, `POST /api/v1/donations`, `GET /api/v1/donations/{id}/receipt`, `POST /api/v1/donations/{id}/cancel` (`ACCOUNTANT`).
+- Cư dân (`/portal`, `RESIDENT`): `GET /api/v1/portal/donation-campaigns`, `GET /api/v1/portal/donations`, `GET /api/v1/portal/donations/{id}/receipt`.
 
 ## Danh sách chỉnh sửa
 
@@ -71,3 +78,12 @@ flowchart LR
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3.
 - Xác nhận đồng bộ nhất quán giữa thiết kế giao diện (`DonationsPage.tsx`, `PortalPage.tsx`) với đặc tả `DONATIONS.md`, thiết kế Backend tương ứng, hợp đồng API `docs/openapi.yaml` và yêu cầu tách biệt dữ liệu riêng tư `WL-026`.
+
+### v2.0
+
+#### Nội dung cũ
+- Giao quyền tuyến `/donations` cho `ADMIN`, chưa phân tách thao tác theo từng vai trò (`ACCOUNTANT` tạo/đóng/hủy & chỉ thu `BANK_TRANSFER`; `TREASURER` chỉ thấy đợt `ACTIVE` & không hủy phiếu; `BQT` chỉ xem), giữ trạng thái `DRAFT`, chưa tích hợp API tải PDF `/donations/{id}/receipt` & `/portal/donations*` và liệt kê tên biến state/số dòng code-first, dùng `hộ gia đình`.
+
+#### Nội dung mới
+- Cập nhật `RoleRoute(['BQT', 'ACCOUNTANT', 'TREASURER'])` và ẩn/hiện thao tác đúng phân quyền SoD (`AC-41.5`), bỏ bộ lọc `DRAFT`, tích hợp tải PDF phiếu xác nhận cho cả nhân sự và cư dân (`AC-41.2`, `AC-41.6`) cùng lịch sử đóng góp của riêng hộ trên Portal (`AC-41.3`).
+- Chuẩn hóa thuật ngữ SSOT (`hộ`) và gỡ bỏ tên biến state/số dòng code-first.

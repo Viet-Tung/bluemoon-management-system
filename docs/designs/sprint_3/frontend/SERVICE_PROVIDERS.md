@@ -1,58 +1,62 @@
 # Thiết kế Frontend cụm Nhà cung cấp Thu hộ
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [SERVICE_PROVIDERS.md](../../../specs/sprint_3/SERVICE_PROVIDERS.md) (`v1.3`)
-- Thiết kế Backend tương ứng: [SERVICE_PROVIDERS.md](../backend/SERVICE_PROVIDERS.md) (`v1.3`)
+- Đặc tả tính năng: [SERVICE_PROVIDERS.md](../../../specs/sprint_3/SERVICE_PROVIDERS.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [SERVICE_PROVIDERS.md](../backend/SERVICE_PROVIDERS.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Cụm Nhà cung cấp Thu hộ ở tầng Frontend gồm màn hình quản lý đối soát `/service-providers` (`ServiceProvidersPage.tsx`) và phần tích hợp chọn/gỡ nhà cung cấp thu hộ trên `FeeCatalogPage.tsx`:
+Cụm Nhà cung cấp Thu hộ ở tầng Frontend gồm màn hình quản lý danh mục, lịch sử thu hộ & đối soát theo tháng (`/service-providers` trong `ServiceProvidersPage.tsx`), phân hệ thu tiền tiện ích tách biệt tại quầy (`UtilityPayment` trên `/cashier` hoặc `/utilities`), và tích hợp chọn nhà cung cấp trong danh mục tiện ích:
 
 ```text
 frontend/src/
-├── App.tsx                                        # Route /service-providers (RoleRoute(['ADMIN', 'ACCOUNTANT']))
-├── components/layout/Sidebar.tsx                  # Mục "Nhà cung cấp thu hộ" (ADMIN, ACCOUNTANT)
-├── types/index.ts                                 # ServiceType, ServiceProvider, ProviderSettlement, ProviderSettlementStatus
-├── api/index.ts                                   # getServiceProviders, createServiceProvider, getProviderSettlements, reconcileProviderSettlement
-└── pages/billing/
-    ├── ServiceProvidersPage.tsx                   # Màn hình 2 tab: providers | settlements (618 dòng)
-    └── FeeCatalogPage.tsx                         # Nạp activeProviders và cho phép gỡ liên kết provider_id: null
+├── App.tsx                                        # /service-providers (RoleRoute(['BQT', 'ACCOUNTANT', 'TREASURER']))
+├── components/layout/Sidebar.tsx                  # Mục "Nhà cung cấp & Đối soát thu hộ" (ẩn với ADMIN)
+├── types/index.ts                                 # ServiceType, ServiceProvider, UtilityPayment*, ProviderSettlement*
+├── api/index.ts                                   # getServiceProviders/create, getUtilityPayments/create/cancel/receiptPdf, getProviderSettlements/create/reconcile
+└── pages/
+    ├── billing/ServiceProvidersPage.tsx           # Quản lý nhà cung cấp, lịch sử thu hộ TH..., đối soát theo billing_month & xuất XLSX/PDF
+    └── cashier/CashierPage.tsx                    # Thao tác thu hộ tách biệt gọi POST /utility-payments & tải PDF TH...
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Menu Nha cung cap thu ho] --> B[RoleRoute ADMIN ACCOUNTANT]
+    A[Menu Nha cung cap & Thu ho] --> B[RoleRoute BQT ACCOUNTANT TREASURER]
     B --> C[ServiceProvidersPage]
-    C --> D[Tab Danh sach Nha cung cap -> Modal Them nha cung cap]
-    C --> E[Tab Doi soat thu ho theo ky -> Loc & Modal Ghi nhan nop lai]
-    F[FeeCatalogPage] --> G[Gan hoac bo chon activeProviders cho is_pass_through]
+    C --> D[Tab Danh sach NCC - Tao chi cho ACCOUNTANT]
+    C --> E[Tab Giao dich Thu ho - TREASURER & ACCOUNTANT]
+    E --> E1[Tai PDF bien lai TH / Huy chi cho ACCOUNTANT]
+    C --> F[Tab Doi soat theo thang billing_month - BQT xem / ACCOUNTANT tao & chot]
+    F --> F1[Xuat bao cao doi soat Excel / PDF]
 ```
 
 ### Bố cục màn hình
-- **Màn hình Nhà cung cấp thu hộ (`ServiceProvidersPage.tsx`)**:
-  - Tab `providers` (`Danh sách Nhà cung cấp`): Bảng phân trang `PAGE_SIZE = 20` hiển thị `ID`, tên nhà cung cấp, loại dịch vụ (`ELECTRIC`, `WATER`, `INTERNET`, `OTHER`), thông tin liên hệ và trạng thái hoạt động; nút mở Modal `Thêm nhà cung cấp dịch vụ`.
-  - Tab `settlements` (`Đối soát thu hộ theo kỳ`): 3 bộ lọc (`settleProvFilter`, `settlePeriodFilter`, `settleStatusFilter`: `ALL`, `PENDING`, `RECONCILED`), bảng phân trang `PAGE_SIZE = 20` hiển thị nhà cung cấp, kỳ thu, tổng thực thu (`total_collected`), số đã nộp (`amount_remitted`), ngày nộp (`remitted_date`), trạng thái badge và nút đối soát mở Modal `Ghi nhận nộp lại nhà cung cấp`.
-- **Liên kết trên `FeeCatalogPage.tsx`**: Hiển thị hộp chọn từ `activeProviders`; khi chỉnh sửa khoản thu `is_pass_through` đã gắn nhà cung cấp ngừng hoạt động sẽ hiện cảnh báo màu vàng cho phép chọn đơn vị mới hoặc `-- Chưa liên kết nhà cung cấp --`.
+- **Phân quyền giao diện**: Tuyến `/service-providers` mở cho `BQT` (chỉ xem & xuất báo cáo đối soát), `ACCOUNTANT` (toàn quyền tạo NCC, tạo & chốt đối soát, hủy giao dịch thu hộ, chỉ thu `BANK_TRANSFER`) và `TREASURER` (xem giao dịch thu hộ, thu tại quầy `CASH`/`BANK_TRANSFER` và tải PDF biên lai `TH...`). Tài khoản `ADMIN` bị chặn khỏi phân hệ này.
+- **Màn hình Nhà cung cấp & Đối soát Thu hộ (`ServiceProvidersPage.tsx`)**:
+  - Tab Danh sách Nhà cung cấp (`BQT`, `ACCOUNTANT`): Bảng `page_size = 20` hiển thị `ID`, tên nhà cung cấp, loại dịch vụ (`ELECTRIC`, `WATER`, `INTERNET`, `OTHER`), thông tin liên hệ và trạng thái; nút `Thêm nhà cung cấp dịch vụ` chỉ hiển thị với `ACCOUNTANT`.
+  - Tab Giao dịch Thu hộ (`TREASURER`, `ACCOUNTANT`): Bộ lọc theo hộ, nhà cung cấp, `billing_month`, trạng thái (`VALID`, `CANCELLED`); bảng `page_size = 20` hiển thị số biên lai `TH...`, nhà cung cấp, tháng, số tiền, hình thức, trạng thái; nút `Tải PDF biên lai` (`BẢN SAO` từ lần 2, vô hiệu nếu đã hủy) và nút `Hủy thu hộ` chỉ hiển thị với `ACCOUNTANT` (hiển thị cảnh báo nếu tháng đã chốt `RECONCILED`).
+  - Tab Đối soát theo tháng (`BQT`, `ACCOUNTANT`): Bộ lọc `provider_id`, `billing_month`, `status` (`PENDING`, `RECONCILED`), nút `Tạo bảng đối soát tháng` (`ACCOUNTANT`), hai nút `Xuất Excel` và `Xuất PDF` (`GET /provider-settlements?format=xlsx|pdf`), bảng hiển thị `total_collected`, `amount_remitted`, `amount_to_remit`, `remitted_date`, trạng thái và nút `Ghi nhận nộp lại nhà cung cấp` (`ACCOUNTANT`).
+- **Tích hợp thu hộ tại Quầy thu ngân (`CashierPage.tsx`)**: Hiển thị riêng thẻ `Khoản thu hộ tiện ích` theo từng nhà cung cấp (`unpaid_utility_bills`) để Thủ quỹ/Kế toán ghi nhận qua `POST /utility-payments` tách biệt với hóa đơn phí quản lý (`SUM(allocations) == amount`, khóa `CASH` với `ACCOUNTANT`).
 
 ### Thành phần giao diện
-- `ServiceProvidersPage`: Hai `Modal` gồm `Thêm nhà cung cấp dịch vụ` (`provName`, `provType`, `provContact`) và `Ghi nhận nộp lại nhà cung cấp` (`amountRemitted`, `remittedDate`, `reconcileNote`).
-- `FeeCatalogPage`: Dùng `activeProviders = providers.filter((p) => p.is_active)` và `providerMap` để kiểm tra tình trạng nhà cung cấp liên kết.
+- `ServiceProvidersPage`: Modal tạo nhà cung cấp (`ACCOUNTANT`), modal thu tiền thu hộ / hủy thu hộ kèm lý do (`ACCOUNTANT`), modal tạo bảng đối soát tháng và modal chốt đối soát chuyển trả nhà cung cấp (`ACCOUNTANT`).
 
 ### Quản lý trạng thái giao diện
-- **`ServiceProvidersPage`**: `activeTab` (`'providers' | 'settlements'`), `providers`, `allProviders`, `provTotal`, `provPage` (`PAGE_SIZE = 20`), `billingPeriods`, `settlements`, `settleTotal`, `settlePage`, `settleProvFilter`, `settlePeriodFilter`, `settleStatusFilter`, `reconcileTarget`, `amountRemitted`, `remittedDate`, `reconcileNote`.
+- Trạng thái quản lý nhà cung cấp: danh sách nhà cung cấp phân trang, biểu mẫu tạo mới và thông báo lỗi trùng tên/dịch vụ.
+- Trạng thái giao dịch thu hộ: danh sách `UtilityPayment` phân trang theo bộ lọc tháng/nhà cung cấp/hộ/trạng thái, `Idempotency-Key` chống gửi trùng, lý do hủy bắt buộc và trạng thái tải tệp PDF.
+- Trạng thái đối soát theo tháng: bộ lọc theo nhà cung cấp/`billing_month`/trạng thái, dữ liệu đối soát (`total_collected`, `amount_remitted`, `amount_to_remit`), trạng thái xuất tệp Excel/PDF và biểu mẫu chốt chuyển trả.
 
 ### Tích hợp API
-- `ApiClient.getServiceProviders({ page, page_size: 20 })`, `ApiClient.createServiceProvider(...)`.
-- `ApiClient.getProviderSettlements({ page, page_size: 20, provider_id, billing_period_id, status })`.
-- `ApiClient.reconcileProviderSettlement(id, { amount_remitted, remitted_date, note })`.
-- Trên `FeeCatalogPage.tsx`: `ApiClient.updateFeeType(id, { ..., provider_id: null })` khi bỏ chọn nhà cung cấp thu hộ.
+- Nhà cung cấp: `GET /api/v1/service-providers` (`BQT`, `ACCOUNTANT`), `POST /api/v1/service-providers` (`ACCOUNTANT`).
+- Giao dịch thu hộ: `GET /api/v1/utility-payments`, `POST /api/v1/utility-payments` (`Idempotency-Key`), `GET /api/v1/utility-payments/{id}/receipt`, `POST /api/v1/utility-payments/{id}/cancel` (`ACCOUNTANT`).
+- Đối soát nhà cung cấp: `GET /api/v1/provider-settlements?format=json|xlsx|pdf` (`BQT`, `ACCOUNTANT`), `POST /api/v1/provider-settlements` (`ACCOUNTANT`), `POST /api/v1/provider-settlements/{id}/reconcile` (`ACCOUNTANT`).
 
 ## Danh sách chỉnh sửa
 
@@ -80,3 +84,12 @@ flowchart LR
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
 - Xác nhận đồng bộ nhất quán giữa `ServiceProvidersPage.tsx` và `FeeCatalogPage.tsx` với đặc tả `SERVICE_PROVIDERS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.
+
+### v2.0
+
+#### Nội dung cũ
+- Tuyến `/service-providers` cấp quyền `ADMIN`, bộ lọc đối soát gắn với `billing_period_id`, thiếu giao diện quản lý `utility-payments` (thu hộ, in biên lai PDF `TH...`, hủy), tạo bảng đối soát và xuất Excel/PDF theo `billing_month`, liệt kê tên biến state React cùng số dòng code-first.
+
+#### Nội dung mới
+- Chuyển hoàn toàn theo *Phương án A* (tách khỏi `billing_periods` sang `billing_month`), bổ sung giao diện giao dịch thu hộ `UtilityPayment`, tải PDF `TH...`, nút hủy chỉ cho `ACCOUNTANT`, tạo & xuất báo cáo đối soát Excel/PDF (`AC-39.2`).
+- Áp dụng RBAC `BQT`/`ACCOUNTANT`/`TREASURER` (chặn `ADMIN`) và gỡ tên biến state/số dòng code-first.

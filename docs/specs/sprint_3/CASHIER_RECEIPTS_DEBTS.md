@@ -1,7 +1,7 @@
 # Đặc tả cụm Thu ngân Biên lai Công nợ
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
@@ -9,68 +9,82 @@ v1.3
 Backend Developer, Frontend Developer
 
 ### Phạm vi tính năng
-Cụm tính năng Thu ngân, Biên lai Điện tử và Công nợ (`US-18`, `US-19`, `US-20`, `US-21`, `US-22`) thuộc Sprint 3 (`16/11/2026 - 27/11/2026` theo kế hoạch `Plan.pdf`; xây dựng giao diện ngày `07/12/2026`, triển khai Backend và sửa lỗi đồng bộ ngày `12–13/12/2026`), là phân hệ tài chính trung tâm đảm nhận tra cứu công nợ tại quầy thu ngân, ghi nhận thu tiền mặt/chuyển khoản kèm gạch nợ FIFO hoặc chọn khoản thủ công, hạch toán nộp thừa vào sổ cái số dư có, sinh số biên lai liên tục và kết xuất PDF biểu mẫu `DOC-02` có đóng dấu `BẢN SAO`, báo cáo nợ đọng đa định dạng (`JSON`/`XLSX`/`PDF`) và hủy biên lai sai có kiểm toán.
+Cụm tính năng Thu ngân, Biên lai Điện tử và Công nợ (`US-18`, `US-19`, `US-20`, `US-21`, `US-22`) thuộc Sprint 3 theo kế hoạch [Plan.pdf](../../Plan.pdf), đảm nhận tra cứu công nợ tại quầy thu ngân (`US-18`), ghi nhận thu phí quản lý/bắt buộc bằng tiền mặt tại quầy (Thủ quỹ) hoặc chuyển khoản (Kế toán) kèm xác nhận nộp thừa và gạch nợ FIFO hoặc chọn khoản thủ công (`US-19`), cấp số biên lai tuần tự và xuất PDF mẫu `DOC-02` có đóng dấu `BẢN SAO` (`US-20`), theo dõi & xuất báo cáo công nợ quá hạn đa định dạng (`US-21`), và hủy biên lai thu nhầm bởi riêng Kế toán (`US-22`). Riêng phần thu hộ điện/nước/internet thực hiện tách biệt hoàn toàn ngoài kỳ thu bắt buộc tại phân hệ [SERVICE_PROVIDERS.md](./SERVICE_PROVIDERS.md) (`AC-39.1`).
 
-- `US-18`: Tìm kiếm nhanh hộ tại quầy (`GET /api/v1/cashier/search`) trả về tổng công nợ thực (đã khấu trừ `credit_applied`), số dư có khả dụng và danh sách từng `InvoiceItem` chưa nộp đủ xếp kỳ cũ nhất trước.
-- `US-19`: Ghi nhận thu tiền (`POST /api/v1/payments`) bắt buộc header `Idempotency-Key` (`8..100` ký tự), phân quyền `TREASURER` / `ACCOUNTANT`, hỗ trợ gạch nợ tự động FIFO hoặc theo danh sách `allocations` thủ công, chuyển phần nộp thừa thành bút toán `OVERPAYMENT` trong `household_credit_ledger` và cập nhật trạng thái hóa đơn trong một giao dịch ACID duy nhất.
-- `US-20`: Sinh số biên lai tự tăng tuần tự (`BL00000001` từ `document_counters`), xuất PDF biểu mẫu `DOC-02` tiếng Việt (`GET /payments/{id}/receipt` và `/portal/payments/{id}/receipt`), khóa dòng khi tăng `print_count` và tự đóng dấu chìm `BẢN SAO` từ lần in thứ `2` trở đi (`X-Receipt-Print-Count`).
-- `US-21`: Báo cáo danh sách hộ còn nợ đọng (`GET /api/v1/reports/debt?format=json|xlsx|pdf`, `ADMIN` / `ACCOUNTANT`) tính chính xác sau bù trừ `credit_applied` và hỗ trợ tải file Excel/PDF; kết hợp quầy thu để thu hồi nợ.
-- `US-22`: Hủy biên lai thu sai (`POST /api/v1/payments/{id}/cancel`, chỉ `ADMIN` / `ACCOUNTANT`) kèm `cancel_reason` bắt buộc, hoàn trả công nợ `InvoiceItem` và `Invoice`, chèn bút toán âm `REVERSAL` vào sổ cái credit (chặn bằng `409 CREDIT_ALREADY_APPLIED` nếu số dư có đã tiêu thụ), chặn hủy khi kỳ đã `CLOSED` (`409 PERIOD_CLOSED`), giữ nguyên `receipt_no` và ghi `AuditLog (CANCEL_RECEIPT)`.
+- `US-18`: Tìm kiếm nhanh hộ tại quầy (`GET /api/v1/cashier/search`) trả về tổng công nợ phí bắt buộc (`total_debt` đã khấu trừ `credit_applied`), Số dư có (`credit_balance`), danh sách từng `DebtItem` chưa nộp đủ (`UNPAID`, `PARTIAL`, `OVERDUE`, kèm `due_date`, `days_overdue`) xếp kỳ cũ nhất trước, cùng thông tin phần thu hộ tiện ích tách biệt (`total_utility_debt`, `unpaid_utility_bills`) để hỗ trợ tra cứu tại một đầu mối.
+- `US-19`: Ghi nhận thu tiền phí bắt buộc (`POST /api/v1/payments`) bắt buộc header `Idempotency-Key` (`8..100` ký tự), phân quyền `TREASURER` (`CASH`/`BANK_TRANSFER`) và `ACCOUNTANT` (chỉ `BANK_TRANSFER` kèm `note` bắt buộc — chọn `CASH` bị chặn `403 FORBIDDEN` theo `AC-19.8`), hỗ trợ gạch nợ tự động FIFO hoặc theo danh sách `allocations` chọn tay, yêu cầu xác nhận khi nộp thừa (`confirm_overpayment` / `409 OVERPAYMENT_CONFIRMATION_REQUIRED` theo `AC-19.5`) để hạch toán `OVERPAYMENT` vào `household_credit_ledger` trong 1 transaction ACID.
+- `US-20`: Sinh số biên lai tự tăng tuần tự (`BL00000001` từ `document_counters`), xuất PDF biểu mẫu `DOC-02` tiếng Việt (`GET /payments/{id}/receipt` cho `TREASURER`/`ACCOUNTANT` và `GET /portal/payments/{id}/receipt` cho `RESIDENT`), chặn xuất PDF đối với biên lai đã hủy (`409 PAYMENT_CANCELLED`), khóa dòng khi tăng `print_count` và đóng dấu `BẢN SAO` từ lần in thứ `2` trở đi (`X-Receipt-Print-Count`).
+- `US-21`: Báo cáo danh sách hộ còn nợ đọng (`GET /api/v1/reports/debt?format=json|xlsx|pdf`, dành cho **`BQT`** và **`ACCOUNTANT`**) hỗ trợ lọc theo kỳ thu, khoản thu, trạng thái (`UNPAID`, `PARTIAL`, `OVERDUE`), cờ `overdue_only` (`AC-21.1`, `AC-21.2`) và tải tệp Excel/PDF tiếng Việt có dấu.
+- `US-22`: Hủy biên lai thu sai (`POST /api/v1/payments/{id}/cancel`, **chỉ `ACCOUNTANT`** — `TREASURER` và `BQT` bị chặn `403 FORBIDDEN` kèm log bảo mật theo `AC-22.2`) kèm `cancel_reason` bắt buộc (`AC-22.3`), hoàn trả công nợ `InvoiceItem`/`Invoice`, chèn bút toán âm `REVERSAL` vào sổ cái credit (chặn `409 CREDIT_ALREADY_APPLIED` nếu Số dư có sinh từ biên lai đã bù trừ sang kỳ sau), giữ nguyên chứng từ gốc và ghi `AuditLog (CANCEL_RECEIPT)`. Các cải tiến mở rộng liên quan đến gạch nợ nợ cũ giữa kỳ (`TD-01`) và chặn hủy sau khi chốt kỳ/hoàn trả Số dư có (`TD-02`) được quản lý riêng tại [TECHNICAL_DEBT.md](../../TECHNICAL_DEBT.md).
 
 ### Kiến trúc áp dụng
-- **Credit-Adjusted FIFO Breakdown (`services/credit_allocation.py`)**: Dùng chung một nguồn chân lý `compute_item_credit_breakdowns` cho cả `cashier_search`, `create_payment`, `build_debt_report` và `sync_provider_settlements`, đảm bảo phần công nợ được khấu trừ qua `Invoice.credit_applied` luôn được tính nhất quán theo thứ tự thời gian (`period_month ASC, Invoice.id ASC, InvoiceItem.id ASC`).
-- **ACID Counter, Idempotency & Row Locking**: Sinh mã biên lai thông qua `generate_next_document_no(db, "RECEIPT", "BL")` khóa dòng bảng `document_counters` (`FOR UPDATE`), yêu cầu `Idempotency-Key` (`8..100` ký tự) và tái kiểm tra key sau bước khóa dòng `with_for_update(of=InvoiceItem)` (tránh lỗi outer join của PostgreSQL và chống double-charge khi bấm đúp hoặc gửi song song).
-- **Atomic Print Counter & Watermark Snapshot**: Endpoint `/receipt` khóa dòng `Payment` xuyên suốt lúc dựng PDF trong `render_payment_receipt_pdf` để `print_count`, header `X-Receipt-Print-Count` và watermark `BẢN SAO` khớp tuyệt đối dưới tải đồng thời.
+- **Credit-Adjusted FIFO Breakdown (`services/credit_allocation.py`)**: Dùng chung một nguồn tính toán `compute_item_credit_breakdowns` cho quầy thu, gạch nợ và báo cáo nợ đọng để phần công nợ đã khấu trừ qua `Invoice.credit_applied` luôn đồng nhất theo thứ tự thời gian (`period_month ASC, Invoice.id ASC, InvoiceItem.id ASC`).
+- **Role & Channel SoD Matrix (`Ma trận R10/R11/R12`, `D-03`, `D-11`)**:
+  - **`ADMIN` bị chặn `403 FORBIDDEN` trên toàn bộ cụm** (`cashier/search`, `payments*`, `households/{id}/credit`, `reports/debt`).
+  - `TREASURER`: thu tiền tại quầy (`CASH`/`BANK_TRANSFER`), xem lịch sử biên lai và in PDF; bị chặn `403` trên `/reports/debt` và `POST /payments/{id}/cancel`.
+  - `ACCOUNTANT`: chỉ nhập chuyển khoản (`BANK_TRANSFER`, gửi `CASH` trả `403`), hủy biên lai kèm lý do, xem và xuất báo cáo công nợ `/reports/debt`.
+  - `BQT`: chỉ xem Số dư có (`GET /households/{id}/credit`) và xem/xuất báo cáo công nợ (`GET /reports/debt`); bị chặn `403` trên quầy thu và hủy biên lai.
+- **ACID Counter, Overpayment Confirmation, Idempotency & Row Locking**: Sinh mã biên lai thông qua `generate_next_document_no(db, "RECEIPT", "BL")` khóa dòng `document_counters` (`FOR UPDATE`); tái kiểm tra `Idempotency-Key` sau bước khóa dòng `with_for_update(of=InvoiceItem)` (tránh lỗi outer join PostgreSQL); yêu cầu `confirm_overpayment = true` khi `amount` vượt tổng nợ để tránh ghi nhầm Số dư có.
+- **Atomic Print Counter & Cross-Household IDOR Protection**: Endpoint `/receipt` khóa dòng `Payment` xuyên suốt lúc dựng PDF (từ chối `409 PAYMENT_CANCELLED` nếu đã hủy); `/portal/payments/{id}/receipt` trả **`403 FORBIDDEN`** + `AuditLog (ACCESS_DENIED)` nếu cư dân truy cập biên lai của hộ khác (`AC-33.2`, `AC-44.2`).
 
 ### Công nghệ áp dụng
-- **Backend**: Python 3.14.2, FastAPI 0.162.0, SQLAlchemy 2.1.6 (`with_for_update(of=...)`, `selectinload`, `joinedload`, `IntegrityError`), Pydantic 2.14.2 (`PaymentCreate`, `PaymentCancel`, `CashierHousehold`, `DebtReport`), `reportlab` (PDF + watermark `BẢN SAO` + font chữ Unicode tiếng Việt), `openpyxl` (xuất Excel `.xlsx`).
-- **Database**: PostgreSQL 16 (bảng `document_counters`, `payments`, `payment_allocations`, `household_credit_ledger`, `invoices`, `invoice_items`, `audit_logs`); SQLite `:memory:` cho kiểm thử.
-- **Frontend**: React 19.3.1, TypeScript ~7.0.2, `CashierPage.tsx` (2.070 dòng), `utils/format.ts` (`generateIdempotencyKey`, `triggerBlobDownload`), `utils/householdLookup.ts`, `ApiClient`.
+- **Backend**: FastAPI, SQLAlchemy ORM (`with_for_update(of=...)`, `selectinload`, `joinedload`, `IntegrityError`), Pydantic (`PaymentCreate`, `PaymentCancel`, `CashierHousehold`, `DebtItem`, `DebtReport`), kết xuất PDF (`reportlab`) & Excel (`openpyxl`) hỗ trợ tiếng Việt có dấu.
+- **Database**: PostgreSQL 15+ (bảng `document_counters`, `payments`, `payment_allocations`, `household_credit_ledger`, `invoices`, `invoice_items`, `audit_logs`).
+- **Frontend**: React, TypeScript, màn hình Quầy thu ngân / Lịch sử Biên lai / Công nợ, tiện ích `generateIdempotencyKey` & `lookupHouseholdsByKeyword`, giao tiếp `ApiClient`.
 
 ### Danh sách User Story
 
 #### US-18
 
 ##### Mô tả nhu cầu
-Thủ quỹ (`TREASURER`) và Kế toán (`ACCOUNTANT`) cần tra cứu ngay công nợ của hộ theo mã căn hộ, mã hộ hoặc tên chủ hộ tại quầy thu ngân để thu tiền nhanh.
+Thủ quỹ (`TREASURER`) và Kế toán (`ACCOUNTANT`) cần tìm nhanh hộ theo mã căn hộ hoặc tên chủ hộ ngay tại màn hình ghi nhận nộp tiền để xem tức thì các khoản còn phải nộp của hộ.
 
 ##### Tiêu chí nghiệm thu
-- `AC-18.1`: `GET /api/v1/cashier/search?q=...` trả tối đa `20` hộ khớp từ khóa (sắp xếp ưu tiên hộ `ACTIVE` trước theo `(Household.status == "ACTIVE").desc(), Household.id.asc()`), kèm `total_debt`, `credit_balance` và mảng `unpaid_items` sắp xếp theo `period_month ASC, Invoice.id ASC, InvoiceItem.id ASC` đã khấu trừ `credit_applied`.
+- `AC-18.1`: Khi người thu nhập một phần mã căn hộ hoặc tên chủ hộ tại quầy thu (`GET /api/v1/cashier/search?q=...`), danh sách gợi ý hộ hiển thị trong tối đa `1` giây (`NFR-005`).
+- `AC-18.2`: Khi chọn một hộ từ danh sách gợi ý, toàn bộ các khoản còn phải nộp của hộ (kèm `total_debt`, `credit_balance`, danh sách `unpaid_items` và thông tin `unpaid_utility_bills` tách biệt) hiển thị ngay trên cùng màn hình.
 
 #### US-19
 
 ##### Mô tả nhu cầu
-Thủ quỹ/Kế toán cần ghi nhận thu tiền mặt (`CASH`) hoặc chuyển khoản (`BANK_TRANSFER`), hỗ trợ nộp đủ, nộp một phần theo khoản chọn hoặc nộp thừa vào số dư có, chống trùng lặp bấm đúp.
+Thủ quỹ (`TREASURER`) và Kế toán (`ACCOUNTANT`) cần ghi nhận giao dịch nộp tiền mặt tại quầy hoặc chuyển khoản kèm ngày nộp, số tiền, hình thức và người thu đúng kênh phân quyền để công nợ hộ được gạch nợ chính xác ngay lập tức.
 
 ##### Tiêu chí nghiệm thu
-- `AC-19.1`: Nộp đủ $\rightarrow$ hóa đơn chuyển trạng thái `PAID`.
-- `AC-19.2`: Nộp một phần có `allocations` $\rightarrow$ ưu tiên gạch đúng từng `invoice_item_id` được chọn, chặn vượt `amount` (`409 ALLOCATION_EXCEEDS_AMOUNT`) hoặc vượt nợ thực (`409 ALLOCATION_EXCEEDS_DEBT`).
-- `AC-19.5`: Nộp thừa (`amount > tổng nợ gạch`) $\rightarrow$ tự động ghi bút toán `OVERPAYMENT` vào `household_credit_ledger`; gửi lặp cùng `Idempotency-Key` và payload tương đương trả `200 OK` biên lai cũ, khác nội dung trả `409 IDEMPOTENCY_KEY_REUSED`.
+- `AC-19.1`: Nộp đủ toàn bộ $\rightarrow$ khoản chuyển trạng thái `PAID` (`Đã nộp đủ` theo `D-09`), lưu `paid_at`, `method`, `collected_by`.
+- `AC-19.2`: Nộp một phần (`allocations`) $\rightarrow$ cho phép chọn khoản cụ thể không vượt nợ khoản đó (`409 ALLOCATION_EXCEEDS_DEBT`) và không vượt `amount` (`409 ALLOCATION_EXCEEDS_AMOUNT`), khoản chuyển `PARTIAL` (`Nộp một phần`) và biên lai ghi rõ từng khoản đã gạch.
+- `AC-19.3`: Số tiền `amount <= 0` $\rightarrow$ báo lỗi `400 VALIDATION_ERROR` và không ghi nhận giao dịch.
+- `AC-19.4`: Quy trình thu tiền tại quầy tối giản $\le 3$ bước, hoàn tất trong tối đa `30` giây.
+- `AC-19.5`: Nộp vượt tổng phải nộp (`amount > tổng nợ`) $\rightarrow$ nếu `confirm_overpayment = false`, API trả `409 OVERPAYMENT_CONFIRMATION_REQUIRED` để xác nhận phần tiền dư trước khi lưu; sau khi xác nhận, khoản chuyển `PAID` và phần tiền dư ghi `OVERPAYMENT` vào `household_credit_ledger` bù trừ kỳ sau (`D-10`).
+- `AC-19.6`: Không truyền `allocations` cụ thể $\rightarrow$ tự động phân bổ FIFO trừ dần từ khoản nợ cũ nhất trước và ghi rõ trên biên lai.
+- `AC-19.7`: Kế toán ghi nhận chuyển khoản (`BANK_TRANSFER`) kèm ghi chú nội dung chuyển khoản bắt buộc (`D-03`) $\rightarrow$ cập nhật `PAID` hoặc `PARTIAL`.
+- `AC-19.8`: Kế toán chọn hình thức tiền mặt (`CASH`) $\rightarrow$ hệ thống từ chối `403 FORBIDDEN` do vượt thẩm quyền kênh thu.
 
 #### US-20
 
 ##### Mô tả nhu cầu
-Thủ quỹ và Cư dân cần xuất biên lai điện tử `DOC-02` định dạng PDF tiếng Việt với số phiếu liên tục không trùng và đóng dấu chìm `BẢN SAO` khi in lại từ lần thứ 2 trở đi.
+Thủ quỹ (`TREASURER`) và Kế toán (`ACCOUNTANT`) cần xuất và in biên lai điện tử có số duy nhất tăng dần (`BL...`), đồng thời cư dân tải biên lai của hộ mình trên Portal làm chứng từ hợp lệ.
 
 ##### Tiêu chí nghiệm thu
-- `AC-20.1`: Mã biên lai định dạng `BL00000001` tăng tuần tự không trùng trong transaction; nội dung PDF tuân thủ mẫu `DOC-02` có đọc số tiền bằng chữ tiếng Việt.
-- `AC-20.2`: Lần tải/in thứ 1 trả bản gốc (`X-Receipt-Print-Count: 1`); từ lần thứ 2 trở đi tự động in watermark/nhãn `BẢN SAO` (`is_copy = print_count >= 2`). Cư dân tải qua `GET /portal/payments/{id}/receipt` bị chặn IDOR trả `404` kèm `AuditLog (ACCESS_DENIED)`.
+- `AC-20.1`: Biên lai PDF (`GET /payments/{id}/receipt`) định dạng mẫu `DOC-02` có số biên lai duy nhất tăng dần (`BL00000001`), hiển thị tên hộ, từng khoản đã gạch nợ, số tiền (bằng số và bằng chữ tiếng Việt), ngày nộp và người thu.
+- `AC-20.2`: Khi in lại từ lần thứ 2 trở đi (`print_count >= 2`), biên lai tự động đóng dấu `BẢN SAO` và giữ nguyên số biên lai gốc. Trả `409 PAYMENT_CANCELLED` nếu biên lai đã bị hủy.
 
 #### US-21
 
 ##### Mô tả nhu cầu
-Ban Quản Trị và Kế toán cần xem báo cáo công nợ theo kỳ hoặc toàn thời gian, lọc và xuất tệp Excel/PDF phục vụ đôn đốc thu hồi nợ.
+Ban Quản Trị (`BQT`) và Kế toán (`ACCOUNTANT`) cần xem danh sách hộ chưa nộp hoặc còn nợ theo từng kỳ thu, từng khoản thu và trạng thái quá hạn để nắm chính xác tình hình thu và đôn đốc.
 
 ##### Tiêu chí nghiệm thu
-- `AC-21.1`: `GET /api/v1/reports/debt` trả danh sách `DebtRow` sắp giảm dần theo `total_debt` (`household_code`, `apartment_code`, `head_name`, `head_phone`, `total_debt`, `unpaid_periods`) cùng `total_debt` tổng hợp toàn danh sách; hỗ trợ `format=json`, `format=xlsx` và `format=pdf`.
+- `AC-21.1`: `GET /api/v1/reports/debt` cho phép lọc theo `billing_period_id`, `fee_type_id`, `status` (`UNPAID`, `PARTIAL`, `OVERDUE`), hiển thị đúng số tiền đã nộp (`paid_amount`), số còn thiếu (`total_debt`), số kỳ nợ (`unpaid_periods`) và xuất Excel/PDF (`format=xlsx|pdf`).
+- `AC-21.2`: Khoản/giấy báo đã qua `due_date` mà còn nợ $\rightarrow$ đánh dấu `OVERDUE` (`is_overdue = true`) kèm số ngày quá hạn (`days_overdue`).
 
 #### US-22
 
 ##### Mô tả nhu cầu
-Kế toán trưởng / Ban Quản Trị cần hủy biên lai thu nhầm kèm lý do bắt buộc để hoàn lại công nợ cho hộ gia đình mà không xóa vật lý bản ghi.
+Kế toán (`ACCOUNTANT`) cần hủy giao dịch thu tiền ghi nhầm kèm lý do bắt buộc mà không chỉnh sửa hay xóa chứng từ đã lập, nhằm hoàn tác công nợ/Số dư có đồng bộ và lưu nhật ký kiểm toán.
 
 ##### Tiêu chí nghiệm thu
-- `AC-22.1`: Chỉ `ADMIN` hoặc `ACCOUNTANT` được gọi `POST /api/v1/payments/{id}/cancel` với `cancel_reason` bắt buộc; giữ nguyên `receipt_no`, chuyển `status = 'CANCELLED'`, hoàn giảm `paid_amount` trên `InvoiceItem`/`Invoice`, tạo bút toán `REVERSAL` (trừ trường hợp đã tiêu thụ số dư có $\rightarrow$ `409 CREDIT_ALREADY_APPLIED`), chặn hủy nếu liên quan kỳ đã `CLOSED` (`409 PERIOD_CLOSED`), và ghi `AuditLog (CANCEL_RECEIPT)`.
+- `AC-22.1`: `ACCOUNTANT` gọi `POST /api/v1/payments/{id}/cancel` kèm `cancel_reason` bắt buộc $\rightarrow$ giữ nguyên chứng từ gốc và `receipt_no`, chuyển `status = 'CANCELLED'`, vô hiệu xuất PDF (`409 PAYMENT_CANCELLED`), hoàn tác công nợ và Số dư có (`REVERSAL`, chặn `409 CREDIT_ALREADY_APPLIED` nếu Số dư có đã bù trừ kỳ sau) kèm ghi `AuditLog (CANCEL_RECEIPT)`. Lưu ý quy tắc nâng cao khi kỳ đã chốt ghi nhận tại `TD-02` ([TECHNICAL_DEBT.md](../../TECHNICAL_DEBT.md)).
+- `AC-22.2`: Thủ quỹ (`TREASURER`), Ban Quản Trị (`BQT`) hoặc `ADMIN` cố gắng truy cập hủy giao dịch $\rightarrow$ hệ thống từ chối `403 FORBIDDEN` kèm ghi nhận vào nhật ký bảo mật.
+- `AC-22.3`: Bỏ trống lý do hủy (`cancel_reason`) $\rightarrow$ từ chối `400 VALIDATION_ERROR`.
 
 ### Đặc tả Use Case
 
@@ -80,13 +94,12 @@ Kế toán trưởng / Ban Quản Trị cần hủy biên lai thu nhầm kèm l�
 Thủ quỹ (`TREASURER`), Kế toán (`ACCOUNTANT`).
 
 ##### Luồng xử lý chính
-1. Mở `/cashier` (tab `Quầy thu ngân`), gõ mã căn, mã hộ hoặc tên chủ hộ vào ô tìm kiếm (`debounce`).
-2. `ApiClient.cashierSearch(q)` gọi `GET /api/v1/cashier/search`.
-3. Backend truy vấn tối đa `20` hộ khớp từ khóa (ưu tiên `ACTIVE` trước), gọi `compute_item_credit_breakdowns`, tính danh sách `unpaid_items` còn nợ dương và `credit_balance`, trả `List[CashierHousehold]`.
-4. Giao diện chọn hộ và điền mặc định `payAmount = total_debt`.
+1. Tại màn hình Quầy thu ngân, `TREASURER`/`ACCOUNTANT` nhập một phần mã căn hộ hoặc tên chủ hộ để tìm kiếm (`GET /api/v1/cashier/search`).
+2. Backend truy vấn tối đa `20` hộ khớp từ khóa (ưu tiên `ACTIVE` trước), tính công nợ sau `credit_applied` qua `compute_item_credit_breakdowns`, đính kèm `unpaid_items` (gồm `due_date`, `days_overdue`, `status`) và phần thu hộ tiện ích tách biệt, trả `List[CashierHousehold]`.
+3. Người thu chọn hộ để nạp toàn bộ danh sách khoản nợ lên màn hình thao tác.
 
 ##### Ngoại lệ
-- Tài khoản `ADMIN` chỉ xem được tab `Lịch sử Biên lai` và `Theo dõi Công nợ`, không gọi endpoint thu tiền quầy; `RESIDENT` bị chặn `403 FORBIDDEN`.
+- `ADMIN`, `BQT`, `RESIDENT` gọi quầy thu ngân $\rightarrow$ `403 FORBIDDEN`.
 
 #### UC-19
 
@@ -94,14 +107,13 @@ Thủ quỹ (`TREASURER`), Kế toán (`ACCOUNTANT`).
 Thủ quỹ (`TREASURER`), Kế toán (`ACCOUNTANT`).
 
 ##### Luồng xử lý chính
-1. Người thu giữ nguyên chế độ `Tự động (Kỳ cũ trước)` hoặc chuyển `Chọn khoản gạch nợ`, chọn `CASH`/`BANK_TRANSFER`, kiểm tra mã chống trùng `idempotencyKey` (UUID client).
-2. Gửi `POST /api/v1/payments` kèm header `Idempotency-Key`.
-3. Backend kiểm tra Key `8..100` ký tự, kiểm tra replay idempotency, khóa các dòng `InvoiceItem` mục tiêu với `with_for_update(of=InvoiceItem)`, tái kiểm tra Key, sinh số `BL...`, lưu `Payment`, `PaymentAllocation`, cập nhật `InvoiceItem`/`Invoice`, ghi `OVERPAYMENT` (nếu có) và `AuditLog (CREATE_PAYMENT)` rồi `commit`.
-4. Giao diện hiển thị modal thu tiền thành công, tái sinh `idempotencyKey` mới và đồng bộ lại số nợ/số dư có của hộ.
+1. Người thu chọn chế độ gạch nợ tự động (`FIFO`) hoặc chọn khoản cụ thể (`allocations`), nhập `amount > 0`, chọn phương thức (`TREASURER`: `CASH`/`BANK_TRANSFER`; `ACCOUNTANT`: bắt buộc `BANK_TRANSFER` + `note`), đính kèm header `Idempotency-Key` (`8..100` ký tự) và gửi `POST /api/v1/payments`.
+2. Nếu `amount` vượt tổng nợ mà `confirm_overpayment = false`, API trả `409 OVERPAYMENT_CONFIRMATION_REQUIRED` để giao diện hỏi xác nhận phần dư (`AC-19.5`) trước khi gửi lại với `confirm_overpayment = true`.
+3. Backend kiểm tra khóa `Idempotency-Key`, khóa `InvoiceItem`, sinh số `BL...`, lưu `Payment`, `PaymentAllocation`, cập nhật `Invoice`, chèn `OVERPAYMENT` (nếu có) và `AuditLog (CREATE_PAYMENT)` trong cùng 1 transaction ACID.
 
 ##### Ngoại lệ
-- Trùng `Idempotency-Key` khác payload $\rightarrow$ `409 IDEMPOTENCY_KEY_REUSED`.
-- Phân bổ vượt tiền nộp hoặc vượt nợ thực $\rightarrow$ `409 ALLOCATION_EXCEEDS_AMOUNT` hoặc `409 ALLOCATION_EXCEEDS_DEBT`.
+- `ACCOUNTANT` chọn `CASH` $\rightarrow$ `403 FORBIDDEN`; `amount <= 0` $\rightarrow$ `400 VALIDATION_ERROR`.
+- Trùng `Idempotency-Key` khác nội dung $\rightarrow$ `409 IDEMPOTENCY_KEY_REUSED`; phân bổ sai $\rightarrow$ `409 ALLOCATION_EXCEEDS_AMOUNT` / `409 ALLOCATION_EXCEEDS_DEBT`.
 
 #### UC-20
 
@@ -109,48 +121,47 @@ Thủ quỹ (`TREASURER`), Kế toán (`ACCOUNTANT`).
 Thủ quỹ (`TREASURER`), Kế toán (`ACCOUNTANT`), Cư dân (`RESIDENT`).
 
 ##### Luồng xử lý chính
-1. Bấm nút `Xuất / In biên lai PDF` trên `/cashier` (`ApiClient.downloadPaymentReceipt`) gọi `GET /api/v1/payments/{id}/receipt` (hoặc `/portal/payments/{id}/receipt` với `RESIDENT`).
-2. Backend khóa dòng `Payment`, tăng `print_count += 1`, dựng PDF tiếng Việt mẫu `DOC-02` qua `render_payment_receipt_pdf` (đóng dấu `BẢN SAO` nếu `print_count >= 2`), gán header `Content-Disposition` và `X-Receipt-Print-Count`, commit và trả nhị phân `application/pdf`.
-3. Giao diện dùng `triggerBlobDownload` mở/tải tệp PDF và làm mới `print_count`.
+1. Nhấn `Xuất / In biên lai PDF` $\rightarrow$ gọi `GET /api/v1/payments/{id}/receipt` (hoặc `GET /portal/payments/{id}/receipt` đối với `RESIDENT`).
+2. Backend khóa dòng `Payment`, kiểm tra không ở trạng thái `CANCELLED`, tăng `print_count += 1`, kết xuất PDF tiếng Việt mẫu `DOC-02` (đóng dấu `BẢN SAO` khi `print_count >= 2`), gán header `X-Receipt-Print-Count` và trả tệp PDF.
 
 ##### Ngoại lệ
-- Không tìm thấy biên lai hoặc cư dân tải biên lai hộ khác $\rightarrow$ `404 NOT_FOUND` (kèm `AuditLog ACCESS_DENIED`).
+- Biên lai đã hủy $\rightarrow$ `409 PAYMENT_CANCELLED`; cư dân tải biên lai hộ khác $\rightarrow$ `403 FORBIDDEN` kèm `AuditLog (ACCESS_DENIED)`.
 
 #### UC-21
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`), Kế toán (`ACCOUNTANT`).
+Ban Quản Trị (`BQT`), Kế toán (`ACCOUNTANT`).
 
 ##### Luồng xử lý chính
-1. Mở tab `Theo dõi Công nợ` trên `/cashier` (chọn lọc kỳ thu và từ khóa tìm kiếm client).
-2. Giao diện gọi `GET /api/v1/reports/debt?format=json&billing_period_id=...` hiển thị bảng hộ nợ đọng.
-3. Để kết xuất bản lưu trữ, gọi `/reports/debt?format=xlsx` hoặc `format=pdf` tải tệp Excel/PDF tương ứng; có thể bấm `Thu tiền` trên một dòng nợ để chuyển về tab `Quầy thu ngân` với đúng `household_id` đã chọn (`preferredHidRef`).
+1. Mở tab/màn hình `Theo dõi Công nợ`, chọn bộ lọc `billing_period_id`, `fee_type_id`, `status` hoặc `overdue_only` và gọi `GET /api/v1/reports/debt?format=json...`.
+2. Để lưu trữ/báo cáo cuộc họp, bấm `Xuất Excel` hoặc `Xuất PDF` gọi `/reports/debt?format=xlsx|pdf`.
 
 ##### Ngoại lệ
-- `format` ngoài `json`/`xlsx`/`pdf` $\rightarrow$ `400 VALIDATION_ERROR`.
+- `ADMIN`, `TREASURER`, `RESIDENT` gọi báo cáo công nợ $\rightarrow$ `403 FORBIDDEN`; tham số `format` sai $\rightarrow$ `400 VALIDATION_ERROR`.
 
 #### UC-22
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`), Kế toán (`ACCOUNTANT`).
+Kế toán (`ACCOUNTANT`).
 
 ##### Luồng xử lý chính
-1. Tại tab `Lịch sử Biên lai`, người có quyền `ADMIN`/`ACCOUNTANT` chọn nút hủy ở biên lai `VALID`, nhập lý do bắt buộc `cancelReason`.
+1. Tại `Lịch sử Biên lai`, `ACCOUNTANT` chọn hủy ở biên lai `VALID` và nhập lý do bắt buộc `cancel_reason`.
 2. Gửi `POST /api/v1/payments/{id}/cancel`.
-3. Backend khóa dòng `Payment`, chặn `ALREADY_CANCELLED`, khóa `InvoiceItem` kiểm tra không có kỳ nào `CLOSED`, khóa `Household` kiểm tra `available_credit >= payment.credit_amount`, hoàn giảm `paid_amount`, cập nhật `Invoice`, chèn `REVERSAL` nếu có nộp thừa, chuyển `payment.status = 'CANCELLED'`, ghi `AuditLog (CANCEL_RECEIPT)` và commit.
-4. Giao diện đóng modal hủy, ưu tiên dùng `apartment_code`/`household_code` làm mới lại công nợ của hộ đang mở ở quầy thu.
+3. Backend xác thực vai trò `ACCOUNTANT`, khóa dòng `Payment`, chặn `ALREADY_CANCELLED`, khóa `InvoiceItem` & `Household`, kiểm tra `available_credit >= payment.credit_amount` (`409 CREDIT_ALREADY_APPLIED` nếu đã tiêu thụ), hoàn giảm `paid_amount`, cập nhật `Invoice`, chèn bút toán `REVERSAL`, đặt `status = 'CANCELLED'` kèm `cancelled_by`/`cancelled_at` và ghi `AuditLog (CANCEL_RECEIPT)`.
 
 ##### Ngoại lệ
-- Biên lai đã hủy $\rightarrow$ `409 ALREADY_CANCELLED`; kỳ liên quan đã chốt $\rightarrow$ `409 PERIOD_CLOSED`; số dư có đã tiêu thụ $\rightarrow$ `409 CREDIT_ALREADY_APPLIED`; vai trò `TREASURER` $\rightarrow$ `403 FORBIDDEN`.
+- Đã hủy $\rightarrow$ `409 ALREADY_CANCELLED`; Số dư có đã áp vào kỳ sau $\rightarrow$ `409 CREDIT_ALREADY_APPLIED`; thiếu `cancel_reason` $\rightarrow$ `400 VALIDATION_ERROR`; `TREASURER`/`BQT`/`ADMIN` gọi hủy $\rightarrow$ `403 FORBIDDEN`.
 
 ### Sơ đồ hoạt động
 
 ```mermaid
 flowchart TD
-    A[Thu ngan gui POST payments kem Idempotency-Key] --> B{Hop le key 8..100 ky tu}
+    A[Thu ngan / Ke toan gui POST payments + Idempotency-Key] --> B{Quyen kenh & Replay Key hop le}
+    B -- ACCOUNTANT chon CASH --> C0[Tra 403 FORBIDDEN]
     B -- Replay dung payload --> C[Tra 200 OK bien lai cu]
     B -- Sai payload --> D[Tra 409 IDEMPOTENCY_KEY_REUSED]
-    B -- Giao dich moi --> E[Lock InvoiceItem with_for_update + tinh effective_outstanding]
+    B -- Nop thua chua xac nhan --> D2[Tra 409 OVERPAYMENT_CONFIRMATION_REQUIRED]
+    B -- Hop le --> E[Lock InvoiceItem with_for_update + tinh effective_outstanding]
     E --> F[Sinh receipt_no tu DocumentCounter + PaymentAllocation + OVERPAYMENT]
     F --> G[Cap nhat Invoice status + AuditLog CREATE_PAYMENT + COMMIT 201]
 ```
@@ -159,23 +170,26 @@ flowchart TD
 - **`document_counters`**: `counter_code` (`PK`, `'RECEIPT'` sinh mã `BL00000001`), `last_no`.
 - **`payments`**: `id`, `receipt_no` (`UK`), `household_id`, `paid_at`, `amount`, `allocated_amount`, `credit_amount`, `method` (`CASH` | `BANK_TRANSFER`), `reference_no`, `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `cancelled_by`, `cancelled_at`, `print_count`, `idempotency_key` (`UK`), `note`, `created_at`.
 - **`payment_allocations`**: `id`, `payment_id`, `invoice_item_id`, `amount` (khóa duy nhất `(payment_id, invoice_item_id)`).
-- **`household_credit_ledger`**: Gắn bổ sung các bút toán `OVERPAYMENT` dương khi thu thừa và `REVERSAL` âm khi hủy biên lai có tiền thừa.
+- **`household_credit_ledger`**: Lưu biến động Số dư có (`OVERPAYMENT`, `APPLIED`, `REVERSAL`, `ADJUSTMENT`).
 
 ### Hợp đồng API
-Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_CONTRACT.md):
-- `GET /api/v1/cashier/search`: `TREASURER`, `ACCOUNTANT`.
-- `GET /api/v1/households/{id}/credit`, `GET /api/v1/payments`, `GET /api/v1/payments/{id}`: `ADMIN`, `ACCOUNTANT`, `TREASURER`.
-- `POST /api/v1/payments`: `TREASURER`, `ACCOUNTANT` (header `Idempotency-Key`).
-- `POST /api/v1/payments/{id}/cancel`: `ADMIN`, `ACCOUNTANT`.
-- `GET /api/v1/payments/{id}/receipt`: `TREASURER`, `ACCOUNTANT`; `GET /api/v1/portal/payments/{id}/receipt`: `RESIDENT`.
-- `GET /api/v1/reports/debt`: `ADMIN`, `ACCOUNTANT`.
+Tuân thủ [openapi.yaml](../../openapi.yaml):
+- `GET /api/v1/cashier/search`: **`TREASURER`, `ACCOUNTANT`**.
+- `GET /api/v1/households/{id}/credit`: **`BQT`, `ACCOUNTANT`, `TREASURER`**.
+- `GET /api/v1/payments`, `GET /api/v1/payments/{id}`, `GET /api/v1/payments/{id}/receipt`: **`TREASURER`, `ACCOUNTANT`**.
+- `POST /api/v1/payments`: **`TREASURER`** (`CASH`/`BANK_TRANSFER`), **`ACCOUNTANT`** (chỉ `BANK_TRANSFER`), bắt buộc `Idempotency-Key`.
+- `POST /api/v1/payments/{id}/cancel`: **`ACCOUNTANT`** (`TREASURER`/`BQT`/`ADMIN` $\rightarrow$ `403 FORBIDDEN`).
+- `GET /api/v1/portal/payments/{id}/receipt`: **`RESIDENT`** (chỉ biên lai hộ mình; hộ khác $\rightarrow$ `403 FORBIDDEN` + log).
+- `GET /api/v1/reports/debt`: **`BQT`, `ACCOUNTANT`** (`format=json|xlsx|pdf`, lọc `billing_period_id`, `fee_type_id`, `overdue_only`, `status`).
 
 ### Thiết kế giao diện
-- **Màn hình Quầy thu ngân & Công nợ (`/cashier` — `CashierPage.tsx`)**: Hỗ trợ 3 vai trò (`TREASURER`, `ACCOUNTANT`, `ADMIN` với `ADMIN` ẩn tab quầy thu), 3 tab chức năng (`counter`, `receipts`, `debts`), bộ đàm bảo `idempotencyKey`, xem lịch sử sổ dư có, tải biên lai PDF và hủy biên lai sai. Lưu ý: giao diện tab công nợ hiện dùng dữ liệu JSON (`format=json`), trong khi Backend hỗ trợ xuất đầy đủ cả `format=xlsx` và `format=pdf`.
+- **Màn hình Quầy thu ngân & Lịch sử Biên lai (`/cashier`)**: Mở cho **`TREASURER`** và **`ACCOUNTANT`** (`ADMIN` & `BQT` không vào quầy thu):
+  - Tab Quầy thu ngân: Tìm hộ gợi ý trong `<= 1` giây, hiển thị khoản nợ (kèm quá hạn) và thông tin thu hộ tách biệt; `ACCOUNTANT` chỉ chọn được `BANK_TRANSFER` kèm ghi chú; hiển thị hộp xác nhận phần tiền dư khi `amount > tổng nợ` (`AC-19.5`).
+  - Tab Lịch sử Biên lai: Xem chi tiết, tải/in biên lai PDF (`BẢN SAO` khi `print_count >= 2`) và nút `Hủy biên lai` chỉ hiện với **`ACCOUNTANT`**.
+- **Màn hình / Tab Theo dõi Công nợ (`/reports/debt`)**: Mở cho **`BQT`** và **`ACCOUNTANT`**, lọc kỳ thu, khoản thu, trạng thái (`UNPAID`, `PARTIAL`, `OVERDUE`), đánh dấu quá hạn kèm `days_overdue` và nút `Xuất Excel` / `Xuất PDF`.
 
 ### Tiêu chuẩn hoàn thành
-- Toàn bộ `15` ca trong `test_us18_19_22_cashier_payments.py` và `14` ca trong `test_us20_21_receipt_debt.py` (tổng `29` ca) đều đạt `passed`.
-- Vượt qua toàn bộ kiểm tra đồng bộ `credit_applied` qua `compute_item_credit_breakdowns`, `with_for_update(of=...)` trên PostgreSQL, giữ snapshot `print_count` khi in PDF và ưu tiên đồng bộ mã căn/mã hộ sau khi hủy biên lai.
+- Đạt 100% `AC-18.1..18.2`, `AC-19.1..19.8`, `AC-20.1..20.2`, `AC-21.1..21.2`, `AC-22.1..22.3` và `Ma trận R10/R11/R12` qua unit tests và integration tests PostgreSQL 15+ (chống double-charge `Idempotency-Key`, xác nhận nộp thừa, SoD kênh `BANK_TRANSFER` cho `ACCOUNTANT` và hủy riêng cho `ACCOUNTANT`, chặn `ADMIN`, khóa dòng khi dựng PDF `print_count`).
 
 ## Danh sách chỉnh sửa
 
@@ -217,3 +231,12 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Đặc tả cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3.
 - Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-18`..`US-22`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc hạch toán/khóa giao dịch và bộ kiểm thử tích hợp (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`).
+
+### v2.0
+
+#### Nội dung cũ
+- Cấp quyền `ADMIN` trên lịch sử biên lai, báo cáo công nợ và hủy biên lai, chưa giới hạn `ACCOUNTANT` chỉ nhập `BANK_TRANSFER`, thiếu bước xác nhận nộp thừa (`confirm_overpayment`), thiếu bộ lọc `fee_type_id`/`overdue_only`/`status` & `OVERDUE` ở báo cáo công nợ, trả `404` cho truy cập chéo biên lai Portal và chưa tách `TD-01`/`TD-02`, lẫn nội dung code-first và thuật ngữ cũ.
+
+#### Nội dung mới
+- Chuẩn hóa RBAC 5 vai trò: chặn `ADMIN` toàn cụm (`403`), tách kênh `ACCOUNTANT` chỉ nhập `BANK_TRANSFER` (`AC-19.8`) và chỉ `ACCOUNTANT` được hủy biên lai (`AC-22.2`), bổ sung `BQT` xem Số dư có & báo cáo công nợ.
+- Bổ sung `confirm_overpayment` / `409 OVERPAYMENT_CONFIRMATION_REQUIRED` (`AC-19.5`), `409 PAYMENT_CANCELLED`, trả `403 FORBIDDEN` + `AuditLog` khi cư dân truy cập biên lai hộ khác (`AC-33.2`), mở rộng bộ lọc `OVERDUE`/`days_overdue` trên `DebtRow` & `DebtItem` (`AC-21.1`, `AC-21.2`), liên kết `TD-01`/`TD-02` tại `TECHNICAL_DEBT.md` và dọn sạch chi tiết code-first/thuật ngữ cũ.

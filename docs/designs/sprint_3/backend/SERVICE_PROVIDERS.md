@@ -1,29 +1,30 @@
 # Thiết kế Backend cụm Nhà cung cấp Thu hộ
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [SERVICE_PROVIDERS.md](../../../specs/sprint_3/SERVICE_PROVIDERS.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [SERVICE_PROVIDERS.md](../../../specs/sprint_3/SERVICE_PROVIDERS.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Nhà cung cấp Thu hộ nằm tại `models/fee.py` (`ServiceProvider`, `ProviderSettlement`, liên kết `FeeType.provider_id`), `schemas/service_provider.py`, `routers/service_providers.py`, phối hợp với `routers/fee_types.py` và `services/credit_allocation.py`:
+Cụm Nhà cung cấp Thu hộ tách biệt hoàn toàn khỏi kỳ thu bắt buộc (`invoices`/`payments`), tổ chức tại `models/fee.py` (`ServiceProvider`, `ProviderSettlement`, `UtilityBill`), `models/utility_payment.py` (hoặc `models/fee.py` chứa `UtilityPayment`, `UtilityPaymentAllocation`), `schemas/service_provider.py`, và `routers/service_providers.py` / `routers/utilities.py`:
 
 ```text
 backend/app/
 ├── models/
-│   └── fee.py                       # ServiceProvider, FeeType(is_pass_through, provider_id), ProviderSettlement
+│   ├── fee.py                       # ServiceProvider, ProviderSettlement (theo billing_month), UtilityBill, UtilityPayment, UtilityPaymentAllocation
+│   └── payment.py                   # generate_next_document_no (counter_code="UTILITY_RECEIPT", prefix="TH")
 ├── schemas/
-│   └── service_provider.py          # ServiceType, ProviderSettlementStatus, ServiceProvider*, ProviderSettlement*
+│   └── service_provider.py          # ServiceProvider*, UtilityPaymentCreate/Page/Cancel, ProviderSettlementCreate/Reconcile/Page
 ├── services/
-│   └── credit_allocation.py         # compute_item_credit_breakdowns (đo lường cả tiền mặt & credit_applied)
+│   ├── utility_receipt_pdf.py       # Kết xuất PDF biên lai thu hộ TH... (BẢN SAO khi print_count >= 2)
+│   └── settlement_export.py         # Xuất XLSX / PDF báo cáo đối soát theo nhà cung cấp và billing_month (AC-39.2)
 └── routers/
-    ├── service_providers.py         # compute_pass_through_collections, sync_provider_settlements, CRUD & reconcile
-    └── fee_types.py                 # Kiểm tra provider.is_active và gỡ provider_id: null qua model_fields_set
+    └── service_providers.py         # /service-providers*, /utility-payments*, /provider-settlements*
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -37,28 +38,51 @@ classDiagram
         +str contact
         +bool is_active
     }
+    class UtilityPayment {
+        +int id
+        +str receipt_no
+        +int household_id
+        +int provider_id
+        +date billing_month
+        +Decimal amount
+        +str method
+        +str status
+        +int print_count
+        +str idempotency_key
+    }
+    class UtilityPaymentAllocation {
+        +int utility_payment_id
+        +int utility_bill_id
+        +Decimal amount
+    }
     class ProviderSettlement {
         +int id
         +int provider_id
-        +int billing_period_id
+        +date billing_month
         +Decimal total_collected
         +Decimal amount_remitted
         +date remitted_date
         +str status
         +str note
         +provider_name() str
-        +billing_period_name() str
+        +amount_to_remit() int
     }
     class ServiceProvidersRouter {
-        +compute_pass_through_collections(db, provider_id, billing_period_id) dict
-        +sync_provider_settlements(db, provider_id, billing_period_id, actor_user_id) None
         +list_service_providers(...) ServiceProviderPage
         +create_service_provider(...) ServiceProvider
-        +list_provider_settlements(...) ProviderSettlementPage
+        +list_utility_payments(...) UtilityPaymentPage
+        +create_utility_payment(...) UtilityPayment
+        +get_utility_payment_receipt(...) PDF
+        +cancel_utility_payment(...) UtilityPayment
+        +list_provider_settlements(...) ProviderSettlementPage_or_File
+        +create_provider_settlement(...) ProviderSettlement
         +reconcile_provider_settlement(...) ProviderSettlement
     }
-    ServiceProvider "1" --o "many" ProviderSettlement : "settles per period"
-    ServiceProvidersRouter --> ProviderSettlement : "syncs & reconciles"
+    ServiceProvider "1" --o "many" UtilityPayment : "collects for"
+    UtilityPayment "1" *-- "1..*" UtilityPaymentAllocation : "allocates to utility_bills"
+    ServiceProvider "1" --o "many" ProviderSettlement : "settles per billing_month"
+    ServiceProvidersRouter --> UtilityPayment : "ACID TH receipt & cancel"
+    ServiceProvidersRouter --> ProviderSettlement : "syncs, exports & reconciles"
 ```
 
 #### ServiceProvider
@@ -67,41 +91,55 @@ classDiagram
 - `id`, `name`, `service_type` (`ELECTRIC` | `WATER` | `INTERNET` | `OTHER`), `contact`, `is_active` (`default=True`).
 
 ##### Phương thức
-- Bảo vệ ràng buộc `chk_service_providers_type` ở DB và schema `ServiceProviderCreate` kiểm chuẩn tên/contact không rỗng.
+- Bảo vệ `CHECK (service_type IN (...))`, kiểm tra duy nhất (`409 DUPLICATE_PROVIDER`) khi `ACCOUNTANT` tạo mới.
+
+#### UtilityPayment & UtilityPaymentAllocation
+
+##### Thuộc tính
+- `utility_payments`: `id`, `receipt_no` (`UK`, dạng `TH00000001`), `household_id`, `provider_id`, `billing_month` (`ngày 01 của tháng`), `paid_at`, `amount` (`> 0`), `method` (`CASH` | `BANK_TRANSFER`), `reference_no`, `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `cancelled_by`, `cancelled_at`, `print_count`, `idempotency_key` (`UK`), `note`.
+- `utility_payment_allocations`: khóa chính phức hợp `(utility_payment_id, utility_bill_id)`, `amount > 0`.
+
+##### Phương thức
+- `create_utility_payment`: kiểm tra quyền kênh (`ACCOUNTANT` chỉ `BANK_TRANSFER` kèm `note`, `CASH` $\rightarrow$ `403 FORBIDDEN`), `Idempotency-Key` bắt buộc, `SUM(allocations) == amount` (không hạch toán thừa sang Số dư có phí quản lý), khóa các `UtilityBill` mục tiêu, cập nhật `paid_amount` & `status` (`UNPAID`/`PARTIAL`/`PAID`), sinh `TH...` từ `DocumentCounter`, ghi `AuditLog`.
+- `cancel_utility_payment`: khóa `UtilityPayment`, kiểm tra không thuộc bảng đối soát tháng đã `RECONCILED` (`409 ALREADY_RECONCILED`), hoàn giảm `UtilityBill.paid_amount`, chuyển `CANCELLED` và ghi `AuditLog`.
 
 #### ProviderSettlement
 
 ##### Thuộc tính
-- `id`, `provider_id`, `billing_period_id`, `total_collected`, `amount_remitted`, `remitted_date`, `status` (`PENDING` | `RECONCILED`), `note`, `created_by`.
+- `id`, `provider_id`, `billing_month`, `total_collected`, `amount_remitted`, `remitted_date`, `status` (`PENDING` | `RECONCILED`), `note`, `created_by`. Thuộc tính tính toán `amount_to_remit = total_collected - amount_remitted`.
 
 ##### Phương thức
-- Ràng buộc duy nhất `uq_provider_settlements_provider_period`, tính `provider_name` / `billing_period_name`, và `coerce_numeric_to_vnd_int` trên schema; `ProviderSettlementReconcile.validate_amount_remitted_strict_int` chặn `bool` và số thực lẻ.
+- Ràng buộc duy nhất `(provider_id, billing_month)` (`409 DUPLICATE_SETTLEMENT`). Chỉ tổng hợp từ các giao dịch `UtilityPayment` ở trạng thái `VALID` trong tháng/nhà cung cấp tương ứng (`AC-39.2`).
 
 #### ServiceProvidersRouter
 
 ##### Thuộc tính
-- `router`: `APIRouter(tags=["Service providers"])`, quyền `ADMIN` và `ACCOUNTANT`.
+- `GET /service-providers`, `GET /provider-settlements`: `require_roles("BQT", "ACCOUNTANT")`.
+- `POST /service-providers`, `POST /utility-payments/{id}/cancel`, `POST /provider-settlements`, `POST /provider-settlements/{id}/reconcile`: `require_roles("ACCOUNTANT")`.
+- `GET /utility-payments`, `GET /utility-payments/{id}/receipt`, `POST /utility-payments`: `require_roles("TREASURER", "ACCOUNTANT")`.
 
 ##### Phương thức
-- `compute_pass_through_collections(...)`: lấy mọi `InvoiceItem` gắn `FeeType.is_pass_through == True` và `provider_id IS NOT NULL`, gọi `compute_item_credit_breakdowns` đối với các hộ có `Invoice.credit_applied > 0` để cộng tổng `effective_paid_amount`.
-- `sync_provider_settlements(...)`: tự tạo dòng `PENDING` mới cho cặp chưa có và cập nhật `total_collected` nếu còn `PENDING` (giữ nguyên nếu `RECONCILED`).
-- `reconcile_provider_settlement(...)`: khóa dòng bằng `.with_for_update()`, làm mới `total_collected` từ `compute_pass_through_collections`, kiểm tra `ALREADY_RECONCILED`, lưu `RECONCILED` và ghi `AuditLog (RECONCILE_PROVIDER_SETTLEMENT)`.
+- `list_provider_settlements(...)`: đồng bộ `total_collected` từ `utility_payments (status == 'VALID')` cho các bảng `PENDING`, lọc theo `provider_id`, `billing_month`, `status` và xuất Excel (`.xlsx`) / PDF (`.pdf`) khi `format=xlsx|pdf` (`AC-39.2`).
+- `reconcile_provider_settlement(...)`: khóa dòng bằng `.with_for_update()`, làm mới `total_collected`, kiểm tra `ALREADY_RECONCILED`, lưu `amount_remitted`, `remitted_date`, `RECONCILED` và ghi `AuditLog (RECONCILE_PROVIDER_SETTLEMENT)`.
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant C as Accountant
+    participant A as Accountant
     participant R as ServiceProvidersRouter
-    participant S as CreditAllocationService
     participant DB as PostgreSQL
 
-    C->>R: GET /api/v1/provider-settlements
-    R->>S: compute_item_credit_breakdowns(db, hh_with_credit)
-    S-->>R: effective_paid_amount (paid_amount + credit_applied)
-    R->>DB: UPSERT / UPDATE provider_settlements WHERE status = PENDING
-    R->>DB: SELECT paged settlements
-    R-->>C: 200 OK (ProviderSettlementPage)
+    A->>R: POST /api/v1/utility-payments/{id}/cancel
+    R->>DB: SELECT UtilityPayment FOR UPDATE
+    R->>DB: SELECT ProviderSettlement WHERE provider_id & billing_month
+    alt Da RECONCILED hoac ALREADY_CANCELLED
+        R-->>A: 409 ALREADY_RECONCILED hoac ALREADY_CANCELLED
+    else Hop le
+        R->>DB: UPDATE UtilityBill paid_amount/status + UtilityPayment CANCELLED
+        R->>DB: INSERT AuditLog & COMMIT
+        R-->>A: 200 OK (UtilityPayment)
+    end
 ```
 
 ### Thiết kế cơ sở dữ liệu
@@ -110,30 +148,40 @@ sequenceDiagram
 
 ```mermaid
 erDiagram
-    service_providers ||--o{ fee_types : "cung cap"
-    service_providers ||--o{ provider_settlements : "doi soat"
-    billing_periods ||--o{ provider_settlements : "theo ky"
+    service_providers ||--o{ utility_payments : "thu ho cho"
+    utility_payments ||--o{ utility_payment_allocations : "phan bo"
+    utility_bills ||--o{ utility_payment_allocations : "gach no"
+    service_providers ||--o{ provider_settlements : "doi soat thang"
     service_providers {
         bigint id PK
-        varchar name
-        varchar service_type
+        text name
+        text service_type
         text contact
         boolean is_active
+    }
+    utility_payments {
+        bigint id PK
+        text receipt_no UK
+        bigint household_id FK
+        bigint provider_id FK
+        date billing_month
+        numeric amount
+        text status
+        integer print_count
     }
     provider_settlements {
         bigint id PK
         bigint provider_id FK
-        bigint billing_period_id FK
+        date billing_month
         numeric total_collected
         numeric amount_remitted
         date remitted_date
-        varchar status
+        text status
     }
 ```
 
 #### Danh sách bảng
-- **`service_providers`**: Khởi tạo mô hình từ Sprint 2 (`e9be116`), hoàn thiện ràng buộc check và API ở Sprint 3 (`1b5328e`).
-- **`provider_settlements`**: Lưu tổng thu hộ và số đã chuyển trả nhà cung cấp theo cặp duy nhất `(provider_id, billing_period_id)`.
+- **`service_providers`**, **`utility_payments`**, **`utility_payment_allocations`**, **`provider_settlements`**: Cấu trúc tách biệt 100% khỏi `billing_periods`, `invoices` và `household_credit_ledger`, chuẩn hóa khóa duy nhất `(provider_id, billing_month)` trên `provider_settlements`.
 
 ## Danh sách chỉnh sửa
 
@@ -170,3 +218,12 @@ erDiagram
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
 - Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `SERVICE_PROVIDERS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us39_service_providers.py`.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Backend gộp thu hộ qua `compute_pass_through_collections` từ `InvoiceItem`/`billing_period_id`, phân quyền `ADMIN`/`ACCOUNTANT`, thiếu toàn bộ phân hệ `UtilityPayment` (`TH...`), xuất báo cáo đối soát Excel/PDF và chứa dead link `API_CONTRACT.md` cùng hash commit Git.
+
+#### Nội dung mới
+- Thiết kế lại chuẩn *Phương án A*: bổ sung `UtilityPayment`, `UtilityPaymentAllocation`, `utility_receipt_pdf.py` (`TH...`) và `settlement_export.py` (`GET /provider-settlements?format=xlsx|pdf`), tách hoàn toàn khỏi `invoices`/`billing_periods`/`credit_allocation`.
+- Cập nhật `provider_settlements` theo `billing_month`, bổ sung `POST /provider-settlements`, kiểm soát `409 ALREADY_RECONCILED` khi hủy giao dịch thu hộ, chuẩn hóa RBAC 5 vai trò (chặn `ADMIN`) và gỡ dead link `API_CONTRACT.md` / hash Git.

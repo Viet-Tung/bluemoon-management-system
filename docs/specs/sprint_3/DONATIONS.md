@@ -1,7 +1,7 @@
 # Đặc tả cụm Quỹ Đóng góp Tự nguyện
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
@@ -9,102 +9,108 @@ v1.2
 Backend Developer, Frontend Developer
 
 ### Phạm vi tính năng
-Cụm tính năng Quỹ Đóng góp Tự nguyện (`US-40`, `US-41`) thuộc Sprint 3 (`16/11/2026 - 27/11/2026` theo kế hoạch `Plan.pdf`; xây dựng giao diện ngày `07/12/2026`, triển khai Backend và hoàn thiện ngày `12/12/2026`), quản lý các đợt vận động quyên góp tự nguyện (`donation_campaigns`), ghi nhận phiếu thu đóng góp tách biệt hoàn toàn với phí bắt buộc và sổ dư có (`donations`), hỗ trợ hủy phiếu ghi sai không xóa vật lý, và cung cấp góc nhìn tổng hợp bảo mật riêng tư hộ gia đình cho cư dân trên Portal. Riêng báo cáo quyết toán mẫu phường (`US-42`) thuộc phạm vi Sprint 4 nên chưa triển khai trong Sprint 3.
+Cụm tính năng Quỹ Đóng góp Tự nguyện (`US-40`, `US-41`) thuộc Sprint 3 theo kế hoạch [Plan.pdf](../../Plan.pdf), quản lý các đợt vận động quyên góp tự nguyện (`donation_campaigns`), ghi nhận phiếu thu đóng góp tách biệt hoàn toàn với công nợ bắt buộc và Số dư có (`donations`), xuất phiếu xác nhận PDF, hủy phiếu sai kèm lý do bởi Kế toán (`CANCELLED`), và cung cấp chế độ xem riêng tư cho cư dân trên Portal (`GET /portal/donation-campaigns`, `GET /portal/donations`, `GET /portal/donations/{id}/receipt`). Riêng báo cáo quyết toán mẫu phường (`US-42`) thuộc phạm vi Sprint 4.
 
-- `US-40`: Tạo đợt vận động quỹ tự nguyện (`code`, `name`, `start_date`, `end_date`), theo dõi tổng thu (`total_collected`) và số lượt ủng hộ hợp lệ (`donation_count`), kết thúc đợt (`CLOSED`); cư dân xem danh sách các đợt `ACTIVE`/`CLOSED` qua `GET /portal/donation-campaigns` (chỉ số liệu tổng hợp).
-- `US-41`: Ghi nhận số tiền ủng hộ tùy tâm (`amount > 0`), sinh mã phiếu xác nhận duy nhất dạng `QT00000001` qua `DocumentCounter`, in phiếu xác nhận qua mẫu in trình duyệt (`DonationsPage`), hủy phiếu sai kèm lý do (`CANCELLED`), và chặn tuyệt đối mọi truy cập danh sách chi tiết đóng góp của hộ khác từ phía `RESIDENT` (`WL-026`, `WL-034`).
+- `US-40`: Kế toán tạo đợt vận động (`ACTIVE`, `code`, `name`, `start_date <= end_date`), theo dõi tổng thu hợp lệ (`total_collected`) và số lượt (`donation_count`), đóng đợt (`CLOSED`); `BQT` và `ACCOUNTANT` xem được cả đợt `ACTIVE`/`CLOSED`, còn `TREASURER` chỉ nhìn thấy đợt đang mở (`ACTIVE`) để thu tiền; cư dân xem tổng hợp đợt `ACTIVE`/`CLOSED` qua `/portal/donation-campaigns`.
+- `US-41`: Thủ quỹ (`CASH` hoặc `BANK_TRANSFER`) hoặc Kế toán (`BANK_TRANSFER` — bị chặn `CASH`) ghi nhận đóng góp `amount > 0` kèm `Idempotency-Key`, sinh số phiếu `QT00000001` từ `DocumentCounter`, xuất phiếu xác nhận PDF (`GET /donations/{id}/receipt` đánh dấu `BẢN SAO` khi in lại), hủy phiếu sai bởi riêng `ACCOUNTANT` kèm `cancel_reason` (`TREASURER` bị chặn `AC-41.5`), và bảo vệ tuyệt đối quyền riêng tư mức đóng giữa các hộ trên Portal (`AC-41.3`, `AC-41.6`).
 
 ### Kiến trúc áp dụng
-- **Strict Separation from Mandatory Debt**: Khoản đóng góp lưu hoàn toàn trong bảng `donation_campaigns` và `donations`, không sinh dòng trong `invoices`, không ảnh hưởng `total_debt` hay `household_credit_ledger` (`AC-40.1`).
-- **Privacy Isolation for Residents (`WL-026`)**: Các endpoint nhân sự `/donation-campaigns*` và `/donations*` cấp quyền cho `ADMIN`, `ACCOUNTANT`, `TREASURER`; tài khoản `RESIDENT` bị chặn bằng `403 FORBIDDEN` khi truy cập `/donations*` và chỉ được xem tổng hợp chiến dịch công khai (`ACTIVE`/`CLOSED`) qua `/portal/donation-campaigns` (ẩn hoàn toàn chiến dịch `DRAFT` và từng phiếu đóng góp hộ).
-- **Atomic Document Sequencing & Conflict Guard**: `create_donation` khóa chiến dịch (`with_for_update()`), từ chối `CLOSED` (`409 CAMPAIGN_CLOSED`) và `DRAFT` (`400 VALIDATION_ERROR`), kiểm tra hộ tồn tại (`db.get(Household, payload.household_id)` $\rightarrow$ `404 NOT_FOUND`), sinh mã `QT...` từ `generate_next_document_no(db, "DONATION", "QT")` và bọc trọn `flush()` + `AuditLog` + `commit()` trong `try/except IntegrityError` trả `409 CONFLICT`.
+- **Strict Separation from Mandatory Debt**: Khoản đóng góp lưu hoàn toàn trong `donation_campaigns` và `donations`, không sinh dòng trong `invoices`, không ảnh hưởng `total_debt` hay `household_credit_ledger` (`AC-40.1`, `D-05`).
+- **Role & Channel SoD Matrix (`Ma trận R15/R16/R17`)**:
+  - `ADMIN` bị chặn `403 FORBIDDEN` toàn cụm; `BQT` chỉ xem danh sách đợt vận động (`GET /donation-campaigns`).
+  - `ACCOUNTANT` tạo/đóng đợt vận động, xem chi tiết phiếu, ghi nhận chuyển khoản (`BANK_TRANSFER`, gửi `CASH` trả `403 FORBIDDEN`), xuất PDF và **hủy phiếu** (`POST /donations/{id}/cancel`).
+  - `TREASURER` chỉ xem đợt `ACTIVE`, xem/tạo đóng góp (`CASH` & `BANK_TRANSFER`) và xuất PDF; bị chặn `403 FORBIDDEN` khi hủy phiếu (`AC-41.5`).
+- **Privacy Isolation & Receipt Download for `RESIDENT` (`AC-41.3`, `AC-41.6`)**: `RESIDENT` bị chặn `403` tại `/donations*` và `/donation-campaigns*`; trên Portal chỉ xem tổng hợp chung của đợt (`/portal/donation-campaigns`), danh sách đóng góp của **chính hộ mình** (`/portal/donations`) và tải PDF phiếu của chính hộ mình (`/portal/donations/{id}/receipt` — phiếu của hộ khác trả `403 FORBIDDEN` kèm log bảo mật `ACCESS_DENIED`).
+- **Atomic Document Sequencing & Idempotency**: `create_donation` khóa chiến dịch (`with_for_update()`), kiểm tra chiến dịch `ACTIVE` và chưa quá `end_date` (`AC-40.2`), kiểm tra hộ `ACTIVE` (`409 HOUSEHOLD_INACTIVE`), hỗ trợ `Idempotency-Key` (`409 IDEMPOTENCY_KEY_REUSED` khi trùng khóa khác nội dung), sinh mã `QT...` từ `DocumentCounter` và ghi `AuditLog` trong 1 transaction ACID.
 
 ### Công nghệ áp dụng
-- **Backend**: Python 3.14.2, FastAPI 0.162.0, SQLAlchemy 2.1.6 (`select`, `func.sum`, `func.count`, `with_for_update`, `IntegrityError`), Pydantic 2.14.2 (`DonationCampaignCreate`, `DonationCreate`, `DonationCancel`, `_validate_strict_positive_vnd`), `DocumentCounter`.
-- **Database**: PostgreSQL 16 (bảng `donation_campaigns`, `donations`, `document_counters`, `households`, `audit_logs`); SQLite `:memory:` cho kiểm thử.
-- **Frontend**: React 19.3.1, TypeScript ~7.0.2, `DonationsPage.tsx` (1.515 dòng, `createPortal` `.print-portal-root` `window.print()`), `PortalPage.tsx` (tab `campaigns`), `utils/householdLookup.ts`, `ApiClient`.
+- **Backend**: FastAPI, SQLAlchemy ORM (`select`, `func.sum`, `func.count`, `with_for_update`, `IntegrityError`), Pydantic (`DonationCampaignCreate`, `DonationCreate`, `DonationCancel`), `DocumentCounter` và bộ kết xuất PDF phiếu xác nhận.
+- **Database**: PostgreSQL 15+ (bảng `donation_campaigns`, `donations`, `document_counters`, `households`, `audit_logs`).
+- **Frontend**: React, TypeScript, màn hình Quỹ Đóng góp Tự nguyện cho nhân sự, cổng Cư dân (tab Đợt vận động quỹ & đóng góp của hộ), tra cứu hộ qua `lookupHouseholdsByKeyword`, giao tiếp `ApiClient`.
 
 ### Danh sách User Story
 
 #### US-40
 
 ##### Mô tả nhu cầu
-Kế toán, Thủ quỹ hoặc Ban Quản Trị cần tạo các đợt vận động quyên góp tự nguyện có thời hạn và theo dõi tổng kết quả vận động tách biệt hoàn toàn với danh mục phí bắt buộc.
+Kế toán (`ACCOUNTANT`) cần tạo và đóng đợt vận động quỹ tự nguyện kèm tên quỹ và thời hạn thực hiện, đồng thời `BQT`, `TREASURER` và `RESIDENT` xem thông tin theo đúng thẩm quyền để quản lý tập trung nhiều quỹ tách biệt công nợ bắt buộc.
 
 ##### Tiêu chí nghiệm thu
-- `AC-40.1`: Đợt vận động không có đơn giá bắt buộc, tuyệt đối không cộng vào công nợ hóa đơn hộ; chặn trùng mã đợt (`409 DUPLICATE_CAMPAIGN_CODE`); đóng đợt chuyển `status = 'CLOSED'` (`409 ALREADY_CLOSED` nếu đã đóng trước đó) kèm ghi `AuditLog (CREATE_DONATION_CAMPAIGN | CLOSE_DONATION_CAMPAIGN)`.
-- Cư dân qua `GET /api/v1/portal/donation-campaigns` chỉ thấy danh sách đợt `ACTIVE`/`CLOSED` và tổng số tiền đã vận động (`exclude_draft = True`).
+- `AC-40.1`: `ACCOUNTANT` tạo đợt vận động mới (`POST /donation-campaigns`) với tên quỹ, mã duy nhất (`409 DUPLICATE_CAMPAIGN_CODE`), `start_date <= end_date` (`400 VALIDATION_ERROR`) $\rightarrow$ lưu ở trạng thái `ACTIVE`, hiển thị trong danh sách đợt và không cộng vào công nợ bắt buộc của hộ.
+- `AC-40.2`: Khi đợt vận động đã quá `end_date` hoặc đang ở trạng thái `CLOSED`, `TREASURER` hoặc `ACCOUNTANT` cố gắng ghi nhận đóng góp mới cho đợt này $\rightarrow$ hệ thống từ chối (`409 CAMPAIGN_CLOSED` / `400 VALIDATION_ERROR`).
+- `AC-40.3`: `ACCOUNTANT` đóng đợt vận động đang `ACTIVE` (`POST /donation-campaigns/{id}/close`) $\rightarrow$ chuyển `CLOSED` (`409 ALREADY_CLOSED` nếu đã đóng) và không tiếp nhận đóng góp mới.
 
 #### US-41
 
 ##### Mô tả nhu cầu
-Thủ quỹ, Kế toán hoặc Ban Quản Trị cần ghi nhận nhanh phiếu ủng hộ tùy tâm cho từng hộ, in phiếu xác nhận `QT...`, hủy phiếu khi ghi nhầm và đảm bảo cư dân không thấy số tiền ủng hộ của các hộ khác.
+Thủ quỹ (`TREASURER`) và Kế toán (`ACCOUNTANT`) cần ghi nhận đóng góp quỹ tự nguyện của từng hộ theo kênh được phân quyền, xuất phiếu xác nhận PDF, hủy phiếu sai (chỉ Kế toán) kèm lý do bắt buộc, trong khi giữ riêng tư mức đóng giữa các hộ cho cư dân.
 
 ##### Tiêu chí nghiệm thu
-- `AC-41.1`: `POST /api/v1/donations` kiểm tra chiến dịch khác `CLOSED` (`409 CAMPAIGN_CLOSED`) và khác `DRAFT` (`400 VALIDATION_ERROR`), kiểm tra hộ tồn tại (`404 NOT_FOUND`), sinh `voucher_no` dạng `QT00000001`, ghi nhận `collected_by = current_user.id` và `AuditLog (CREATE_DONATION)`.
-- Hủy phiếu qua `POST /api/v1/donations/{id}/cancel` bắt buộc `cancel_reason`, không xóa cứng (`status = 'CANCELLED'`), chặn hủy lặp (`409 ALREADY_CANCELLED`) và ghi `AuditLog (CANCEL_DONATION)`.
-- Bảo mật riêng tư (`WL-026`): `RESIDENT` bị từ chối `403 FORBIDDEN` trên `GET /api/v1/donations` và toàn bộ endpoint quản lý quỹ.
+- `AC-41.1`: Đợt vận động đang mở (`ACTIVE`) $\rightarrow$ `TREASURER` ghi nhận `CASH` hoặc `BANK_TRANSFER`, `ACCOUNTANT` ghi nhận `BANK_TRANSFER` kèm ghi chú (gửi `CASH` bởi `ACCOUNTANT` trả `403 FORBIDDEN`); tách biệt hoàn toàn khỏi công nợ dịch vụ bắt buộc, sinh `voucher_no` dạng `QT...` và ghi `AuditLog`.
+- `AC-41.2`: Giao dịch hợp lệ $\rightarrow$ `GET /donations/{id}/receipt` xuất PDF phiếu xác nhận (`print_count` tăng, đánh dấu `BẢN SAO` khi in lại; trả `409 DONATION_CANCELLED` nếu phiếu đã hủy).
+- `AC-41.3`: `RESIDENT` xem các đợt vận động qua `GET /portal/donation-campaigns` và lịch sử của riêng mình qua `GET /portal/donations` $\rightarrow$ chỉ thấy tổng chung của đợt và đóng góp của chính hộ mình, không lộ số tiền hay danh tính của hộ khác (`403 FORBIDDEN` + log bảo mật nếu truy cập phiếu hộ khác).
+- `AC-41.4`: `ACCOUNTANT` hủy phiếu ghi sai kèm `cancel_reason` bắt buộc (`POST /donations/{id}/cancel`) $\rightarrow$ chuyển `CANCELLED` (chứng từ gốc giữ nguyên, chặn hủy lặp `409 ALREADY_CANCELLED`, ghi `AuditLog`).
+- `AC-41.5`: `TREASURER` cố gắng hủy phiếu đóng góp $\rightarrow$ từ chối `403 FORBIDDEN` do vượt thẩm quyền (kèm ghi log bảo mật).
+- `AC-41.6`: `RESIDENT` tải phiếu xác nhận đóng góp của chính hộ mình trên Portal (`GET /portal/donations/{id}/receipt`) $\rightarrow$ xuất đúng bản PDF phiếu của hộ đó (`409 DONATION_CANCELLED` nếu đã hủy).
 
 ### Đặc tả Use Case
 
 #### UC-40
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`), Kế toán (`ACCOUNTANT`), Thủ quỹ (`TREASURER`), Cư dân (`RESIDENT` xem tổng hợp).
+Kế toán (`ACCOUNTANT`), Ban Quản Trị (`BQT`, chỉ xem), Thủ quỹ (`TREASURER`, xem đợt `ACTIVE`), Cư dân (`RESIDENT`, xem tổng hợp).
 
 ##### Luồng xử lý chính
-1. Nhân sự mở `/donations` (tab `Đợt vận động quỹ`), tạo đợt mới (`POST /api/v1/donation-campaigns` tạo ở trạng thái `ACTIVE`, hoặc xem tổng hợp kết quả).
-2. Khi kết thúc thời hạn vận động, nhân sự bấm `Đóng đợt` (hiển thị với các đợt `status !== 'CLOSED'`) $\rightarrow$ `POST /api/v1/donation-campaigns/{id}/close`.
-3. Về phía cư dân, tab `Đợt vận động quỹ` trên `/portal` gọi `GET /api/v1/portal/donation-campaigns` để xem tổng tiền đã quyên góp (`total_collected`) và số lượt ủng hộ (`donation_count`).
+1. `ACCOUNTANT` mở màn hình Quỹ tự nguyện, tạo đợt vận động mới (`POST /api/v1/donation-campaigns`, mặc định `ACTIVE`) hoặc theo dõi tiến độ đóng góp.
+2. Khi kết thúc đợt, `ACCOUNTANT` bấm `Đóng đợt` (`POST /api/v1/donation-campaigns/{id}/close`) chuyển trạng thái sang `CLOSED`.
+3. `TREASURER` chỉ nhìn thấy các đợt `ACTIVE` khi mở danh sách đợt; `BQT` xem được lịch sử tổng hợp; `RESIDENT` xem tổng hợp qua `GET /portal/donation-campaigns`.
 
 ##### Ngoại lệ
-- Trùng mã đợt (`code`) $\rightarrow$ `409 DUPLICATE_CAMPAIGN_CODE`; ngày kết thúc nhỏ hơn ngày bắt đầu $\rightarrow$ `400 VALIDATION_ERROR`; đóng lại đợt đã `CLOSED` $\rightarrow$ `409 ALREADY_CLOSED`.
+- Trùng mã đợt (`code`) $\rightarrow$ `409 DUPLICATE_CAMPAIGN_CODE`; `end_date < start_date` $\rightarrow$ `400 VALIDATION_ERROR`; đóng đợt đã `CLOSED` $\rightarrow$ `409 ALREADY_CLOSED`; `ADMIN`/`TREASURER`/`BQT` gọi tạo/đóng đợt $\rightarrow$ `403 FORBIDDEN`.
 
 #### UC-41
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`), Kế toán (`ACCOUNTANT`), Thủ quỹ (`TREASURER`).
+Thủ quỹ (`TREASURER`), Kế toán (`ACCOUNTANT`), Cư dân (`RESIDENT` xem/tải phiếu của hộ mình).
 
 ##### Luồng xử lý chính
-1. Tại `/donations` (tab `Phiếu thu đóng góp`), nhân sự bấm ghi nhận ủng hộ, chọn đợt `ACTIVE`, tìm kiếm hộ (`lookupHouseholdsByKeyword`), nhập `amount > 0`, chọn `CASH` / `BANK_TRANSFER` và ghi chú.
-2. `POST /api/v1/donations` khóa chiến dịch, xác thực hộ tồn tại (`404 NOT_FOUND`), sinh `voucher_no = "QT..."`, lưu `Donation (VALID)`, ghi `AuditLog` và trả `201 Created`.
-3. Giao diện cho phép mở modal xem phiếu thu đóng góp `QT...` và bấm `Xem & In phiếu` để in qua `createPortal` `.print-portal-root` (`window.print()`).
-4. Nếu có sai sót, nhân sự bấm hủy phiếu nhập `cancel_reason` $\rightarrow$ `POST /api/v1/donations/{id}/cancel` loại trừ khỏi tổng thu hợp lệ (`_fetch_campaign_aggregates` chỉ đếm phiếu `VALID`).
+1. Nhân sự chọn đợt `ACTIVE`, tìm hộ `ACTIVE`, nhập `amount > 0`, hình thức đúng kênh (`TREASURER`: `CASH`/`BANK_TRANSFER`; `ACCOUNTANT`: `BANK_TRANSFER`), ghi chú và `reference_no` $\rightarrow$ `POST /api/v1/donations`.
+2. Backend khóa chiến dịch, kiểm tra hộ `ACTIVE`, kiểm tra `Idempotency-Key`, sinh `voucher_no = "QT..."`, lưu `Donation (VALID)`, ghi `AuditLog` và trả `201 Created` (`200 OK` nếu replay idempotent).
+3. Xuất phiếu xác nhận PDF qua `GET /donations/{id}/receipt` (hoặc `GET /portal/donations/{id}/receipt` phía cư dân).
+4. Khi phát hiện sai sót, riêng `ACCOUNTANT` gọi `POST /api/v1/donations/{id}/cancel` kèm `cancel_reason` để hủy phiếu mà vẫn giữ nguyên chứng từ lịch sử.
 
 ##### Ngoại lệ
-- Đợt đã `CLOSED` $\rightarrow$ `409 CAMPAIGN_CLOSED`; đợt đang `DRAFT` hoặc `amount <= 0` $\rightarrow$ `400 VALIDATION_ERROR`; không tìm thấy hộ/đợt $\rightarrow$ `404 NOT_FOUND`.
-- Hủy phiếu đã `CANCELLED` $\rightarrow$ `409 ALREADY_CANCELLED`.
+- Đợt `CLOSED` hoặc quá hạn $\rightarrow$ `409 CAMPAIGN_CLOSED` / `400 VALIDATION_ERROR`; hộ `INACTIVE` $\rightarrow$ `409 HOUSEHOLD_INACTIVE`; `ACCOUNTANT` chọn `CASH` hoặc `TREASURER` bấm hủy phiếu $\rightarrow$ `403 FORBIDDEN`.
+- Đã hủy trước đó $\rightarrow$ `409 ALREADY_CANCELLED`; tải PDF của phiếu đã hủy $\rightarrow$ `409 DONATION_CANCELLED`.
 
 ### Sơ đồ hoạt động
 
 ```mermaid
 flowchart TD
-    A[Nhan su gui POST donations] --> B{Chien dich khong CLOSED/DRAFT va Ho ton tai}
-    B -- Khong --> C[Tra 409 CAMPAIGN_CLOSED hoac 400 VALIDATION_ERROR hoac 404 NOT_FOUND]
-    B -- Co --> D[generate_next_document_no DONATION -> QT00000001]
+    A[Thu quy / Ke toan gui POST donations + Idempotency-Key] --> B{Quyen kenh & Ho ACTIVE & Chien dich ACTIVE chua het han?}
+    B -- Sai kenh --> C1[403 FORBIDDEN]
+    B -- CLOSED / Het han / Ho INACTIVE --> C2[409 CAMPAIGN_CLOSED / HOUSEHOLD_INACTIVE]
+    B -- Hop le --> D[generate_next_document_no DONATION -> QT00000001]
     D --> E[Luu Donation VALID + AuditLog CREATE_DONATION]
-    E --> F{IntegrityError}
-    F -- Co --> G[Rollback va tra 409 CONFLICT]
-    F -- Khong --> H[COMMIT va tra 201 Created, khong anh huong cong no]
+    E --> F[Xuat PDF receipt hoac ACCOUNTANT huy kem cancel_reason]
 ```
 
 ### Dữ liệu xử lý
-- **`donation_campaigns`**: `id`, `code` (`UK`), `name`, `description`, `start_date`, `end_date`, `status` (`DRAFT` | `ACTIVE` | `CLOSED`), `created_by`, `created_at`, `updated_at`.
-- **`donations`**: `id`, `campaign_id` (`FK -> donation_campaigns.id`), `household_id` (`FK -> households.id`), `voucher_no` (`UK`, dạng `QT00000001`), `amount` (`> 0`), `donated_at`, `method` (`CASH` | `BANK_TRANSFER`), `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `note`, `created_at`.
+- **`donation_campaigns`**: `id`, `code` (`UK`), `name`, `description`, `start_date`, `end_date`, `status` (`ACTIVE` | `CLOSED`), `created_by`, `created_at`, `updated_at`.
+- **`donations`**: `id`, `campaign_id`, `household_id`, `voucher_no` (`UK`, dạng `QT00000001`), `amount` (`> 0`), `donated_at`, `method` (`CASH` | `BANK_TRANSFER`), `reference_no`, `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `cancelled_by`, `cancelled_at`, `print_count`, `note`, `created_at`.
 
 ### Hợp đồng API
-Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_CONTRACT.md):
-- `GET /api/v1/donation-campaigns`, `POST /api/v1/donation-campaigns`, `POST /api/v1/donation-campaigns/{id}/close`: `ADMIN`, `ACCOUNTANT`, `TREASURER`.
-- `GET /api/v1/donations`, `POST /api/v1/donations`, `POST /api/v1/donations/{id}/cancel`: `ADMIN`, `ACCOUNTANT`, `TREASURER`.
-- `GET /api/v1/portal/donation-campaigns`: `RESIDENT` (tổng hợp, không lộ chi tiết hộ).
+Tuân thủ [openapi.yaml](../../openapi.yaml):
+- `GET /api/v1/donation-campaigns` (`BQT`, `ACCOUNTANT`, `TREASURER` — Thủ quỹ chỉ thấy `ACTIVE`), `POST /api/v1/donation-campaigns` (`ACCOUNTANT`), `POST /api/v1/donation-campaigns/{id}/close` (`ACCOUNTANT`).
+- `GET /api/v1/donations` (`ACCOUNTANT`, `TREASURER`), `POST /api/v1/donations` (`TREASURER` `CASH`/`BANK_TRANSFER`; `ACCOUNTANT` chỉ `BANK_TRANSFER`), `GET /api/v1/donations/{id}/receipt` (`ACCOUNTANT`, `TREASURER`), `POST /api/v1/donations/{id}/cancel` (`ACCOUNTANT`).
+- `GET /api/v1/portal/donation-campaigns`, `GET /api/v1/portal/donations`, `GET /api/v1/portal/donations/{id}/receipt` (`RESIDENT`).
 
 ### Thiết kế giao diện
-- **Màn hình Quỹ đóng góp tự nguyện (`/donations` — `DonationsPage.tsx`)**: Hỗ trợ `ADMIN`, `ACCOUNTANT`, `TREASURER`; 2 tab (`Đợt vận động quỹ` và `Phiếu thu đóng góp`) với `PAGE_SIZE = 20`, tìm hộ bằng `lookupHouseholdsByKeyword`, modal tạo đợt, modal ghi nhận ủng hộ, modal hủy phiếu và modal xem/in phiếu thu `QT...` thông qua `createPortal` `.print-portal-root`.
-- **Tab Đợt vận động quỹ trên Portal (`/portal` — `PortalPage.tsx`)**: Dành cho `RESIDENT`, chỉ hiển thị lưới thẻ 2 cột liệt kê đợt vận động và tổng cộng/số lượt từng đợt.
+- **Màn hình Quỹ đóng góp tự nguyện (`/donations`)**: Mở cho `ACCOUNTANT`, `TREASURER` và `BQT` (chế độ xem đợt vận động); ẩn nút tạo/đóng đợt với không phải `ACCOUNTANT`, ẩn chọn `CASH` với `ACCOUNTANT`, ẩn nút hủy phiếu với `TREASURER`; tích hợp tải/in phiếu xác nhận PDF.
+- **Cổng cư dân (`/portal`, tab Đợt vận động quỹ)**: Dành cho `RESIDENT`, xem tổng hợp đợt công khai cùng lịch sử đóng góp và tải phiếu PDF của riêng hộ mình.
 
 ### Tiêu chuẩn hoàn thành
-- Bộ kiểm thử `test_us40_41_donations.py` (`4` ca kiểm thử tích hợp bảo mật/nghiệp vụ) đạt 100% `passed`.
-- Tách biệt hoàn toàn dữ liệu đóng góp tự nguyện khỏi bảng nợ và bảo vệ tuyệt đối quyền riêng tư cư dân theo `WL-026`.
+- Đạt 100% `AC-40.1..40.3`, `AC-41.1..41.6` và `Ma trận R15/R16/R17` qua unit tests và integration tests PostgreSQL 15+ (tách biệt khỏi công nợ, chặn `ADMIN`, SoD kênh thu/hủy giữa `TREASURER` và `ACCOUNTANT`, chống rò rỉ dữ liệu hộ khác trên Portal).
 
 ## Danh sách chỉnh sửa
 
@@ -134,3 +140,12 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Đặc tả cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3, tách bạch rõ báo cáo quyết toán phường (`US-42`) thuộc phạm vi Sprint 4.
 - Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-40`, `US-41`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`.
+
+### v2.0
+
+#### Nội dung cũ
+- Cấp quyền `ADMIN` trên toàn cụm quỹ và cho `TREASURER` hủy phiếu hoặc thấy cả đợt `CLOSED`, giữ trạng thái `DRAFT` không tồn tại trên DB, chưa ràng buộc kênh `BANK_TRANSFER` cho `ACCOUNTANT`, `HOUSEHOLD_INACTIVE`, `Idempotency-Key`, hết hạn `end_date` và chưa đặc tả `GET /donations/{id}/receipt`, `GET /portal/donations`, `GET /portal/donations/{id}/receipt`.
+
+#### Nội dung mới
+- Chuẩn hóa RBAC 5 vai trò theo `Ma trận R15/R16/R17`: chặn `ADMIN` (`403`), `BQT` chỉ xem đợt vận động, `ACCOUNTANT` tạo/đóng đợt và hủy phiếu (chỉ nhập đóng góp `BANK_TRANSFER`), `TREASURER` chỉ thấy đợt `ACTIVE`, tạo đóng góp tại quầy và bị chặn hủy phiếu (`AC-41.5`).
+- Bỏ trạng thái `DRAFT` (chỉ dùng `ACTIVE` | `CLOSED`), bổ sung `GET /donations/{id}/receipt`, `GET /portal/donations`, `GET /portal/donations/{id}/receipt` (`AC-41.2`, `AC-41.3`, `AC-41.6`), `Idempotency-Key`, kiểm tra hộ `ACTIVE`, `end_date` và dọn nội dung code-first/thuật ngữ cũ.

@@ -1,7 +1,7 @@
 # Đặc tả cụm Biến động Cư trú
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
@@ -9,123 +9,133 @@ v1.3
 Backend Developer, Frontend Developer
 
 ### Phạm vi tính năng
-Cụm tính năng Biến động Cư trú (`US-07`, `US-08`, `US-09`, `US-10`) thuộc Sprint 3 (`16/11/2026 - 27/11/2026` theo kế hoạch `Plan.pdf`; xây dựng giao diện trên Git ngày `07/12/2026`, triển khai Backend và hoàn thiện tích hợp ngày `12/12/2026`), theo dõi lịch sử chuyển đến/chuyển đi/khai sinh/qua đời/trở về (`residency_events`), quản lý khai báo tạm trú có thời hạn (`temporary_residences`), tạm vắng (`temporary_absences`) và cảnh báo hồ sơ sắp hết hạn trong vòng `15` ngày.
+Cụm tính năng Biến động Cư trú (`US-07`, `US-08`, `US-09`, `US-10`) thuộc Sprint 3 theo kế hoạch [Plan.pdf](../../Plan.pdf), theo dõi lịch sử chuyển đến/chuyển đi/sinh/qua đời/trở về (`residency_events`), quản lý khai báo & gia hạn tạm trú có thời hạn (`temporary_residences`), tạm vắng (`temporary_absences`) và cảnh báo hồ sơ sắp hết hạn trong vòng `15` ngày hoặc đã quá hạn (`D-13`).
 
-- `US-07`: Ghi nhận biến động nhân khẩu (`CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI`, `TRO_VE`) kèm ngày hiệu lực và lý do, cập nhật trạng thái `residence_status` không xóa vật lý bản ghi.
-- `US-08`: Đăng ký tạm trú có thời hạn (`end_date > start_date`) lưu CCCD và địa chỉ thường trú, tự động sinh biến động `TAM_TRU`, và kết thúc hiệu lực tạm trú (`ENDED`) sinh `CHUYEN_DI`.
-- `US-09`: Tổng hợp danh sách tạm trú/tạm vắng đang `ACTIVE` còn hạn $\le 15$ ngày (`(end_date - today).days <= 15`, bao gồm cả quá hạn `days_left < 0`).
-- `US-10`: Đăng ký tạm vắng có thời hạn cho nhân khẩu thường trú (cập nhật sang `TAM_VANG`, sinh biến động `TAM_VANG`) và ghi nhận báo về (`RETURNED`, khôi phục `THUONG_TRU`, sinh `TRO_VE`).
+- `US-07`: Ghi nhận biến động nhân khẩu thường trú (`CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI`) kèm ngày hiệu lực và lý do; cập nhật `residence_status` không xóa vật lý; hỗ trợ trẻ sơ sinh chưa có số định danh kèm lý do hợp lệ (`AC-07.3`, `D-08`) và chặn chuyển đi/qua đời trực tiếp đối với Chủ hộ (`AC-07.4`).
+- `US-08`: Đăng ký & gia hạn tạm trú có thời hạn cho khách/người thuê gắn với căn hộ và hộ (cho phép để trống CCCD kèm `no_cccd_reason` với trẻ nhỏ, `D-08`), tự động sinh biến động `TAM_TRU`, kết thúc tạm trú sinh `CHUYEN_DI`; đăng ký, gia hạn & báo về tạm vắng cho nhân khẩu `THUONG_TRU` (chuyển `TAM_VANG` $\rightarrow$ báo về khôi phục `THUONG_TRU`, tự sinh `TRO_VE`); từ chối khoảng ngày không hợp lệ (`AC-08.2`) hoặc trùng thời hạn (`AC-08.5`).
+- `US-09`: Tổng hợp danh sách tạm trú/tạm vắng đang `ACTIVE` sắp hết hạn trong vòng `15` ngày tới (`0 <= days_left <= 15`) và các hồ sơ đã quá hạn nhưng chưa gia hạn/báo về (`is_overdue = true`, kèm `days_overdue`, `AC-09.1`, `AC-09.2`) phục vụ hiển thị trên Trang chủ điều hành của `BQT` và màn hình Tạm trú/Tạm vắng.
+- `US-10`: Xem lịch sử biến động cư trú theo thứ tự thời gian của cả hộ (`GET /households/{id}/events`, `AC-10.1`) và từng nhân khẩu (`GET /residents/{id}/events`), gồm loại biến động, ngày hiệu lực, lý do và người ghi nhận.
 
 ### Kiến trúc áp dụng
-- **Append-Only Event Timeline & State Machine Guard**: Bảng `residency_events` lưu dấu vết mọi biến động của nhân khẩu và khách tạm trú; endpoint `POST /residents/{id}/events` ép máy trạng thái nghiêm ngặt (chặn hộ `INACTIVE`, chặn nhân khẩu `DA_QUA_DOI`, chỉ cho `TRO_VE` từ `TAM_VANG`/`DA_CHUYEN_DI`, chặn `CHUYEN_DI`/`QUA_DOI` đối với Chủ hộ đang hoạt động) và tự đóng bản ghi `TemporaryAbsence` đang `ACTIVE`.
-- **Single-Row Pessimistic Locking (`with_for_update`)**: Thao tác kết thúc tạm trú và báo về tạm vắng khóa riêng lẻ dòng mục tiêu qua `.with_for_update()` (không kèm `LEFT OUTER JOIN`) để an toàn đồng thời trên PostgreSQL 16.
-- **Role-Restricted Residency Desk**: Toàn bộ `/temporary-stays*` và `/temporary-absences*` giới hạn chỉ `ADMIN` (theo `openapi.yaml`); `GET /residents/{id}/events` mở cho `ADMIN` và `ACCOUNTANT`, còn tạo biến động `POST /residents/{id}/events` chỉ dành cho `ADMIN`.
+- **Append-Only Event Timeline & State Machine Guard**: Bảng `residency_events` lưu bất biến mọi biến động nhân khẩu và khách tạm trú. Endpoint `POST /residents/{id}/events` chỉ tiếp nhận 4 loại biến động thủ công (`CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI`); các biến động `TAM_TRU`, `TAM_VANG`, `TRO_VE` do các endpoint tạm trú/tạm vắng tự động sinh. Ép máy trạng thái nghiêm ngặt: chặn hộ `INACTIVE`, chặn nhân khẩu `DA_QUA_DOI`, chặn `CHUYEN_DI`/`QUA_DOI` đối với Chủ hộ (`409 HEAD_CANNOT_LEAVE`), và tự đóng hồ sơ `TemporaryAbsence` đang `ACTIVE` khi nhân khẩu chuyển đi/qua đời.
+- **Overlap & Concurrency Guard (`with_for_update`)**: Kiểm tra chồng lấn khoảng thời gian `[start_date, end_date]` giữa các hồ sơ `ACTIVE` cùng CCCD/nhân khẩu khi tạo mới hoặc gia hạn (`PATCH`), đồng thời khóa bi quan dòng mục tiêu bằng `.with_for_update()` (tách khỏi outer join) khi kết thúc tạm trú hoặc báo về tạm vắng.
+- **Strict `BQT` Isolation (`Ma trận R4/R6`, `NFR-011`)**: Toàn bộ endpoints biến động cư trú (`/residents/{id}/events`, `/households/{id}/events`, `/temporary-stays*`, `/temporary-absences*`) chỉ cho phép vai trò **`BQT`**. Các vai trò `ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT` đều bị từ chối `403 FORBIDDEN` kèm ghi nhận nhật ký bảo mật để bảo vệ dữ liệu cư trú cá nhân.
 
 ### Công nghệ áp dụng
-- **Backend**: Python 3.14.2, FastAPI 0.162.0, SQLAlchemy 2.1.6 (`select`, `joinedload`, `with_for_update`), Pydantic 2.14.2 (`ResidencyEventCreate`, `TemporaryStayCreate`, `TemporaryAbsenceCreate`, `TemporaryAbsenceReturn`, `ExpiringStay`).
-- **Database**: PostgreSQL 16 (bảng `temporary_residences`, `temporary_absences`, `residency_events`, `residents`, `apartments`, `households`, `audit_logs`); SQLite `:memory:` trong `pytest`.
-- **Frontend**: React 19.3.1, TypeScript ~7.0.2, `TemporaryStaysPage.tsx`, `ResidentsPage.tsx` (modal biến động nhân khẩu), `ApiClient`.
+- **Backend**: FastAPI, SQLAlchemy ORM (`select`, `with_for_update`), Pydantic (`ResidencyEventCreate`, `ResidencyEventPage`, `TemporaryStayCreate`, `TemporaryStayUpdate`, `TemporaryAbsenceCreate`, `TemporaryAbsenceUpdate`, `TemporaryAbsenceReturn`, `ExpiringStay`).
+- **Database**: PostgreSQL 15+ (bảng `temporary_residences`, `temporary_absences`, `residency_events`, `residents`, `apartments`, `households`, `audit_logs`).
+- **Frontend**: React, TypeScript, màn hình quản lý Tạm trú & Tạm vắng, phần mở rộng lịch sử/biến động trên màn hình Nhân khẩu, khối cảnh báo quá hạn/sắp hết hạn trên Trang chủ điều hành (`BQT`), giao tiếp qua `ApiClient`.
 
 ### Danh sách User Story
 
 #### US-07
 
 ##### Mô tả nhu cầu
-Ban Quản Trị (`ADMIN`) cần ghi nhận các biến động chuyển đến, chuyển đi, mới sinh, qua đời hoặc trở về của nhân khẩu kèm ngày hiệu lực và lý do để kiểm soát đúng thực trạng dân cư mà không xóa vật lý hồ sơ cũ.
+Ban Quản Trị (`BQT`) cần ghi nhận các biến động chuyển đến, sinh mới, chuyển đi và qua đời của nhân khẩu thường trú kèm ngày hiệu lực và lý do để theo dõi lịch sử cư dân chính xác theo thời gian mà không xóa vật lý dữ liệu cũ.
 
 ##### Tiêu chí nghiệm thu
-- `AC-07.1`: Cập nhật `residents.residence_status`, `status_effective_date`, `status_reason`, lưu bản ghi `ResidencyEvent` và `AuditLog (CREATE_RESIDENCY_EVENT)`; không xóa vật lý.
-- Chặn `CHUYEN_DI`/`QUA_DOI` nếu nhân khẩu đang là Chủ hộ (`409 CANNOT_DELETE_HEAD`), chặn chỉnh tiếp nhân khẩu `DA_QUA_DOI` hoặc chuyển `TRO_VE` sai trạng thái (`409 INVALID_STATE_TRANSITION`), chặn hộ `INACTIVE` (`409 HOUSEHOLD_INACTIVE`) và chặn `effective_date < date_of_birth` (`400 VALIDATION_ERROR`).
+- `AC-07.1`: Hộ đang `ACTIVE`, `BQT` ghi nhận biến động `CHUYEN_DEN` kèm `effective_date`, `reason` và thông tin bắt buộc $\rightarrow$ nhân khẩu có trạng thái `THUONG_TRU`, lưu `ResidencyEvent` và `AuditLog (CREATE_RESIDENCY_EVENT)`.
+- `AC-07.2`: Nhân khẩu trong hộ không phải Chủ hộ phát sinh `CHUYEN_DI` hoặc `QUA_DOI` $\rightarrow$ cập nhật `residence_status`, `status_effective_date`, `status_reason`, không còn tính vào số nhân khẩu hiện tại từ ngày hiệu lực nhưng giữ nguyên lịch sử trong DB.
+- `AC-07.3`: Hộ đang `ACTIVE` ghi nhận trẻ sơ sinh (`SINH`) chưa có số định danh kèm `effective_date` và lý do chưa cấp số định danh $\rightarrow$ trẻ mang trạng thái `THUONG_TRU` và lưu `ResidencyEvent`.
+- `AC-07.4`: Nhân khẩu đang giữ vai trò Chủ hộ phát sinh `CHUYEN_DI` hoặc `QUA_DOI` trực tiếp $\rightarrow$ hệ thống từ chối `409 HEAD_CANNOT_LEAVE` và yêu cầu đổi chủ hộ trước. Chặn nhân khẩu `DA_QUA_DOI` hoặc hộ không hợp lệ bằng `409 INVALID_RESIDENT_STATUS`.
 
 #### US-08
 
 ##### Mô tả nhu cầu
-Ban Quản Trị cần đăng ký tạm trú có thời hạn cho người thuê/khách dài ngày gắn với căn hộ và hộ gia đình, đồng thời có thể kết thúc tạm trú khi khách rời đi.
+Ban Quản Trị (`BQT`) cần quản lý riêng hồ sơ tạm trú theo căn hộ cho khách/người thuê và hồ sơ tạm vắng kèm báo về cho nhân khẩu thường trú theo thời hạn cụ thể, phục vụ nắm thực tế cư trú và khai báo công an.
 
 ##### Tiêu chí nghiệm thu
-- `AC-08.1`: Bắt buộc `end_date > start_date`, có `cccd` (`9–12` chữ số) và `permanent_address`; kiểm tra hộ `ACTIVE` đang cư trú tại đúng `apartment_id` (chặn nếu căn hộ đang có hộ khác ở `end_date IS NULL`); tự sinh `ResidencyEvent (TAM_TRU)` và ghi `AuditLog (CREATE_TEMPORARY_STAY)`.
-- Kết thúc tạm trú qua `POST /temporary-stays/{id}/end` chuyển `status = 'ENDED'`, sinh `ResidencyEvent (CHUYEN_DI)` với `effective_date = max(today, start_date)` và chặn thao tác lặp (`409 ALREADY_ENDED`).
+- `AC-08.1`: Căn hộ và hộ đang `ACTIVE` có khách/người thuê tạm trú $\rightarrow$ đăng ký hồ sơ `temporary_residences` tách biệt gắn với `apartment_id` và `household_id` gồm họ tên, ngày sinh, giới tính, nơi thường trú, số định danh/CCCD hoặc `no_cccd_reason` đối với trẻ nhỏ (`D-08`), khoảng `start_date..end_date`; tự động sinh `ResidencyEvent (TAM_TRU)` và ghi `AuditLog`.
+- `AC-08.2`: Khi đăng ký hoặc gia hạn tạm trú/tạm vắng mà ngày kết thúc nhỏ hơn ngày bắt đầu (hoặc tạm trú có `end_date <= start_date` theo ràng buộc bảng) $\rightarrow$ hệ thống từ chối `400 VALIDATION_ERROR` và không lưu hồ sơ.
+- `AC-08.3`: Nhân khẩu `THUONG_TRU` tại hộ `ACTIVE` $\rightarrow$ đăng ký tạm vắng kèm `destination`, `reason`, `start_date..end_date` $\rightarrow$ nhân khẩu chuyển `TAM_VANG`, sinh `ResidencyEvent (TAM_VANG)`. Nhân khẩu không ở trạng thái `THUONG_TRU` trả `409 RESIDENT_NOT_PERMANENT`.
+- `AC-08.4`: Nhân khẩu đang `TAM_VANG` được ghi nhận báo về (`POST /temporary-absences/{id}/return`) hoặc kết thúc tạm trú (`POST /temporary-stays/{id}/end`) $\rightarrow$ tạm vắng chuyển `RETURNED` và nhân khẩu khôi phục `THUONG_TRU` + sinh `ResidencyEvent (TRO_VE)`; tạm trú chuyển `ENDED` + sinh `ResidencyEvent (CHUYEN_DI)`.
+- `AC-08.5`: Nhân khẩu hoặc số CCCD đã có hồ sơ tạm trú/tạm vắng đang `ACTIVE` chồng lấn khoảng thời gian $\rightarrow$ từ chối tạo/gia hạn với `409 STAY_PERIOD_OVERLAP` hoặc `409 ABSENCE_PERIOD_OVERLAP`.
 
 #### US-09
 
 ##### Mô tả nhu cầu
-Ban Quản Trị cần hệ thống tự động lọc và xếp hạng cảnh báo các hồ sơ tạm trú hoặc tạm vắng sắp hết hạn trong `15` ngày tới (kể cả đã quá hạn) để nhắc cư dân gia hạn kịp thời.
+Ban Quản Trị (`BQT`) cần nhận cảnh báo các hồ sơ tạm trú và tạm vắng sắp hết hạn trong vòng `15` ngày (`D-13`) hoặc đã quá hạn trên Trang chủ điều hành và màn hình nghiệp vụ để nhắc cư dân gia hạn hoặc làm thủ tục tiếp theo kịp thời.
 
 ##### Tiêu chí nghiệm thu
-- `AC-09.1`: Endpoint `GET /api/v1/temporary-stays/expiring` quét cả `TemporaryResidence` và `TemporaryAbsence` (trừ nhân khẩu đã xóa mềm) đang `ACTIVE` có `end_date <= today + 15 days`, tính `days_left = (end_date - today).days` và sắp tăng dần theo `days_left`. Giao diện đánh dấu cảnh báo màu đỏ (`danger`) với `days_left <= 7` (gồm quá hạn/hôm nay) và màu vàng (`warning`) với `8 <= days_left <= 15`.
+- `AC-09.1`: Có hồ sơ tạm trú/tạm vắng `ACTIVE` còn hạn trong vòng `15` ngày tới (`0 <= days_left <= 15`) $\rightarrow$ `GET /api/v1/temporary-stays/expiring` và Trang chủ điều hành `BQT` liệt kê đầy đủ kèm `days_left`.
+- `AC-09.2`: Có hồ sơ tạm trú/tạm vắng `ACTIVE` đã quá hạn (`days_left < 0`) chưa gia hạn (`PATCH`) hoặc kết thúc/báo về $\rightarrow$ đánh dấu nổi bật `is_overdue = true` kèm số ngày quá hạn (`days_overdue`).
 
 #### US-10
 
 ##### Mô tả nhu cầu
-Ban Quản Trị cần khai báo tạm vắng có thời hạn cho nhân khẩu thường trú đi học/công tác xa và ghi nhận ngày cư dân báo về để khôi phục trạng thái thường trú.
+Ban Quản Trị (`BQT`) cần xem lịch sử biến động cư trú của cả hộ và từng nhân khẩu theo thứ tự thời gian để giải trình với cơ quan chức năng khi có yêu cầu.
 
 ##### Tiêu chí nghiệm thu
-- `AC-10.1`: Tạo tạm vắng chỉ áp dụng cho nhân khẩu chưa bị xóa mềm, không ở trạng thái `DA_CHUYEN_DI`/`DA_QUA_DOI` trong hộ `ACTIVE`, không có tạm vắng `ACTIVE` khác (`409 ACTIVE_ABSENCE_EXISTS`) và `start_date >= date_of_birth`; cập nhật nhân khẩu sang `TAM_VANG`, sinh `ResidencyEvent (TAM_VANG)` và `AuditLog (CREATE_TEMPORARY_ABSENCE)`.
-- Báo về qua `POST /temporary-absences/{id}/return` (`returned_date >= start_date`) chuyển trạng thái tạm vắng thành `RETURNED`, khôi phục nhân khẩu sang `THUONG_TRU`, sinh `ResidencyEvent (TRO_VE)` và `AuditLog (RETURN_TEMPORARY_ABSENCE)`.
+- `AC-10.1`: Mở mục `Lịch sử biến động` trên hồ sơ hộ (`GET /households/{id}/events`) hoặc hồ sơ nhân khẩu (`GET /residents/{id}/events`) $\rightarrow$ hiển thị danh sách phân trang theo thứ tự thời gian gồm loại biến động (`event_type`), ngày hiệu lực (`effective_date`), lý do (`reason`) và tên người ghi nhận (`created_by_name`).
 
 ### Đặc tả Use Case
 
 #### UC-07
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`), Kế toán (`ACCOUNTANT`, chỉ xem).
+Ban Quản Trị (`BQT`).
 
 ##### Luồng xử lý chính
-1. Tại `/residents`, nhân sự mở modal biến động của một nhân khẩu chưa xóa mềm (`GET /residents/{id}/events`).
-2. `ADMIN` chọn loại biến động (`CHUYEN_DI`, `CHUYEN_DEN`, `SINH`, `QUA_DOI`, `TRO_VE`), ngày hiệu lực và lý do, bấm `Lưu biến động`.
-3. Backend kiểm tra hộ `ACTIVE`, máy trạng thái hợp lệ, đóng các `TemporaryAbsence` đang `ACTIVE` (nếu `TRO_VE` chuyển `RETURNED`, ngược lại `ENDED`), cập nhật `resident.residence_status`, tạo `ResidencyEvent`, ghi `AuditLog` và trả `201 Created`.
+1. Tại màn hình chi tiết hộ/nhân khẩu, `BQT` mở mục biến động cư trú của nhân khẩu chưa xóa mềm (`GET /residents/{id}/events`).
+2. `BQT` chọn loại biến động (`CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI`), ngày hiệu lực và lý do, nhấn `Lưu biến động`.
+3. Backend kiểm tra quyền `BQT`, trạng thái hộ `ACTIVE`, máy trạng thái hợp lệ, đóng các `TemporaryAbsence` đang `ACTIVE` (nếu nhân khẩu chuyển đi/qua đời), cập nhật `residence_status`, tạo `ResidencyEvent`, ghi `AuditLog` và trả `201 Created`.
 
 ##### Ngoại lệ
-- Chủ hộ đang hoạt động phát sinh `CHUYEN_DI`/`QUA_DOI` $\rightarrow$ `409 CANNOT_DELETE_HEAD`.
-- Nhân khẩu `DA_QUA_DOI` hoặc `TRO_VE` không hợp lệ $\rightarrow$ `409 INVALID_STATE_TRANSITION`.
+- Chủ hộ phát sinh `CHUYEN_DI`/`QUA_DOI` $\rightarrow$ `409 HEAD_CANNOT_LEAVE`.
+- Nhân khẩu `DA_QUA_DOI` hoặc trạng thái không hợp lệ $\rightarrow$ `409 INVALID_RESIDENT_STATUS`.
+- Vai trò khác `BQT` (`ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) $\rightarrow$ `403 FORBIDDEN`.
 
 #### UC-08
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`).
+Ban Quản Trị (`BQT`).
 
 ##### Luồng xử lý chính
-1. Mở `/temporary-stays`, tab `Danh sách Tạm trú`, bấm `Đăng ký tạm trú`, nhập hộ, căn hộ, thông tin khách, CCCD, thường trú và khoảng `start_date..end_date`.
-2. Backend kiểm tra hộ và căn hộ khớp quyền cư trú hiện tại, lưu `TemporaryResidence (ACTIVE)`, tạo `ResidencyEvent (TAM_TRU)`, ghi `AuditLog`, trả `201 Created`.
-3. Khi khách chuyển đi sớm hoặc hết nhu cầu, `ADMIN` bấm kết thúc gọi `POST /temporary-stays/{id}/end`.
+1. Mở mục `Tạm trú & Tạm vắng`, tab `Danh sách Tạm trú`, bấm `Đăng ký tạm trú`, nhập hộ, căn hộ, thông tin khách, CCCD (hoặc lý do chưa cấp với trẻ nhỏ), nơi thường trú và thời hạn `start_date..end_date`.
+2. Backend kiểm tra hộ và căn hộ khớp quyền cư trú hiện tại, kiểm tra trùng khoảng thời gian CCCD đang hiệu lực, lưu `TemporaryResidence (ACTIVE)`, tạo `ResidencyEvent (TAM_TRU)`, ghi `AuditLog`, trả `201 Created`.
+3. `BQT` có thể gia hạn thời hạn tạm trú qua `PATCH /temporary-stays/{id}` hoặc kết thúc qua `POST /temporary-stays/{id}/end` (`ENDED`).
 
 ##### Ngoại lệ
-- `end_date <= start_date` hoặc căn hộ thuộc hộ khác $\rightarrow$ `400 VALIDATION_ERROR`.
+- Thời hạn không hợp lệ (`end_date < start_date` / `<= start_date`) hoặc thiếu cả CCCD lẫn `no_cccd_reason` $\rightarrow$ `400 VALIDATION_ERROR`.
+- Trùng khoảng thời gian tạm trú đang hiệu lực $\rightarrow$ `409 STAY_PERIOD_OVERLAP`.
 - Đã kết thúc trước đó $\rightarrow$ `409 ALREADY_ENDED`.
 
 #### UC-09
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`).
+Ban Quản Trị (`BQT`).
 
 ##### Luồng xử lý chính
-1. Khi mở `/temporary-stays` (mặc định mở tab `Cảnh báo hết hạn (≤ 15 ngày)`), giao diện gọi `GET /api/v1/temporary-stays/expiring`.
-2. Backend tổng hợp `TemporaryResidence` và `TemporaryAbsence` thỏa `end_date <= today + 15 days`, trả danh sách `ExpiringStay` sắp xếp mức độ khẩn cấp từ quá hạn lên trên.
+1. Khi `BQT` mở Trang chủ điều hành hoặc tab `Cảnh báo hết hạn` tại màn hình Tạm trú & Tạm vắng, giao diện gọi `GET /api/v1/temporary-stays/expiring`.
+2. Backend tổng hợp các hồ sơ `TemporaryResidence` và `TemporaryAbsence` đang `ACTIVE` có `end_date <= today + 15 days`, trả mảng `ExpiringStay` gồm `is_overdue`, `days_left`, `days_overdue`, sắp xếp ưu tiên hồ sơ đã quá hạn lên trước.
 
 ##### Ngoại lệ
-- Tài khoản không phải `ADMIN` $\rightarrow$ `403 FORBIDDEN`.
+- Tài khoản không phải `BQT` $\rightarrow$ `403 FORBIDDEN`.
 
 #### UC-10
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`).
+Ban Quản Trị (`BQT`).
 
 ##### Luồng xử lý chính
-1. Trên tab `Danh sách Tạm vắng` của `/temporary-stays`, `ADMIN` chọn hộ và nhân khẩu đang cư trú (không phải `DA_CHUYEN_DI`/`DA_QUA_DOI`), nhập ngày đi/về dự kiến, nơi đến, lý do $\rightarrow$ `POST /temporary-absences`.
-2. Khi nhân khẩu quay về, bấm nút báo về nhập `returned_date` $\rightarrow$ `POST /temporary-absences/{id}/return` khôi phục `THUONG_TRU`.
+1. Trên tab `Danh sách Tạm vắng`, `BQT` chọn nhân khẩu đang `THUONG_TRU`, nhập nơi đến, lý do, thời hạn `start_date..end_date` $\rightarrow$ `POST /temporary-absences`. Có thể gia hạn qua `PATCH /temporary-absences/{id}`.
+2. Khi nhân khẩu quay về, `BQT` nhập `returned_date` $\rightarrow$ `POST /temporary-absences/{id}/return` (`RETURNED`, khôi phục `THUONG_TRU`, sinh `ResidencyEvent (TRO_VE)`).
+3. `BQT` xem lịch sử biến động toàn hộ qua `GET /households/{id}/events` (`AC-10.1`) hoặc từng nhân khẩu qua `GET /residents/{id}/events`.
 
 ##### Ngoại lệ
-- Nhân khẩu đang có tạm vắng hiệu lực $\rightarrow$ `409 ACTIVE_ABSENCE_EXISTS`; báo về đã xử lý $\rightarrow$ `409 ALREADY_ENDED`.
+- Nhân khẩu không ở trạng thái `THUONG_TRU` $\rightarrow$ `409 RESIDENT_NOT_PERMANENT`.
+- Trùng khoảng thời gian tạm vắng đang hiệu lực $\rightarrow$ `409 ABSENCE_PERIOD_OVERLAP`; đã xử lý trước đó $\rightarrow$ `409 ALREADY_ENDED`.
 
 ### Sơ đồ hoạt động
 
 ```mermaid
 flowchart TD
-    A[ADMIN chon thao tac cu tru] --> B{Phan loai nghiep vu}
-    B -- Bien dong nhan khau --> C[POST residents id events check state machine & head]
-    B -- Tam tru --> D[POST temporary-stays check occupancy & end_date]
-    B -- Tam vang --> E[POST temporary-absences check khong CHUYEN_DI/QUA_DOI & no ACTIVE]
+    A[BQT chon thao tac cu tru] --> B{Phan loai nghiep vu}
+    B -- Bien dong nhan khau --> C[POST residents id events check head & status]
+    B -- Tam tru / Gia han --> D[POST/PATCH temporary-stays check overlap & dates]
+    B -- Tam vang / Gia han --> E[POST/PATCH temporary-absences check THUONG_TRU & overlap]
     B -- Bao ve --> F[POST temporary-absences id return lock FOR UPDATE]
+    B -- Lich su ho --> H[GET households id events]
     C --> G[Cap nhat Resident + ResidencyEvent + AuditLog ACID]
     D --> G
     E --> G
@@ -133,22 +143,23 @@ flowchart TD
 ```
 
 ### Dữ liệu xử lý
-- **`temporary_residences`**: `id`, `household_id`, `apartment_id`, `full_name`, `date_of_birth`, `gender`, `cccd`, `phone`, `permanent_address`, `start_date`, `end_date`, `status` (`ACTIVE` | `EXPIRED` | `ENDED`), `note`, `created_by`.
-- **`temporary_absences`**: `id`, `resident_id`, `start_date`, `end_date`, `destination`, `reason`, `status` (`ACTIVE` | `ENDED` | `RETURNED`), `returned_date`, `created_by`.
+- **`temporary_residences`**: `id`, `household_id`, `apartment_id`, `full_name`, `date_of_birth`, `gender`, `cccd`, `no_cccd_reason`, `phone`, `permanent_address`, `start_date`, `end_date`, `status` (`ACTIVE` | `EXPIRED` | `ENDED`), `note`, `created_by`.
+- **`temporary_absences`**: `id`, `resident_id`, `start_date`, `end_date`, `destination`, `reason`, `status` (`ACTIVE` | `EXPIRED` | `ENDED` | `RETURNED`), `returned_date`, `created_by`.
 - **`residency_events`**: `id`, `resident_id`, `temporary_residence_id`, `event_type` (`CHUYEN_DEN` | `CHUYEN_DI` | `SINH` | `QUA_DOI` | `TAM_TRU` | `TAM_VANG` | `TRO_VE`), `effective_date`, `reason`, `created_by`, `created_at`.
 
 ### Hợp đồng API
-Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_CONTRACT.md):
-- `POST /api/v1/residents/{resident_id}/events`: `ADMIN`; trả `201 Created` (`ResidencyEvent`).
-- `GET /api/v1/temporary-stays`, `POST /api/v1/temporary-stays`, `GET /api/v1/temporary-stays/expiring`, `POST /api/v1/temporary-stays/{id}/end`: `ADMIN`.
-- `GET /api/v1/temporary-absences`, `POST /api/v1/temporary-absences`, `POST /api/v1/temporary-absences/{id}/return`: `ADMIN`.
+Tuân thủ [openapi.yaml](../../openapi.yaml):
+- `GET /api/v1/residents/{id}/events`, `POST /api/v1/residents/{id}/events`, `GET /api/v1/households/{id}/events`: **`BQT`**.
+- `GET /api/v1/temporary-stays`, `POST /api/v1/temporary-stays`, `GET /api/v1/temporary-stays/expiring`, `PATCH /api/v1/temporary-stays/{id}`, `POST /api/v1/temporary-stays/{id}/end`: **`BQT`**.
+- `GET /api/v1/temporary-absences`, `POST /api/v1/temporary-absences`, `PATCH /api/v1/temporary-absences/{id}`, `POST /api/v1/temporary-absences/{id}/return`: **`BQT`**.
 
 ### Thiết kế giao diện
-- **Màn hình Tạm trú & Tạm vắng (`/temporary-stays` — `TemporaryStaysPage.tsx`)**: Dành riêng `ADMIN`, gồm 3 tab (`expiring` cảnh báo `<= 15 ngày`, `stays` tạm trú phân trang `PAGE_SIZE = 20`, `absences` tạm vắng phân trang có hỗ trợ lọc theo hộ bằng gộp trang), và 3 modal nghiệp vụ.
-- **Modal Biến động nhân khẩu trong `ResidentsPage.tsx`**: Cho phép `ADMIN`/`ACCOUNTANT` xem lịch sử biến động và `ADMIN` ghi nhận biến động mới trực tiếp từ dòng nhân khẩu chưa xóa mềm.
+- **Màn hình Tạm trú & Tạm vắng (`/temporary-stays`)**: Dành riêng `BQT`, gồm 3 tab (`Cảnh báo hết hạn & quá hạn`, `Danh sách Tạm trú`, `Danh sách Tạm vắng`) hỗ trợ đăng ký, gia hạn thời hạn, kết thúc tạm trú và báo về tạm vắng.
+- **Lịch sử biến động trên hồ sơ hộ & nhân khẩu**: Cho phép `BQT` xem dòng thời gian toàn hộ (`GET /households/{id}/events`) và từng nhân khẩu (`GET /residents/{id}/events`), đồng thời ghi nhận 4 loại biến động thường trú cho nhân khẩu chưa xóa mềm.
+- **Khối cảnh báo trên Trang chủ điều hành (`BQT`)**: Hiển thị số lượng và danh sách tạm trú/tạm vắng sắp hết hạn (`<= 15` ngày) và đã quá hạn (`is_overdue`, `days_overdue`).
 
 ### Tiêu chuẩn hoàn thành
-- Bộ kiểm thử `test_us07_11_residency_stays.py` (`26` ca) đạt `passed` 100%, bao phủ cả các ca chuyển trạng thái, khóa dòng an toàn và cảnh báo `<= 15` ngày.
+- Đạt 100% `AC-07.1..07.4`, `AC-08.1..08.5`, `AC-09.1..09.2`, `AC-10.1` và `Ma trận R4/R6` qua unit tests và integration tests PostgreSQL 15+ (khóa dòng, kiểm tra trùng thời hạn, phân quyền `BQT` và chặn `ADMIN`/`ACCOUNTANT`).
 
 ## Danh sách chỉnh sửa
 
@@ -187,3 +198,13 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Đặc tả cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3.
 - Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-07`..`US-10`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc khóa PostgreSQL và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.
+
+### v2.0
+
+#### Nội dung cũ
+- Giao quyền cụm Biến động Cư trú cho `ADMIN` (và cho `ACCOUNTANT` đọc `/residents/{id}/events`), cho phép gửi `TRO_VE` trực tiếp vào `POST /residents/{id}/events`, bắt buộc `cccd` ở tạm trú, dùng mã lỗi `CANNOT_DELETE_HEAD`/`INVALID_STATE_TRANSITION`/`ACTIVE_ABSENCE_EXISTS`, chưa mô tả `PATCH` gia hạn tạm trú/tạm vắng, `GET /households/{id}/events`, `is_overdue`/`days_overdue` và nhắc thuật ngữ `hộ gia đình`, mốc git/tên file test.
+
+#### Nội dung mới
+- Chuyển toàn bộ thẩm quyền cụm sang `BQT` (chặn `ADMIN` và `ACCOUNTANT` bằng `403 FORBIDDEN` theo `Ma trận R4/R6` và `NFR-011`).
+- Chuẩn hóa `POST /residents/{id}/events` chỉ nhận 4 loại `CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI` (`TRO_VE` tự sinh khi báo về tạm vắng), mã lỗi `HEAD_CANNOT_LEAVE`, `INVALID_RESIDENT_STATUS`, `RESIDENT_NOT_PERMANENT`, `STAY_PERIOD_OVERLAP`, `ABSENCE_PERIOD_OVERLAP`.
+- Bổ sung `no_cccd_reason` cho tạm trú (`D-08`), `PATCH /temporary-stays/{id}` & `PATCH /temporary-absences/{id}` (gia hạn/sửa đổi), `GET /households/{id}/events` (`AC-10.1`), `is_overdue`/`days_overdue` trên `ExpiringStay` (`AC-09.2`) và loại bỏ thông tin code-first/thuật ngữ cũ.
