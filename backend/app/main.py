@@ -27,6 +27,7 @@ from app.routers import (
     system_router,
     temporary_stays_router,
     users_router,
+    utilities_router,
     vehicles_router,
 )
 from app.schemas.common import Error, ErrorDetail
@@ -141,6 +142,7 @@ app.include_router(residents_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(temporary_stays_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(portal_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(service_providers_router, prefix=f"{settings.API_V1_STR}")
+app.include_router(utilities_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(import_data_router, prefix=f"{settings.API_V1_STR}")
 app.include_router(fee_types_router, prefix=f"{settings.API_V1_STR}/fee-types")
 app.include_router(fee_exemptions_router, prefix=f"{settings.API_V1_STR}/fee-exemptions")

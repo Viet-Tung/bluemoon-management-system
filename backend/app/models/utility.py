@@ -208,7 +208,7 @@ class UtilityBill(Base, TimestampMixin):
 
     @property
     def outstanding(self) -> int:
-        return max(0, int(self.amount or 0) - int(self.paid_amount or 0))
+        return max(0, int(round(self.amount or 0)) - int(round(self.paid_amount or 0)))
 
 
 class UtilityPayment(Base):

@@ -12,6 +12,7 @@ from app.models.billing import BillingPeriod, HouseholdCreditLedger, Invoice, In
 from app.models.payment import Payment, PaymentAllocation, generate_next_document_no
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, User
+from app.models.utility import UtilityBill
 from app.schemas.payment import (
     CashierHousehold,
     CreditEntry,
@@ -23,6 +24,7 @@ from app.schemas.payment import (
     PaymentPage,
     PaymentStatus,
 )
+from app.schemas.utility import UtilityBill as UtilityBillSchema
 from app.services.credit_allocation import compute_item_credit_breakdowns
 from app.services.receipt_pdf import render_payment_receipt_pdf
 
@@ -396,11 +398,34 @@ def cashier_search(
         for row in credit_rows
     }
 
+    # Batch 3: Công nợ thu hộ tiện ích tách biệt (UtilityBills chưa PAID, AC-39.1)
+    unpaid_util_rows = db.scalars(
+        select(UtilityBill)
+        .options(
+            joinedload(UtilityBill.provider),
+            joinedload(UtilityBill.fee_type),
+            joinedload(UtilityBill.household)
+            .selectinload(Household.occupancies)
+            .joinedload(ApartmentOccupancy.apartment),
+        )
+        .where(
+            UtilityBill.household_id.in_(household_ids),
+            UtilityBill.status != "PAID",
+            UtilityBill.amount > UtilityBill.paid_amount,
+        )
+        .order_by(UtilityBill.billing_month.asc(), UtilityBill.id.asc())
+    ).all()
+    util_bills_by_hh: Dict[int, List[UtilityBillSchema]] = {hh_id: [] for hh_id in household_ids}
+    for ub in unpaid_util_rows:
+        util_bills_by_hh[ub.household_id].append(UtilityBillSchema.model_validate(ub))
+
     results: List[CashierHousehold] = []
     for hh in households:
         apartment_code, head_name, head_phone = _extract_household_display_info(hh)
         debt_items = unpaid_by_hh.get(hh.id, [])
         total_debt = sum(item.outstanding for item in debt_items)
+        u_bills = util_bills_by_hh.get(hh.id, [])
+        total_utility_debt = sum(b.outstanding for b in u_bills)
         results.append(
             CashierHousehold(
                 household_id=hh.id,
@@ -411,6 +436,8 @@ def cashier_search(
                 total_debt=total_debt,
                 credit_balance=credit_by_hh.get(hh.id, 0),
                 unpaid_items=debt_items,
+                total_utility_debt=total_utility_debt,
+                unpaid_utility_bills=u_bills,
             )
         )
 

@@ -345,7 +345,7 @@ class ProviderSettlement(Base, TimestampMixin):
 
     @property
     def amount_to_remit(self) -> int:
-        return max(0, int(self.total_collected or 0) - int(self.amount_remitted or 0))
+        return max(0, int(round(self.total_collected or 0)) - int(round(self.amount_remitted or 0)))
 
 
 
