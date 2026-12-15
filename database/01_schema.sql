@@ -42,7 +42,7 @@ END $$;
 
 CREATE TABLE roles (
     id          smallint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    code        text NOT NULL UNIQUE,            -- ADMIN, ACCOUNTANT, TREASURER, RESIDENT
+    code        text NOT NULL UNIQUE,            -- ADMIN, BQT, ACCOUNTANT, TREASURER, RESIDENT
     name        text NOT NULL,
     description text
 );
@@ -55,7 +55,8 @@ CREATE TABLE apartments (                         -- US-01: thực thể Căn h�
     status      text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
     note        text,
     created_at  timestamptz NOT NULL DEFAULT now(),
-    updated_at  timestamptz NOT NULL DEFAULT now()
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    address text NOT NULL CHECK (btrim(address) <> '')
 );
 
 CREATE TABLE households (                         -- US-01: thực thể Hộ gia đình (T-02), tách khỏi Căn hộ
@@ -115,6 +116,15 @@ CREATE TRIGGER trg_audit_logs_no_truncate
     BEFORE TRUNCATE ON audit_logs
     FOR EACH STATEMENT EXECUTE FUNCTION forbid_modification();
 
+CREATE TABLE backup_policies (
+    id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    cron_schedule text NOT NULL DEFAULT '0 2 * * *',
+    retention_days integer NOT NULL DEFAULT 30 CHECK (retention_days >= 30),
+    storage_target text NOT NULL CHECK (btrim(storage_target) <> ''),
+    enabled boolean NOT NULL DEFAULT true,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE backup_jobs (                        -- US-45 / EP-08: Quản lý lịch sử sao lưu CSDL
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     status       text NOT NULL DEFAULT 'QUEUED' CHECK (status IN ('QUEUED','RUNNING','SUCCEEDED','FAILED')),
@@ -131,7 +141,7 @@ CREATE INDEX ix_backup_requested ON backup_jobs (requested_at DESC);
 
 -- Bộ đếm sinh số chứng từ liên tục, không nhảy số (biên lai, phiếu quỹ) - rủi ro NFR-008/010
 CREATE TABLE document_counters (
-    counter_code text PRIMARY KEY,                -- RECEIPT, DONATION
+    counter_code text PRIMARY KEY,                -- RECEIPT, UTILITY_RECEIPT, DONATION
     last_no      bigint NOT NULL DEFAULT 0
 );
 
@@ -146,6 +156,7 @@ BEGIN
     IF v IS NULL THEN
         RAISE EXCEPTION 'Chưa khai báo bộ đếm %', p_code;
     END IF;
+    IF v > 99999999 THEN RAISE EXCEPTION 'Hết dãy số 8 chữ số %', p_code; END IF;
     RETURN v;
 END $$;
 
@@ -208,7 +219,7 @@ CREATE TABLE temporary_residences (               -- Tạm trú (US-08): ngườ
     full_name          text NOT NULL,
     date_of_birth      date,
     gender             text CHECK (gender IN ('NAM','NU','KHAC')),
-    cccd               text NOT NULL,
+    cccd               text,
     phone              text,
     permanent_address  text NOT NULL,              -- địa chỉ thường trú
     start_date         date NOT NULL,
@@ -218,7 +229,9 @@ CREATE TABLE temporary_residences (               -- Tạm trú (US-08): ngườ
     created_by         bigint REFERENCES users(id),
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
-    CHECK (end_date > start_date)                  -- AC-08.1
+    no_cccd_reason text,
+    CHECK (end_date > start_date), -- AC-08.1
+    CHECK (NULLIF(btrim(cccd), '') IS NOT NULL OR NULLIF(btrim(no_cccd_reason), '') IS NOT NULL)
 );
 CREATE INDEX ix_temp_res_expiry ON temporary_residences (end_date) WHERE status = 'ACTIVE';
 
@@ -229,7 +242,7 @@ CREATE TABLE temporary_absences (                 -- Tạm vắng (US-10)
     end_date      date NOT NULL,
     destination   text,                            -- nơi đến
     reason        text,
-    status        text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','ENDED','RETURNED')),
+    status        text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','EXPIRED','ENDED','RETURNED')),
     returned_date date,                            -- cư dân báo về sớm
     created_by    bigint REFERENCES users(id),
     created_at    timestamptz NOT NULL DEFAULT now(),
@@ -306,14 +319,18 @@ CREATE TABLE fee_types (                          -- Khoản thu BẮT BUỘC (U
 CREATE TABLE fee_rates (                          -- Lịch sử đơn giá theo ngày hiệu lực (US-14)
     id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     fee_type_id     bigint NOT NULL REFERENCES fee_types(id),
-    unit_price      numeric(14,2) NOT NULL CHECK (unit_price >= 0),
+    unit_price      numeric(14,2) CHECK (unit_price >= 0),
     effective_from  date NOT NULL,
     effective_to    date,                          -- NULL = đang áp dụng
     created_by      bigint REFERENCES users(id),
     created_at      timestamptz NOT NULL DEFAULT now(),
+    tier_rates jsonb,
     CHECK (effective_to IS NULL OR effective_to >= effective_from),
     -- không cho hai đơn giá của cùng một khoản chồng ngày hiệu lực
-    EXCLUDE USING gist (fee_type_id WITH =, daterange(effective_from, effective_to, '[]') WITH &&)
+    EXCLUDE USING gist (fee_type_id WITH =, daterange(effective_from, effective_to, '[]') WITH &&),
+    CHECK ((unit_price IS NOT NULL AND tier_rates IS NULL) OR
+           (unit_price IS NULL AND tier_rates IS NOT NULL AND
+            jsonb_typeof(tier_rates) = 'array' AND jsonb_array_length(tier_rates) > 0))
 );
 
 CREATE TABLE fee_exemptions (                     -- Miễn giảm theo hộ + khoản thu + thời hạn (US-15/16)
@@ -327,9 +344,14 @@ CREATE TABLE fee_exemptions (                     -- Miễn giảm theo hộ + k
     approved_by    bigint REFERENCES users(id),    -- AC-16.1
     valid_from     date NOT NULL,
     valid_to       date,
-    status         text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','REVOKED')),
+    status         text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACTIVE','EXPIRED','REVOKED')),
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now(),
+    created_by bigint REFERENCES users(id),
+    approved_at timestamptz,
+    revoked_by bigint REFERENCES users(id),
+    revoked_at timestamptz,
+    revoke_reason text,
     CHECK (valid_to IS NULL OR valid_to >= valid_from),
     CHECK (discount_type <> 'PERCENT' OR discount_value <= 100)
 );
@@ -338,7 +360,7 @@ CREATE INDEX ix_exemptions_lookup ON fee_exemptions (household_id, fee_type_id) 
 CREATE TABLE vehicles (                           -- US-36
     id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     household_id     bigint NOT NULL REFERENCES households(id),
-    plate_number     text NOT NULL,
+    plate_number     text,
     vehicle_type     text NOT NULL CHECK (vehicle_type IN ('MOTORBIKE','CAR','BICYCLE')),
     brand            text,
     color            text,
@@ -346,9 +368,10 @@ CREATE TABLE vehicles (                           -- US-36
     registered_date  date NOT NULL DEFAULT current_date,
     unregistered_date date,
     created_at       timestamptz NOT NULL DEFAULT now(),
-    updated_at       timestamptz NOT NULL DEFAULT now()
+    updated_at       timestamptz NOT NULL DEFAULT now(),
+    CHECK (vehicle_type = 'BICYCLE' OR NULLIF(btrim(plate_number), '') IS NOT NULL)
 );
-CREATE UNIQUE INDEX ux_vehicles_plate_active ON vehicles (upper(replace(plate_number, ' ', ''))) WHERE status = 'ACTIVE';
+CREATE UNIQUE INDEX ux_vehicles_plate_active ON vehicles (upper(replace(plate_number, ' ', ''))) WHERE status = 'ACTIVE' AND plate_number IS NOT NULL;
 CREATE INDEX ix_vehicles_household ON vehicles (household_id) WHERE status = 'ACTIVE';
 
 -- =====================================================================
@@ -372,17 +395,22 @@ CREATE TABLE utility_readings (                   -- Chỉ số điện/nước 
     id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     household_id      bigint NOT NULL REFERENCES households(id),
     fee_type_id       bigint NOT NULL REFERENCES fee_types(id),
-    billing_period_id bigint NOT NULL REFERENCES billing_periods(id),
+    billing_month date NOT NULL CHECK (EXTRACT(day FROM billing_month) = 1),
+    provider_id bigint REFERENCES service_providers(id),
+    tier_breakdown jsonb,
     previous_index    numeric(12,2) NOT NULL CHECK (previous_index >= 0),
     current_index     numeric(12,2) NOT NULL,
     consumption       numeric(12,2) GENERATED ALWAYS AS (current_index - previous_index) STORED,
-    unit_price        numeric(14,2) NOT NULL CHECK (unit_price >= 0),   -- snapshot biểu giá
+    unit_price        numeric(14,2) CHECK (unit_price >= 0),   -- snapshot biểu giá
     amount            numeric(14,2) NOT NULL CHECK (amount >= 0),
     recorded_by       bigint REFERENCES users(id),
     created_at        timestamptz NOT NULL DEFAULT now(),
     updated_at        timestamptz NOT NULL DEFAULT now(),
     CHECK (current_index >= previous_index),
-    UNIQUE (household_id, fee_type_id, billing_period_id)
+    CHECK ((unit_price IS NOT NULL AND tier_breakdown IS NULL) OR
+           (unit_price IS NULL AND tier_breakdown IS NOT NULL AND
+            jsonb_typeof(tier_breakdown) = 'array' AND jsonb_array_length(tier_breakdown) > 0)),
+    UNIQUE (household_id, fee_type_id, billing_month)
 );
 
 CREATE TABLE invoices (                           -- Giấy báo nộp phí: 1 hộ / 1 kỳ (US-17, US-47)
@@ -421,10 +449,12 @@ CREATE TABLE invoice_items (                      -- Chi tiết từng khoản: 
     net_amount      numeric(14,2) NOT NULL CHECK (net_amount >= 0),
     paid_amount     numeric(14,2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
     description     text,                          -- VD: "85,5 m² × 7.000 đ"
+    credit_applied numeric(14,2) NOT NULL DEFAULT 0 CHECK (credit_applied >= 0),
+    exemption_reason text,
     UNIQUE (invoice_id, fee_type_id),
     CHECK (discount_amount <= gross_amount),       -- AC-15.1
     CHECK (net_amount = gross_amount - discount_amount),
-    CHECK (paid_amount <= net_amount)              -- phần nộp thừa đi vào số dư có, không nằm ở đây
+    CHECK (paid_amount + credit_applied <= net_amount)              -- phần nộp thừa đi vào số dư có, không nằm ở đây
 );
 CREATE INDEX ix_invoice_items_fee ON invoice_items (fee_type_id);
 
@@ -488,10 +518,166 @@ CREATE TABLE household_credit_ledger (            -- Sổ "số dư có" (credit
 );
 CREATE INDEX ix_credit_household ON household_credit_ledger (household_id);
 
+-- US-38..39. Thu hộ độc lập với kỳ thu phí bắt buộc.
+CREATE TABLE utility_subscriptions (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    household_id bigint NOT NULL REFERENCES households(id),
+    provider_id bigint NOT NULL REFERENCES service_providers(id),
+    fee_type_id bigint NOT NULL REFERENCES fee_types(id),
+    package_name text,
+    monthly_fee numeric(14,2) NOT NULL CHECK (monthly_fee >= 0),
+    effective_from date NOT NULL,
+    status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (household_id, provider_id, fee_type_id, effective_from)
+);
+
+CREATE TABLE utility_bills (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    household_id bigint NOT NULL REFERENCES households(id),
+    provider_id bigint NOT NULL REFERENCES service_providers(id),
+    fee_type_id bigint NOT NULL REFERENCES fee_types(id),
+    service_type text NOT NULL CHECK (service_type IN ('ELECTRIC','WATER','INTERNET','OTHER')),
+    billing_month date NOT NULL CHECK (EXTRACT(day FROM billing_month) = 1),
+    reading_id bigint UNIQUE REFERENCES utility_readings(id),
+    subscription_id bigint REFERENCES utility_subscriptions(id),
+    amount numeric(14,2) NOT NULL CHECK (amount >= 0),
+    paid_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK (paid_amount BETWEEN 0 AND amount),
+    status text NOT NULL DEFAULT 'UNPAID' CHECK (status IN ('UNPAID','PARTIAL','PAID')),
+    due_date date,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (household_id, provider_id, fee_type_id, billing_month),
+    CHECK (num_nonnulls(reading_id, subscription_id) <= 1)
+);
+CREATE INDEX ix_utility_bills_provider_month ON utility_bills (provider_id, billing_month);
+
+CREATE TABLE utility_payments (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    receipt_no text NOT NULL UNIQUE,
+    household_id bigint NOT NULL REFERENCES households(id),
+    provider_id bigint NOT NULL REFERENCES service_providers(id),
+    billing_month date CHECK (EXTRACT(day FROM billing_month) = 1),
+    paid_at timestamptz NOT NULL DEFAULT now(),
+    amount numeric(14,2) NOT NULL CHECK (amount > 0),
+    method text NOT NULL CHECK (method IN ('CASH','BANK_TRANSFER')),
+    reference_no text,
+    collected_by bigint NOT NULL REFERENCES users(id),
+    status text NOT NULL DEFAULT 'VALID' CHECK (status IN ('VALID','CANCELLED')),
+    cancel_reason text,
+    cancelled_by bigint REFERENCES users(id),
+    cancelled_at timestamptz,
+    print_count integer NOT NULL DEFAULT 0 CHECK (print_count >= 0),
+    idempotency_key text UNIQUE,
+    note text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (status = 'VALID' OR (NULLIF(btrim(cancel_reason), '') IS NOT NULL
+           AND cancelled_by IS NOT NULL AND cancelled_at IS NOT NULL))
+);
+CREATE INDEX ix_utility_payments_household ON utility_payments (household_id, paid_at DESC);
+CREATE INDEX ix_utility_payments_valid ON utility_payments (provider_id, paid_at) WHERE status = 'VALID';
+
+CREATE TABLE utility_payment_allocations (
+    utility_payment_id bigint NOT NULL REFERENCES utility_payments(id),
+    utility_bill_id bigint NOT NULL REFERENCES utility_bills(id),
+    amount numeric(14,2) NOT NULL CHECK (amount > 0),
+    PRIMARY KEY (utility_payment_id, utility_bill_id)
+);
+CREATE INDEX ix_utility_alloc_bill ON utility_payment_allocations (utility_bill_id);
+
+CREATE FUNCTION set_utility_receipt_no() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.receipt_no IS NULL THEN
+        NEW.receipt_no := 'TH' || lpad(next_document_no('UTILITY_RECEIPT')::text, 8, '0');
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_utility_payments_receipt BEFORE INSERT ON utility_payments
+    FOR EACH ROW EXECUTE FUNCTION set_utility_receipt_no();
+CREATE TRIGGER trg_utility_payments_no_delete BEFORE DELETE ON utility_payments
+    FOR EACH ROW EXECUTE FUNCTION forbid_delete();
+
+-- Khóa biên lai trước hóa đơn. Chỉ ghi phân bổ một lần, hủy theo cả biên lai.
+CREATE FUNCTION apply_utility_allocation() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE p utility_payments%ROWTYPE;
+BEGIN
+    SELECT * INTO STRICT p FROM utility_payments WHERE id = NEW.utility_payment_id FOR UPDATE;
+    IF p.status <> 'VALID' THEN
+        RAISE EXCEPTION 'Biên lai đã hủy';
+    END IF;
+    UPDATE utility_bills SET paid_amount = paid_amount + NEW.amount,
+        status = CASE WHEN paid_amount + NEW.amount = amount THEN 'PAID' ELSE 'PARTIAL' END
+    WHERE id = NEW.utility_bill_id AND household_id = p.household_id AND provider_id = p.provider_id
+        AND (p.billing_month IS NULL OR billing_month = p.billing_month);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Hóa đơn không khớp hộ, nhà cung cấp hoặc tháng của biên lai';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_utility_allocation AFTER INSERT ON utility_payment_allocations
+    FOR EACH ROW EXECUTE FUNCTION apply_utility_allocation();
+CREATE TRIGGER trg_utility_allocations_immutable BEFORE UPDATE OR DELETE ON utility_payment_allocations
+    FOR EACH ROW EXECUTE FUNCTION forbid_modification();
+
+CREATE FUNCTION check_utility_total() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE pid bigint;
+BEGIN
+    IF TG_TABLE_NAME = 'utility_payments' THEN
+        pid := NEW.id;
+    ELSE
+        pid := NEW.utility_payment_id;
+    END IF;
+    IF (SELECT amount FROM utility_payments WHERE id = pid) <>
+       (SELECT COALESCE(sum(amount), 0) FROM utility_payment_allocations WHERE utility_payment_id = pid) THEN
+        RAISE EXCEPTION 'Tổng phân bổ khác số tiền biên lai thu hộ %', pid;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_utility_payment_total AFTER INSERT ON utility_payments
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_utility_total();
+CREATE CONSTRAINT TRIGGER trg_utility_allocation_total AFTER INSERT ON utility_payment_allocations
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_utility_total();
+
+CREATE FUNCTION cancel_utility_payment() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (OLD.amount, OLD.household_id, OLD.provider_id, OLD.billing_month, OLD.receipt_no)
+       IS DISTINCT FROM (NEW.amount, NEW.household_id, NEW.provider_id, NEW.billing_month, NEW.receipt_no)
+       OR (OLD.status = 'CANCELLED' AND NEW.status <> OLD.status) THEN
+        RAISE EXCEPTION 'Không được sửa nội dung hoặc mở lại biên lai thu hộ';
+    END IF;
+    IF OLD.status = 'VALID' AND NEW.status = 'CANCELLED' THEN
+        UPDATE utility_bills b SET paid_amount = b.paid_amount - a.amount,
+            status = CASE WHEN b.paid_amount = a.amount THEN 'UNPAID' ELSE 'PARTIAL' END
+        FROM utility_payment_allocations a
+        WHERE a.utility_payment_id = OLD.id AND b.id = a.utility_bill_id;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_utility_cancel BEFORE UPDATE ON utility_payments
+    FOR EACH ROW EXECUTE FUNCTION cancel_utility_payment();
+
+-- Dòng thu hộ cũ có thể còn trên bản gốc để kiểm toán. Chặn phát sinh mới.
+CREATE FUNCTION check_fee_channel() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE pass_through boolean;
+BEGIN
+    SELECT is_pass_through INTO STRICT pass_through FROM fee_types WHERE id = NEW.fee_type_id;
+    IF pass_through <> (TG_TABLE_NAME <> 'invoice_items') THEN
+        RAISE EXCEPTION 'Khoản phí % sai luồng thu tại %', NEW.fee_type_id, TG_TABLE_NAME;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_invoice_item_channel BEFORE INSERT OR UPDATE OF fee_type_id ON invoice_items
+    FOR EACH ROW EXECUTE FUNCTION check_fee_channel();
+CREATE TRIGGER trg_utility_bill_channel BEFORE INSERT OR UPDATE OF fee_type_id ON utility_bills
+    FOR EACH ROW EXECUTE FUNCTION check_fee_channel();
+CREATE TRIGGER trg_utility_subscription_channel BEFORE INSERT OR UPDATE OF fee_type_id ON utility_subscriptions
+    FOR EACH ROW EXECUTE FUNCTION check_fee_channel();
+CREATE TRIGGER trg_utility_reading_channel BEFORE INSERT OR UPDATE OF fee_type_id ON utility_readings
+    FOR EACH ROW EXECUTE FUNCTION check_fee_channel();
+
 CREATE TABLE provider_settlements (               -- Đối soát thu hộ với nhà cung cấp (US-39)
     id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     provider_id       bigint NOT NULL REFERENCES service_providers(id),
-    billing_period_id bigint NOT NULL REFERENCES billing_periods(id),
+    billing_month date NOT NULL CHECK (EXTRACT(day FROM billing_month) = 1),
     total_collected   numeric(14,2) NOT NULL DEFAULT 0,
     amount_remitted   numeric(14,2) NOT NULL DEFAULT 0,
     remitted_date     date,
@@ -500,7 +686,7 @@ CREATE TABLE provider_settlements (               -- Đối soát thu hộ với
     created_by        bigint REFERENCES users(id),
     created_at        timestamptz NOT NULL DEFAULT now(),
     updated_at        timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (provider_id, billing_period_id)
+    UNIQUE (provider_id, billing_month)
 );
 
 -- =====================================================================
@@ -513,8 +699,8 @@ CREATE TABLE donation_campaigns (
     name        text NOT NULL,                     -- Quỹ Vì người nghèo, Khuyến học...
     description text,
     start_date  date NOT NULL,
-    end_date    date,
-    status      text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('DRAFT','ACTIVE','CLOSED')),
+    end_date    date NOT NULL,
+    status      text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','CLOSED')),
     created_by  bigint REFERENCES users(id),
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
@@ -534,6 +720,10 @@ CREATE TABLE donations (
     cancel_reason  text,
     note           text,
     created_at     timestamptz NOT NULL DEFAULT now(),
+    reference_no text,
+    cancelled_by bigint REFERENCES users(id),
+    cancelled_at timestamptz,
+    print_count integer NOT NULL DEFAULT 0 CHECK (print_count >= 0),
     CHECK (status = 'VALID' OR cancel_reason IS NOT NULL)
 );
 -- LƯU Ý riêng tư (US-41, WL-026): tầng API KHÔNG trả bảng này cho vai trò RESIDENT;
@@ -555,6 +745,31 @@ CREATE TRIGGER trg_donations_no_delete BEFORE DELETE ON donations
     FOR EACH ROW EXECUTE FUNCTION forbid_delete();
 
 -- =====================================================================
+-- AC-46.2. Tạm dừng phát hành, gọi trước restore và lưu JSON ngoài DB.
+-- Sau restore truyền lại JSON này trước khi mở ghi. Tính cả chứng từ đã hủy.
+CREATE FUNCTION sync_document_counters(prior jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE result jsonb;
+BEGIN
+    IF prior IS NULL OR NOT (prior ?& ARRAY['RECEIPT','UTILITY_RECEIPT','DONATION'])
+       OR jsonb_typeof(prior) <> 'object' OR EXISTS (
+           SELECT FROM unnest(ARRAY['RECEIPT','UTILITY_RECEIPT','DONATION']) AS k
+           WHERE COALESCE(prior ->> k, '') !~ '^[0-9]+$'
+       ) THEN
+        RAISE EXCEPTION 'Thiếu mốc bộ đếm trước phục hồi';
+    END IF;
+    LOCK TABLE payments, utility_payments, donations, document_counters IN SHARE ROW EXCLUSIVE MODE;
+    INSERT INTO document_counters(counter_code, last_no)
+    SELECT code, greatest(0, issued, (prior ->> code)::bigint)
+    FROM (
+        SELECT 'RECEIPT' AS code, max(substring(receipt_no FROM '[0-9]+$')::bigint) AS issued FROM payments
+        UNION ALL SELECT 'UTILITY_RECEIPT', max(substring(receipt_no FROM '[0-9]+$')::bigint) FROM utility_payments
+        UNION ALL SELECT 'DONATION', max(substring(voucher_no FROM '[0-9]+$')::bigint) FROM donations
+    ) n
+    ON CONFLICT (counter_code) DO UPDATE SET last_no = greatest(document_counters.last_no, EXCLUDED.last_no);
+    SELECT jsonb_object_agg(counter_code, last_no) INTO result FROM document_counters;
+    RETURN result;
+END $$;
+
 -- TỰ ĐỘNG CẬP NHẬT updated_at CHO MỌI BẢNG CÓ CỘT NÀY
 -- =====================================================================
 DO $$
@@ -594,12 +809,13 @@ LEFT JOIN residents hd            ON hd.household_id = h.id AND hd.is_head AND N
 -- Công nợ hiện tại của từng hộ (US-21, US-02, US-35)
 CREATE VIEW v_household_debt AS
 SELECT i.household_id,
-       SUM(ii.net_amount - ii.paid_amount) AS total_debt,
-       COUNT(DISTINCT i.billing_period_id) FILTER (WHERE ii.net_amount > ii.paid_amount) AS unpaid_periods
+       SUM(ii.net_amount - ii.credit_applied - ii.paid_amount) AS total_debt,
+       COUNT(DISTINCT i.billing_period_id) FILTER (WHERE ii.net_amount - ii.credit_applied > ii.paid_amount) AS unpaid_periods
 FROM invoices i
 JOIN invoice_items ii ON ii.invoice_id = i.id
+JOIN fee_types ft ON ft.id = ii.fee_type_id AND NOT ft.is_pass_through
 GROUP BY i.household_id
-HAVING SUM(ii.net_amount - ii.paid_amount) > 0;
+HAVING SUM(ii.net_amount - ii.credit_applied - ii.paid_amount) > 0;
 
 -- Số dư có hiện tại của hộ
 CREATE VIEW v_household_credit AS
@@ -636,22 +852,25 @@ LEFT JOIN LATERAL (
     JOIN payments p ON p.id = pa.payment_id AND p.status = 'VALID'
     WHERE pa.invoice_item_id = ii.id
 ) pd ON true
+WHERE NOT ft.is_pass_through
 GROUP BY bp.id, bp.period_month, ft.id, ft.code, ft.name, ft.fee_group;
 
 -- =====================================================================
 -- DỮ LIỆU CẤU HÌNH BAN ĐẦU BẮT BUỘC (SYSTEM SEED METADATA)
 -- =====================================================================
 
--- 1. Bốn vai trò chuẩn theo tài liệu kiến trúc & OpenAPI (US-30, US-31)
+-- 1. Năm vai trò chuẩn theo OpenAPI (US-30, US-31)
 INSERT INTO roles (code, name, description) VALUES
-    ('ADMIN', 'Ban Quản Trị / Quản Trị Viên', 'Toàn quyền quản trị hệ thống, phê duyệt nhân khẩu, xem dashboard'),
-    ('ACCOUNTANT', 'Kế toán', 'Cấu hình danh mục phí, đơn giá, tạo kỳ thu, đối soát dịch vụ, báo cáo'),
-    ('TREASURER', 'Thủ quỹ', 'Thu tiền mặt/chuyển khoản tại quầy, in biên lai, quản lý đợt vận động tự nguyện'),
+    ('ADMIN', 'Quản trị kỹ thuật', 'Tài khoản, phân quyền, nhật ký, sao lưu và phục hồi'),
+    ('BQT', 'Ban Quản Trị', 'Căn hộ, cư dân, phương tiện, phê duyệt và giám sát'),
+    ('ACCOUNTANT', 'Kế toán', 'Cấu hình danh mục phí, đơn giá, tạo kỳ thu, đối soát, quản lý quỹ, hủy giao dịch'),
+    ('TREASURER', 'Thủ quỹ', 'Thu tiền mặt/chuyển khoản tại quầy, in biên lai, ghi nhận đóng góp tự nguyện'),
     ('RESIDENT', 'Cư dân', 'Xem thông tin hộ, lịch sử hóa đơn/thanh toán, gửi đề nghị sửa đổi thông tin')
 ON CONFLICT (code) DO NOTHING;
 
--- 2. Bộ đếm chứng từ khởi tạo bắt buộc cho hàm next_document_no() (US-19, US-41)
+-- 2. Bộ đếm chứng từ khởi tạo bắt buộc cho hàm next_document_no() (US-19, US-39, US-41)
 INSERT INTO document_counters (counter_code, last_no) VALUES
     ('RECEIPT', 0),
+    ('UTILITY_RECEIPT', 0),
     ('DONATION', 0)
 ON CONFLICT (counter_code) DO NOTHING;
