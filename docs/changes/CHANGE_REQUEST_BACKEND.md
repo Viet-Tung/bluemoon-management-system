@@ -1,7 +1,7 @@
 # Yêu cầu Thay đổi Backend & Bộ Tài liệu Đặc tả/Thiết kế (CR-BE-01)
 
 ## Phiên bản hiện tại
-`v1.1`
+`v1.2`
 
 ---
 
@@ -26,6 +26,7 @@
   - Hoàn tất cập nhật toàn bộ 14 Spec + 14 BE Design lên phiên bản `v2.0` khớp 100% với 4 SSOT và [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`, `PA 3`, `PA B`), gắn [Nhóm_18_Epic_User_story.md](../Nh%C3%B3m_18_Epic_User_story.md) làm cây tra cứu chuẩn.
   - Gỡ văn phong *code-first*, các thuật ngữ cũ và tham chiếu dead link khỏi thân Spec/Design; tách rạch ròi tài liệu Change Request với báo cáo lỗi lịch sử (`docs/bugs/`).
 - **Cập nhật ADR & Sơ đồ điều hướng:** Đã ghi bổ sung `ADR-014` vào [DECISIONS.md](../backend_spec/DECISIONS.md) và đồng bộ [docs/backend_spec/README.md](../backend_spec/README.md) theo 5 vai trò.
+- **Tối ưu `README` cấu trúc gọn nhẹ:** Đã rút gọn [backend/README.md](../../backend/README.md) và [README.md](../../README.md) về trạng thái tối giản (chỉ mô tả cây thư mục + mục đích, không liệt kê tên tệp con hay số đếm dễ lỗi thời); không viết lại README chi tiết cho tới khi hoàn tất mã nguồn toàn bộ Sprint 1–4.
 
 #### CR-BE-02 — Chuẩn hóa 5 Vai trò RBAC & Giới hạn PII Kế toán (`NFR-011`, `US-30`, `US-31`, `US-23`)
 - Cập nhật mô hình quyền trong [core/rbac_middleware.py](../../backend/app/core/rbac_middleware.py), [routers/roles.py](../../backend/app/routers/roles.py), [routers/users.py](../../backend/app/routers/users.py), [routers/audit_logs.py](../../backend/app/routers/audit_logs.py) và **`91`** điểm `require_roles(...)` trên toàn bộ router:
@@ -76,9 +77,12 @@
 
 ---
 
-### 3. Ngoài phạm vi & Tiêu chuẩn hoàn thành (`DoD`)
+### 3. Ngoài phạm vi, Dung sai Cài đặt & Tiêu chuẩn hoàn thành (`DoD`)
 - **Ngoài phạm vi `v1.0`:** Không chỉnh sửa [frontend/](../../frontend/) (thuộc quyền `TV3`/`TV4`) hay tự ý sửa [01_schema.sql](../../database/01_schema.sql) (thuộc `TV5`); toàn bộ `7` hạng mục hoãn sang `v1.1` quản lý tập trung tại [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`, bao gồm `PA 3` & `PA B`).
-- **Tiêu chuẩn hoàn thành:** `100%` endpoint của `openapi.yaml` (`132/132`) được triển khai, `test_contract_drift.py` (2 chiều) và toàn bộ `pytest` chạy gộp pass 100% (kèm xác minh kịch bản cốt lõi trên PostgreSQL 16 Docker), `docs/specs/` & `docs/designs/backend/` khớp 1-1 với 4 SSOT và đã qua Peer Review (`TV1` $\leftrightarrow$ `TV2`).
+- **Cơ chế Dung sai & Phản hồi ngược khi Cài đặt (*Implementation Tolerance*):**
+  - Tài liệu trong [docs/specs/](../specs/) và [docs/designs/](../designs/) định hướng cấu trúc logic và hành vi chuẩn theo 4 SSOT; trong quá trình lập trình **cho phép linh hoạt** đặt tên hàm/biến/file nội bộ hoặc tổ chức phân lớp service/router miễn bảo đảm đúng hành vi nghiệp vụ, ma trận RBAC 5 vai trò và hợp đồng [openapi.yaml](../openapi.yaml).
+  - Nếu khi cài đặt hoặc chạy kiểm thử phát hiện điểm bất khả thi kỹ thuật, bế tắc dữ liệu hay sai lệch giữa [01_schema.sql](../../database/01_schema.sql) / [openapi.yaml](../openapi.yaml) với cây đặc tả (ví dụ khoảng trống `billing_periods.cycle` và `due_date NOT NULL` theo `CR-DB-04`), **tuyệt đối không gượng ép cài sai** — cần dừng xử lý điểm xung đột và ghi rõ phản hồi sai lệch (hoặc cập nhật bổ sung vào [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) / ADR) để đồng bộ cây đặc tả trước khi nghiệm thu.
+- **Tiêu chuẩn hoàn thành:** Mọi endpoint của [openapi.yaml](../openapi.yaml) (`132/132` operations, trừ các điểm đang chờ thống nhất phản hồi nếu phát sinh) được triển khai, `test_contract_drift.py` (2 chiều) và toàn bộ `pytest` chạy gộp pass 100% (kèm xác minh kịch bản cốt lõi trên PostgreSQL Docker), phản ánh trung thực kết quả vào `docs/tests/`, và qua Peer Review (`TV1` $\leftrightarrow$ `TV2`).
 
 ---
 
@@ -99,3 +103,11 @@ Ban hành `CR-BE-01` làm căn cứ đồng bộ Spec/Design trước code, tri�
 
 #### Nội dung mới
 - Cập nhật trạng thái hoàn thành cho `CR-BE-01` docs (`v2.0` toàn bộ Sprint 1–4 + `ADR-014`), bổ sung chi tiết `PA B` (restore sang DB độc lập + `sync_document_counters`), `PA 3` (`TD-06`), `confirm_overpayment`, chỉnh điều kiện `ProviderSettlementReconcile.amount_remitted >= 0` khớp `openapi.yaml` và gắn liên kết [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md).
+
+### v1.2
+
+#### Nội dung cũ
+- `CR-BE-01` chưa quy định cơ chế dung sai khi phát hiện sai lệch trong lúc cài đặt mã nguồn và chưa đưa quy ước rút gọn cấu trúc README vào phạm vi thay đổi.
+
+#### Nội dung mới
+- Bổ sung **Cơ chế Dung sai & Phản hồi ngược khi Cài đặt** tại Mục 3 để tránh gượng ép cài sai khi gặp mâu thuẫn giữa cây đặc tả với CSDL/nghiệp vụ thực tế; bổ sung hạng mục tối ưu [backend/README.md](../../backend/README.md) và [README.md](../../README.md) về dạng cây thư mục gọn nhẹ chống lỗi thời.

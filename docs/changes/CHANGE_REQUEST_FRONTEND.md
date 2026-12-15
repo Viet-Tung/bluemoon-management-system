@@ -1,7 +1,7 @@
 # Yêu cầu Thay đổi Frontend & Thiết kế Giao diện (CR-FE-01)
 
 ## Phiên bản hiện tại
-`v1.1`
+`v1.2`
 
 ---
 
@@ -24,6 +24,7 @@
 #### CR-FE-01 — Cập nhật Tài liệu Thiết kế Giao diện (*Design-Before-Code*) *(Đã hoàn tất bản `v2.0`)*
 - **Sprint 1–4 (`docs/designs/sprint_1..4/frontend/*.md`):** Đã cập nhật hoàn chỉnh toàn bộ 14 tài liệu thiết kế Frontend lên phiên bản `v2.0` đồng bộ 100% với 4 SSOT (5 vai trò `BQT`/`ADMIN`, chỉ giữ thao tác *Ngừng áp dụng* theo `No Hard Delete` cho `US-13`, chuyển nhượng 1 bước, Import Preview 2 bước, ẩn PII với `ACCOUNTANT`, luồng duyệt miễn giảm `US-16`, tách thu hộ tiện ích *Phương án A*, hướng dẫn vận hành phục hồi `PA B` và bộ màn hình Sprint 4).
 - Đã gỡ toàn bộ chi tiết *code-first* (tên biến state React, số dòng code, mốc commit) và chuẩn hóa thuật ngữ SSOT.
+- **Tối ưu [frontend/README.md](../../frontend/README.md) gọn nhẹ chống lỗi thời:** Hiện tệp đang ở trạng thái lỗi thời nặng (ghi `4` vai trò, gán sai tuyến/quyền và bảng màn hình cũ). Yêu cầu `Frontend Developer (TV3, TV4)` chuyển [frontend/README.md](../../frontend/README.md) về bản tối giản (**chỉ giữ cây thư mục theo mục đích, lệnh chạy & liên kết SSOT** — bỏ bảng chi tiết màn hình/route cho tới khi hoàn tất cài đặt toàn bộ Frontend Sprint 1–4).
 
 #### CR-FE-02 — Áp dụng Ma trận Phân quyền 5 Vai trò & Quy tắc Riêng tư `NFR-011` (`US-31`, `US-23`)
 - [frontend/src/types/index.ts](../../frontend/src/types/index.ts): Mở rộng `RoleCode` từ `ADMIN | ACCOUNTANT | TREASURER | RESIDENT` sang **`ADMIN | BQT | ACCOUNTANT | TREASURER | RESIDENT`**.
@@ -74,9 +75,12 @@
 
 ---
 
-### 3. Ngoài phạm vi & Tiêu chuẩn hoàn thành (`DoD`)
+### 3. Ngoài phạm vi, Dung sai Cài đặt & Tiêu chuẩn hoàn thành (`DoD`)
 - **Ngoài phạm vi `v1.0`:** Không tự ý thay đổi [docs/openapi.yaml](../openapi.yaml); toàn bộ `7` hạng mục nợ kỹ thuật hậu Sprint 4 (`v1.1`) tham chiếu tập trung tại [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (`TD-01..TD-07`, bao gồm `PA 3` & `PA B`).
-- **Tiêu chuẩn hoàn thành:** `npx tsc --noEmit` đạt `0` lỗi, `npm run lint` (`oxlint`) đạt `0` errors, không còn route/nút bấm sai thẩm quyền theo Ma trận phân quyền 5 vai trò trong `openapi.yaml`, giữ vững `No Hard Delete` trên UI (`US-13` chỉ có thao tác Ngừng áp dụng), cập nhật đủ `docs/designs/sprint_*/frontend/`, và qua Peer Review (`TV3` $\leftrightarrow$ `TV4`).
+- **Cơ chế Dung sai & Phản hồi ngược khi Cài đặt (*Implementation Tolerance*):**
+  - Tài liệu trong [docs/designs/sprint_1..4/frontend/](../designs/) định hướng cấu trúc màn hình và luồng người dùng theo 4 SSOT; trong lúc lập trình **cho phép linh hoạt** đặt tên file component/page/hook và tách thành phần UI nội bộ miễn bảo đảm đúng luồng nghiệp vụ, ẩn/hiện theo đúng RBAC 5 vai trò và khớp payload/response tại [openapi.yaml](../openapi.yaml).
+  - Nếu trong quá trình tích hợp API thực tế phát hiện bất hợp lý ở cây đặc tả/thiết kế UI hoặc sai lệch hợp đồng, **không xử lý đối phó/gượng ép** mà ghi nhận phản hồi ngược lại cho nhóm để cập nhật đồng bộ tài liệu trước khi chốt.
+- **Tiêu chuẩn hoàn thành:** `npx tsc --noEmit` đạt `0` lỗi, `npm run lint` (`oxlint`) đạt `0` errors, không còn route/nút bấm sai thẩm quyền theo Ma trận phân quyền 5 vai trò trong `openapi.yaml`, giữ vững `No Hard Delete` trên UI (`US-13` chỉ có thao tác Ngừng áp dụng), giữ [frontend/README.md](../../frontend/README.md) ở mức gọn nhẹ, và qua Peer Review (`TV3` $\leftrightarrow$ `TV4`).
 
 ---
 
@@ -97,3 +101,11 @@ Ban hành `CR-FE-01` làm căn cứ trung gian để `Frontend Developer (TV3, T
 
 #### Nội dung mới
 - Cập nhật trạng thái hoàn tất thiết kế giao diện Sprint 1–4 (`v2.0`), bổ sung xác nhận `PA B` trên màn hình sao lưu (`TD-07`), hộp thoại xác nhận `confirm_overpayment`, giữ nguyên quy tắc `No Hard Delete` (`US-13`) và gắn liên kết [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md).
+
+### v1.2
+
+#### Nội dung cũ
+- `CR-FE-01` chưa có cơ chế dung sai/phản hồi ngược khi lập trình giao diện và chưa đưa nhiệm vụ tối ưu [frontend/README.md](../../frontend/README.md) về dạng gọn nhẹ chống lỗi thời.
+
+#### Nội dung mới
+- Bổ sung nhiệm vụ chuyển [frontend/README.md](../../frontend/README.md) về dạng cây thư mục gọn nhẹ cho `TV3/TV4` và quy định **Cơ chế Dung sai & Phản hồi ngược khi Cài đặt** tại Mục 3.
