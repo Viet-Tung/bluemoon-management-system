@@ -1,15 +1,22 @@
--- Chạy bằng psql trên DB PostgreSQL thử nghiệm trống. Các seed tự COMMIT.
+-- Chạy bằng psql trên DB PostgreSQL thử nghiệm trống. Seed demo tự COMMIT.
 \set ON_ERROR_STOP on
 SET plpgsql.check_asserts = on;
 
 \ir ../01_schema.sql
-\ir ../../backend/sql/seed_sprint1_test.sql
-\ir ../../backend/sql/seed_sprint2_test.sql
 \ir ../../backend/sql/seed_demo_data.sql
 
 DO $$
 BEGIN
-    ASSERT (SELECT count(*) FROM apartments) = 100, 'Cần đúng 100 căn sau ba seed';
+    ASSERT (SELECT count(DISTINCT role_id) FROM users WHERE is_active) = 5,
+           'Thiếu tài khoản demo cho một hoặc nhiều vai trò';
+    ASSERT (SELECT count(*) FROM users) = 10, 'Cần 4 tài khoản nhân sự và 6 tài khoản cư dân';
+    ASSERT (SELECT count(*) FROM fee_types) = 8, 'Thiếu loại phí';
+    ASSERT (SELECT count(*) FROM fee_rates) = 9, 'Thiếu lịch sử đơn giá';
+    ASSERT (SELECT count(*) FROM billing_periods) = 3, 'Thiếu kỳ thu';
+    ASSERT (SELECT count(*) FROM invoices) = 6, 'Thiếu giấy báo tháng 9 hoặc tháng 10';
+    ASSERT (SELECT count(*) FROM utility_bills) = 32, 'Thiếu hóa đơn thu hộ';
+    ASSERT (SELECT sum(paid_amount) FROM utility_bills) = 1335000, 'Sai tổng thu hộ';
+    ASSERT (SELECT count(*) FROM apartments) = 100, 'Cần đúng 100 căn sau khi nạp demo';
     ASSERT NOT EXISTS (
         SELECT tower FROM unnest(ARRAY['A','B','C','D','E']) AS t(tower)
         WHERE (SELECT count(*) FROM apartments WHERE left(code, 1) = tower) <> 20

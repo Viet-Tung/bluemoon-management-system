@@ -1,17 +1,21 @@
 -- =====================================================================
 -- DỮ LIỆU MẪU DEMO - Hệ thống Quản lý Chung cư BlueMoon
--- Chạy sau: 01_schema.sql → seed_sprint1_test.sql → seed_sprint2_test.sql
+-- Chạy trực tiếp sau database/01_schema.sql trên DB demo, không cần seed Sprint.
 -- Mật khẩu tất cả tài khoản: BlueMoon@2026
--- Tổng sau 3 seed: 100 căn hộ (20 căn mỗi tòa A–E), 94 hộ gia đình.
--- 4 căn Sprint + 20 căn có kịch bản riêng + 76 căn sinh tại mục 18.
+-- Quy mô: 100 căn hộ (20 căn mỗi tòa A–E), 94 hộ gia đình.
+-- 24 căn có kịch bản riêng + 76 căn sinh tại mục 18.
 -- =====================================================================
 
 BEGIN;
 
 -- =====================================================================
--- 1. CĂN HỘ CÓ KỊCH BẢN RIÊNG (20 căn, 5 tòa A-E, tầng 3-20)
+-- 1. CĂN HỘ CÓ KỊCH BẢN RIÊNG (24 căn, 5 tòa A-E, tầng 3-20)
 -- =====================================================================
 INSERT INTO apartments (code, address, floor, area_m2, status, note) VALUES
+    ('B1204', 'Căn B1204, Chung cư BlueMoon', 12, 85.50, 'ACTIVE', 'Căn góc ban công Đông Nam - Hộ 1 đang ở'),
+    ('A0502', 'Căn A0502, Chung cư BlueMoon',  5, 72.00, 'ACTIVE', 'Căn 2 phòng ngủ - Hộ 2 đang ở'),
+    ('C0901', 'Căn C0901, Chung cư BlueMoon',  9, 64.25, 'ACTIVE', 'Căn hộ trống phục vụ test tạo hộ / chuyển nhượng'),
+    ('D1508', 'Căn D1508, Chung cư BlueMoon', 15, 98.00, 'ACTIVE', 'Căn 3 phòng ngủ tầng 15 - Phục vụ test Sprint 2'),
     ('A0301', 'Căn A0301, Chung cư BlueMoon',  3, 55.00, 'ACTIVE', 'Căn studio 1 phòng ngủ tầng 3'),
     ('A0702', 'Căn A0702, Chung cư BlueMoon',  7, 68.50, 'ACTIVE', 'Căn 2PN hướng Đông'),
     ('A1001', 'Căn A1001, Chung cư BlueMoon', 10, 72.00, 'ACTIVE', 'Căn 2PN ban công rộng'),
@@ -35,9 +39,12 @@ INSERT INTO apartments (code, address, floor, area_m2, status, note) VALUES
 ON CONFLICT (code) DO NOTHING;
 
 -- =====================================================================
--- 2. HỘ GIA ĐÌNH BỔ SUNG (15 hộ mới)
+-- 2. HỘ GIA ĐÌNH (18 hộ có kịch bản riêng)
 -- =====================================================================
 INSERT INTO households (household_code, status, contact_phone, contact_email, note) VALUES
+    ('H-B1204-01', 'ACTIVE', '0934567890', 'tuan.b1204@bluemoon.local', 'Hộ gia đình mẫu căn B1204'),
+    ('H-A0502-01', 'ACTIVE', '0945678901', 'bich.a0502@bluemoon.local', 'Hộ gia đình mẫu căn A0502'),
+    ('H-D1508-01', 'ACTIVE', '0956789012', 'hung.d1508@bluemoon.local', 'Hộ gia đình mẫu căn D1508'),
     ('H-A0301-01', 'ACTIVE', '0971111001', 'hoa0301@bluemoon.local',   'Hộ gia đình căn A0301 - Studio'),
     ('H-A0702-01', 'ACTIVE', '0971111002', 'long0702@bluemoon.local',  'Hộ gia đình căn A0702'),
     ('H-A1001-01', 'ACTIVE', '0971111003', 'mai1001@bluemoon.local',   'Hộ gia đình căn A1001'),
@@ -61,6 +68,9 @@ ON CONFLICT (household_code) DO NOTHING;
 INSERT INTO apartment_occupancies (apartment_id, household_id, start_date, end_date)
 SELECT a.id, h.id, start_dt::date, NULL
 FROM (VALUES
+    ('B1204', 'H-B1204-01', '2026-01-01'),
+    ('A0502', 'H-A0502-01', '2026-01-01'),
+    ('D1508', 'H-D1508-01', '2026-01-01'),
     ('A0301', 'H-A0301-01', '2025-06-01'),
     ('A0702', 'H-A0702-01', '2025-03-15'),
     ('A1001', 'H-A1001-01', '2025-01-01'),
@@ -85,8 +95,27 @@ WHERE NOT EXISTS (
 );
 
 -- =====================================================================
--- 4. NHÂN KHẨU (~40 người, đa dạng quan hệ, giới tính, tuổi)
+-- 4. NHÂN KHẨU (45 người thuộc 18 hộ)
 -- =====================================================================
+
+INSERT INTO residents (household_id, full_name, date_of_birth, gender, cccd, phone, email, relationship_to_head, is_head)
+SELECT h.id, t.full_name, t.dob, t.gender, t.cccd, t.phone, t.email, t.relation, t.is_head
+FROM (VALUES
+    ('H-B1204-01', 'Phạm Minh Tuấn', DATE '1988-04-12', 'NAM', '001088001204', '0934567890', 'tuan.b1204@bluemoon.local', 'Chủ hộ', true),
+    ('H-A0502-01', 'Nguyễn Thị Bích', DATE '1990-08-20', 'NU', '001190000502', '0945678901', 'bich.a0502@bluemoon.local', 'Chủ hộ', true),
+    ('H-B1204-01', 'Lê Thị Hương', DATE '1990-07-15', 'NU', '001190001205', '0934567891', 'huong.b1204@bluemoon.local', 'Vợ', false),
+    ('H-B1204-01', 'Phạm Gia Bảo', DATE '2018-09-02', 'NAM', NULL, NULL, NULL, 'Con', false),
+    ('H-A0502-01', 'Nguyễn Thảo Vy', DATE '2004-11-10', 'NU', '001304000503', '0945678902', NULL, 'Con', false),
+    ('H-D1508-01', 'Đỗ Mạnh Hùng', DATE '1985-03-22', 'NAM', '001085001508', '0956789012', 'hung.d1508@bluemoon.local', 'Chủ hộ', true),
+    ('H-D1508-01', 'Đỗ Minh Anh', DATE '2016-05-19', 'NU', NULL, NULL, NULL, 'Con', false)
+) AS t(hh_code, full_name, dob, gender, cccd, phone, email, relation, is_head)
+JOIN households h ON h.household_code = t.hh_code
+WHERE NOT EXISTS (
+    SELECT FROM residents r WHERE NOT r.is_deleted AND (
+        r.cccd = t.cccd OR (t.cccd IS NULL AND r.household_id = h.id
+            AND r.full_name = t.full_name AND r.date_of_birth = t.dob)
+    )
+);
 
 -- H-A0301-01: Chị Hoa sống một mình (studio)
 INSERT INTO residents (household_id, full_name, date_of_birth, gender, cccd, phone, email, relationship_to_head, is_head, residence_status)
@@ -294,73 +323,90 @@ FROM households h WHERE h.household_code = 'H-E1001-01'
 AND NOT EXISTS (SELECT 1 FROM residents r WHERE r.cccd = '001155010006' AND NOT r.is_deleted);
 
 -- =====================================================================
--- 5. TÀI KHOẢN CƯ DÂN BỔ SUNG (thêm 5 tài khoản cư dân mới)
+-- 5. TÀI KHOẢN DEMO (5 vai trò)
 -- =====================================================================
--- Password hash (Bcrypt rounds=12): BlueMoon@2026
 INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
-SELECT 'cudan_a0301', '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
-       'Trần Thị Hoa', 'hoa0301@bluemoon.local', '0971111001', r.id, h.id, true, false
-FROM roles r JOIN households h ON h.household_code = 'H-A0301-01' WHERE r.code = 'RESIDENT'
-ON CONFLICT (lower(username)) DO NOTHING;
-
-INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
-SELECT 'cudan_a1503', '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
-       'Vũ Mạnh Đức', 'duc1503@bluemoon.local', '0971111004', r.id, h.id, true, false
-FROM roles r JOIN households h ON h.household_code = 'H-A1503-01' WHERE r.code = 'RESIDENT'
-ON CONFLICT (lower(username)) DO NOTHING;
-
-INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
-SELECT 'cudan_b1402', '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
-       'Trương Minh Khoa', 'khoa1402@bluemoon.local', '0971111008', r.id, h.id, true, false
-FROM roles r JOIN households h ON h.household_code = 'H-B1402-01' WHERE r.code = 'RESIDENT'
-ON CONFLICT (lower(username)) DO NOTHING;
-
-INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
-SELECT 'cudan_c1201', '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
-       'Trần Thanh Nam', 'nam1201@bluemoon.local', '0971111011', r.id, h.id, true, false
-FROM roles r JOIN households h ON h.household_code = 'H-C1201-01' WHERE r.code = 'RESIDENT'
-ON CONFLICT (lower(username)) DO NOTHING;
-
-INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
-SELECT 'cudan_e1001', '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
-       'Lý Minh Quang', 'quang1001@bluemoon.local', '0971111015', r.id, h.id, true, false
-FROM roles r JOIN households h ON h.household_code = 'H-E1001-01' WHERE r.code = 'RESIDENT'
+SELECT t.username, '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
+       t.full_name, t.email, t.phone, r.id, h.id, true, false
+FROM (VALUES
+    ('admin_bqt', 'ADMIN', 'Nguyễn Văn Quản Trị', 'admin@bluemoon.local', '0901234567', NULL),
+    ('bqt_01', 'BQT', 'Ban quản trị tòa nhà', 'bqt@bluemoon.local', '0901234568', NULL),
+    ('ketoan_01', 'ACCOUNTANT', 'Trần Thị Thu Trang', 'ketoan@bluemoon.local', '0912345678', NULL),
+    ('thuquy_01', 'TREASURER', 'Lê Hoàng Nam', 'thuquy@bluemoon.local', '0923456789', NULL),
+    ('cudan_b1204', 'RESIDENT', 'Phạm Minh Tuấn', 'tuan.b1204@bluemoon.local', '0934567890', 'H-B1204-01'),
+    ('cudan_a0301', 'RESIDENT', 'Trần Thị Hoa', 'hoa0301@bluemoon.local', '0971111001', 'H-A0301-01'),
+    ('cudan_a1503', 'RESIDENT', 'Vũ Mạnh Đức', 'duc1503@bluemoon.local', '0971111004', 'H-A1503-01'),
+    ('cudan_b1402', 'RESIDENT', 'Trương Minh Khoa', 'khoa1402@bluemoon.local', '0971111008', 'H-B1402-01'),
+    ('cudan_c1201', 'RESIDENT', 'Trần Thanh Nam', 'nam1201@bluemoon.local', '0971111011', 'H-C1201-01'),
+    ('cudan_e1001', 'RESIDENT', 'Lý Minh Quang', 'quang1001@bluemoon.local', '0971111015', 'H-E1001-01')
+) AS t(username, role_code, full_name, email, phone, hh_code)
+JOIN roles r ON r.code = t.role_code
+LEFT JOIN households h ON h.household_code = t.hh_code
 ON CONFLICT (lower(username)) DO NOTHING;
 
 -- =====================================================================
--- 6. KHOẢN THU BỔ SUNG (thêm ô tô, xe đạp, nước, phí đỗ xe)
+-- 6. NHÀ CUNG CẤP, KHOẢN THU VÀ LỊCH SỬ ĐƠN GIÁ
 -- =====================================================================
-INSERT INTO fee_types (code, name, fee_group, calc_method, unit_label, vehicle_type, is_pass_through, cycle, due_day, status, description, created_by)
-SELECT 'PHI_GUI_OTO', 'Phí gửi ô tô', 'PARKING', 'PER_VEHICLE', 'xe', 'CAR', false, 'MONTHLY', 15, 'ACTIVE', 'Phí trông giữ ô tô theo tháng', u.id
-FROM users u WHERE lower(u.username) = 'ketoan_01' ON CONFLICT (code) DO NOTHING;
+INSERT INTO service_providers (name, service_type, contact)
+SELECT t.* FROM (VALUES
+    ('EVN Hà Nội', 'ELECTRIC', '19001288'),
+    ('Nước sạch Viwaco', 'WATER', '19002929')
+) AS t(name, service_type, contact)
+WHERE NOT EXISTS (SELECT FROM service_providers sp WHERE sp.name = t.name);
 
-INSERT INTO fee_types (code, name, fee_group, calc_method, unit_label, vehicle_type, is_pass_through, cycle, due_day, status, description, created_by)
-SELECT 'PHI_GUI_XEDAP', 'Phí gửi xe đạp', 'PARKING', 'PER_VEHICLE', 'xe', 'BICYCLE', false, 'MONTHLY', 15, 'ACTIVE', 'Phí trông giữ xe đạp theo tháng', u.id
-FROM users u WHERE lower(u.username) = 'ketoan_01' ON CONFLICT (code) DO NOTHING;
+INSERT INTO fee_types (code, name, fee_group, calc_method, unit_label, vehicle_type,
+                       is_pass_through, provider_id, due_day, description, created_by)
+SELECT t.code, t.name, t.fee_group, t.method, t.unit, t.vehicle_type,
+       t.provider IS NOT NULL, sp.id, 15, t.description, u.id
+FROM (VALUES
+    ('PHI_QUAN_LY', 'Phí quản lý vận hành chung cư', 'MANAGEMENT', 'PER_M2', 'm2', NULL, NULL, 'Phí quản lý tính theo m2 diện tích căn hộ'),
+    ('PHI_GUI_XEMAY', 'Phí gửi xe máy', 'PARKING', 'PER_VEHICLE', 'xe', 'MOTORBIKE', NULL, 'Phí trông giữ xe máy theo tháng'),
+    ('PHI_VE_SINH', 'Phí vệ sinh môi trường', 'OTHER', 'PER_HOUSEHOLD', 'hộ', NULL, NULL, 'Phí thu gom rác sinh hoạt cố định theo hộ'),
+    ('PHI_GUI_OTO', 'Phí gửi xe ô tô', 'PARKING', 'PER_VEHICLE', 'xe', 'CAR', NULL, 'Phí trông giữ xe ô tô theo tháng'),
+    ('PHI_GUI_XEDAP', 'Phí gửi xe đạp', 'PARKING', 'PER_VEHICLE', 'xe', 'BICYCLE', NULL, 'Phí trông giữ xe đạp theo tháng'),
+    ('TIEN_DIEN', 'Tiền điện sinh hoạt', 'UTILITY', 'METERED', 'kWh', NULL, 'EVN Hà Nội', 'Thu hộ tiền điện theo chỉ số công tơ'),
+    ('TIEN_NUOC', 'Tiền nước sinh hoạt', 'UTILITY', 'METERED', 'm3', NULL, 'Nước sạch Viwaco', 'Thu hộ tiền nước theo đồng hồ nước'),
+    ('PHI_DICH_VU', 'Phí dịch vụ chung', 'OTHER', 'PER_HOUSEHOLD', 'hộ', NULL, NULL, 'Phí dịch vụ tiện ích chung (thang máy, bảo vệ, cảnh quan)')
+) AS t(code, name, fee_group, method, unit, vehicle_type, provider, description)
+JOIN users u ON lower(u.username) = 'ketoan_01'
+LEFT JOIN service_providers sp ON sp.name = t.provider
+ON CONFLICT (code) DO NOTHING;
 
-INSERT INTO fee_types (code, name, fee_group, calc_method, unit_label, vehicle_type, is_pass_through, cycle, due_day, status, description, created_by)
-SELECT 'PHI_DICH_VU', 'Phí dịch vụ chung', 'OTHER', 'PER_HOUSEHOLD', 'hộ', NULL, false, 'MONTHLY', 15, 'ACTIVE', 'Phí dịch vụ tiện ích chung (thang máy, bảo vệ, cảnh quan)', u.id
-FROM users u WHERE lower(u.username) = 'ketoan_01' ON CONFLICT (code) DO NOTHING;
-
--- Đơn giá bổ sung
 INSERT INTO fee_rates (fee_type_id, unit_price, effective_from, effective_to, created_by)
-SELECT ft.id, 1200000.00, DATE '2026-01-01', NULL, u.id
-FROM fee_types ft, users u WHERE ft.code = 'PHI_GUI_OTO' AND lower(u.username) = 'ketoan_01'
-AND NOT EXISTS (SELECT 1 FROM fee_rates fr WHERE fr.fee_type_id = ft.id AND fr.effective_to IS NULL);
-
-INSERT INTO fee_rates (fee_type_id, unit_price, effective_from, effective_to, created_by)
-SELECT ft.id, 20000.00, DATE '2026-01-01', NULL, u.id
-FROM fee_types ft, users u WHERE ft.code = 'PHI_GUI_XEDAP' AND lower(u.username) = 'ketoan_01'
-AND NOT EXISTS (SELECT 1 FROM fee_rates fr WHERE fr.fee_type_id = ft.id AND fr.effective_to IS NULL);
-
-INSERT INTO fee_rates (fee_type_id, unit_price, effective_from, effective_to, created_by)
-SELECT ft.id, 150000.00, DATE '2026-01-01', NULL, u.id
-FROM fee_types ft, users u WHERE ft.code = 'PHI_DICH_VU' AND lower(u.username) = 'ketoan_01'
-AND NOT EXISTS (SELECT 1 FROM fee_rates fr WHERE fr.fee_type_id = ft.id AND fr.effective_to IS NULL);
+SELECT ft.id, t.price, t.start_dt, t.end_dt, u.id
+FROM (VALUES
+    ('PHI_QUAN_LY', 7000, DATE '2026-01-01', NULL),
+    ('PHI_GUI_XEMAY', 70000, DATE '2026-01-01', NULL),
+    ('PHI_VE_SINH', 30000, DATE '2026-01-01', NULL),
+    ('PHI_GUI_OTO', 1200000, DATE '2026-01-01', DATE '2026-06-30'),
+    ('PHI_GUI_OTO', 1500000, DATE '2026-07-01', NULL),
+    ('PHI_GUI_XEDAP', 20000, DATE '2026-01-01', NULL),
+    ('TIEN_DIEN', 3000, DATE '2026-01-01', NULL),
+    ('TIEN_NUOC', 12000, DATE '2026-01-01', NULL),
+    ('PHI_DICH_VU', 150000, DATE '2026-01-01', NULL)
+) AS t(code, price, start_dt, end_dt)
+JOIN fee_types ft ON ft.code = t.code
+JOIN users u ON lower(u.username) = 'ketoan_01'
+ON CONFLICT DO NOTHING;
 
 -- =====================================================================
 -- 7. PHƯƠNG TIỆN (đăng ký xe cho các hộ)
 -- =====================================================================
+INSERT INTO vehicles (household_id, plate_number, vehicle_type, brand, color, status, registered_date, unregistered_date)
+SELECT h.id, t.plate, t.vtype, t.brand, t.color, t.status, t.reg_date, t.end_date
+FROM (VALUES
+    ('H-B1204-01', '29B1-12345', 'MOTORBIKE', 'Honda Vision', 'Đen', 'ACTIVE', DATE '2026-01-10', NULL),
+    ('H-B1204-01', '29B1-67890', 'MOTORBIKE', 'Yamaha Grande', 'Trắng', 'ACTIVE', DATE '2026-02-01', NULL),
+    ('H-B1204-01', '30A-55588', 'CAR', 'Mazda CX-5', 'Đỏ', 'ACTIVE', DATE '2026-01-15', NULL),
+    ('H-B1204-01', '29B1-00001', 'MOTORBIKE', 'Honda Wave', 'Xanh', 'INACTIVE', DATE '2026-01-05', DATE '2026-03-01'),
+    ('H-A0502-01', '29C1-22233', 'MOTORBIKE', 'Honda Lead', 'Bạc', 'ACTIVE', DATE '2026-01-20', NULL),
+    ('H-A0502-01', 'XD-A0502-01', 'BICYCLE', 'Giant ATX', 'Xanh dương', 'ACTIVE', DATE '2026-02-10', NULL),
+    ('H-D1508-01', '30H-99900', 'CAR', 'Toyota Camry', 'Đen', 'ACTIVE', DATE '2026-03-01', NULL),
+    ('H-D1508-01', 'XD-D1508-01', 'BICYCLE', 'Thống Nhất', 'Trắng', 'ACTIVE', DATE '2026-03-05', NULL)
+) AS t(hh_code, plate, vtype, brand, color, status, reg_date, end_date)
+JOIN households h ON h.household_code = t.hh_code
+WHERE NOT EXISTS (SELECT FROM vehicles v WHERE v.plate_number = t.plate);
+
 INSERT INTO vehicles (household_id, plate_number, vehicle_type, brand, color, status, registered_date)
 SELECT h.id, plate, vtype, brand, color, 'ACTIVE', reg_date::date
 FROM (VALUES
@@ -397,6 +443,24 @@ WHERE NOT EXISTS (SELECT 1 FROM vehicles v WHERE v.plate_number = t.plate);
 -- =====================================================================
 -- 8. MIỄN GIẢM PHÍ MẪU (fee_exemptions)
 -- =====================================================================
+INSERT INTO fee_exemptions (household_id, fee_type_id, discount_type, discount_value, reason, decision_no, approved_by, valid_from, valid_to, status)
+SELECT h.id, ft.id, 'PERCENT', 50.00, 'Gia đình chính sách giảm 50% phí quản lý', 'QD-MG-2026-01', u.id, DATE '2026-01-01', NULL, 'ACTIVE'
+FROM households h, fee_types ft, users u
+WHERE h.household_code = 'H-B1204-01' AND ft.code = 'PHI_QUAN_LY' AND lower(u.username) = 'bqt_01'
+  AND NOT EXISTS (SELECT 1 FROM fee_exemptions fe WHERE fe.decision_no = 'QD-MG-2026-01');
+
+INSERT INTO fee_exemptions (household_id, fee_type_id, discount_type, discount_value, reason, decision_no, approved_by, valid_from, valid_to, status)
+SELECT h.id, ft.id, 'AMOUNT', 20000.00, 'Hỗ trợ giảm phí vệ sinh hàng tháng', 'QD-MG-2026-02', u.id, DATE '2026-01-01', NULL, 'ACTIVE'
+FROM households h, fee_types ft, users u
+WHERE h.household_code = 'H-A0502-01' AND ft.code = 'PHI_VE_SINH' AND lower(u.username) = 'bqt_01'
+  AND NOT EXISTS (SELECT 1 FROM fee_exemptions fe WHERE fe.decision_no = 'QD-MG-2026-02');
+
+INSERT INTO fee_exemptions (household_id, fee_type_id, discount_type, discount_value, reason, decision_no, approved_by, valid_from, valid_to, status)
+SELECT h.id, ft.id, 'PERCENT', 100.00, 'Miễn phí vệ sinh giai đoạn đầu nhận nhà (đã thu hồi)', 'QD-MG-2026-03', u.id, DATE '2026-01-01', DATE '2026-05-31', 'REVOKED'
+FROM households h, fee_types ft, users u
+WHERE h.household_code = 'H-D1508-01' AND ft.code = 'PHI_VE_SINH' AND lower(u.username) = 'bqt_01'
+  AND NOT EXISTS (SELECT 1 FROM fee_exemptions fe WHERE fe.decision_no = 'QD-MG-2026-03');
+
 -- Hộ chị Lan (C0401) - mẹ đơn thân, giảm 50% phí quản lý
 INSERT INTO fee_exemptions (household_id, fee_type_id, discount_type, discount_value, reason, decision_no, approved_by, valid_from, valid_to, status)
 SELECT h.id, ft.id, 'PERCENT', 50.00, 'Hộ nghèo - mẹ đơn thân nuôi con nhỏ', 'QD-2026-001', u.id, DATE '2026-01-01', DATE '2026-12-31', 'ACTIVE'
@@ -486,8 +550,14 @@ AND NOT EXISTS (
 );
 
 -- =====================================================================
--- 11. KỲ THU THÁNG 10/2026 (OPEN) + 11/2026 (DRAFT)
+-- 11. KỲ THU THÁNG 09 (CLOSED), 10 (OPEN) VÀ 11/2026 (DRAFT)
 -- =====================================================================
+INSERT INTO billing_periods (period_month, name, due_date, status, generated_at, closed_at, created_by)
+SELECT DATE '2026-09-01', 'Kỳ thu phí tháng 09/2026', DATE '2026-09-20', 'CLOSED',
+       TIMESTAMPTZ '2026-09-02 09:00:00+07', TIMESTAMPTZ '2026-09-25 17:00:00+07', u.id
+FROM users u WHERE lower(u.username) = 'ketoan_01'
+ON CONFLICT (period_month) DO NOTHING;
+
 INSERT INTO billing_periods (period_month, name, due_date, status, generated_at, created_by)
 SELECT DATE '2026-10-01', 'Kỳ thu phí tháng 10/2026', DATE '2026-10-20', 'OPEN',
        TIMESTAMPTZ '2026-10-02 09:00:00+07', u.id
@@ -500,8 +570,16 @@ FROM users u WHERE lower(u.username) = 'ketoan_01'
 ON CONFLICT (period_month) DO NOTHING;
 
 -- =====================================================================
--- 12. CHỈ SỐ ĐIỆN NƯỚC KỲ 10/2026
+-- 12. CHỈ SỐ VÀ HÓA ĐƠN ĐIỆN NƯỚC THÁNG 09 VÀ 10/2026
 -- =====================================================================
+INSERT INTO utility_readings (household_id, fee_type_id, provider_id, billing_month, previous_index, current_index, unit_price, amount, recorded_by)
+SELECT h.id, ft.id, ft.provider_id, DATE '2026-09-01', t.prev_idx, t.curr_idx, 3000, (t.curr_idx - t.prev_idx) * 3000, u.id
+FROM (VALUES ('H-B1204-01', 1000, 1150), ('H-A0502-01', 500, 620)) AS t(hh_code, prev_idx, curr_idx)
+JOIN households h ON h.household_code = t.hh_code
+JOIN fee_types ft ON ft.code = 'TIEN_DIEN'
+JOIN users u ON lower(u.username) = 'ketoan_01'
+ON CONFLICT (household_id, fee_type_id, billing_month) DO NOTHING;
+
 -- Điện kỳ 10/2026 cho các hộ mới
 INSERT INTO utility_readings (household_id, fee_type_id, provider_id, billing_month, previous_index, current_index, unit_price, amount, recorded_by)
 SELECT h.id, ft.id, ft.provider_id, DATE '2026-10-01', prev_idx, curr_idx, 3000.00, (curr_idx - prev_idx) * 3000.00, u.id
@@ -557,12 +635,40 @@ ON CONFLICT (household_id, fee_type_id, billing_month) DO NOTHING;
 INSERT INTO utility_bills (household_id, provider_id, fee_type_id, service_type, billing_month, reading_id, amount)
 SELECT r.household_id, r.provider_id, r.fee_type_id, sp.service_type, r.billing_month, r.id, r.amount
 FROM utility_readings r JOIN service_providers sp ON sp.id = r.provider_id
-WHERE r.billing_month = DATE '2026-10-01'
+WHERE r.billing_month IN (DATE '2026-09-01', DATE '2026-10-01')
 ON CONFLICT DO NOTHING;
 
 -- =====================================================================
--- 13. GIẤY BÁO (invoices) KỲ 10/2026 cho 5 hộ mẫu
+-- 13. GIẤY BÁO (invoices) THÁNG 09 VÀ 10/2026
 -- =====================================================================
+
+-- Giấy báo kỳ 09/2026 cho H-A0502-01 (UNPAID -> để test cộng dồn previous_debt khi chạy kỳ mới)
+-- Căn A0502: 72m2 * 7000 = 504000 (PHI_QUAN_LY) + 30000 - 20000 = 10000 (PHI_VE_SINH)
+-- Tổng fee_amount = 534000, discount_amount = 20000, total_due = 514000
+INSERT INTO invoices (billing_period_id, household_id, apartment_id, apartment_area, fee_amount, discount_amount, previous_debt, credit_applied, total_due, paid_amount, status)
+SELECT bp.id, h.id, a.id, a.area_m2, 534000.00, 20000.00, 0.00, 0.00, 514000.00, 0.00, 'UNPAID'
+FROM billing_periods bp
+JOIN households h ON h.household_code = 'H-A0502-01'
+JOIN apartment_occupancies ao ON ao.household_id = h.id AND ao.end_date IS NULL
+JOIN apartments a ON a.id = ao.apartment_id
+WHERE bp.period_month = DATE '2026-09-01'
+ON CONFLICT (billing_period_id, household_id) DO NOTHING;
+
+INSERT INTO invoice_items (invoice_id, fee_type_id, quantity, unit_price, gross_amount, discount_amount, net_amount, paid_amount, description)
+SELECT inv.id, ft.id, 72.000, 7000.00, 504000.00, 0.00, 504000.00, 0.00, '72 m² × 7.000 đ'
+FROM invoices inv
+JOIN billing_periods bp ON bp.id = inv.billing_period_id AND bp.period_month = DATE '2026-09-01'
+JOIN households h ON h.id = inv.household_id AND h.household_code = 'H-A0502-01'
+JOIN fee_types ft ON ft.code = 'PHI_QUAN_LY'
+ON CONFLICT (invoice_id, fee_type_id) DO NOTHING;
+
+INSERT INTO invoice_items (invoice_id, fee_type_id, quantity, unit_price, gross_amount, discount_amount, net_amount, paid_amount, description)
+SELECT inv.id, ft.id, 1.000, 30000.00, 30000.00, 20000.00, 10000.00, 0.00, '1 hộ × 30.000 đ (giảm 20.000 đ)'
+FROM invoices inv
+JOIN billing_periods bp ON bp.id = inv.billing_period_id AND bp.period_month = DATE '2026-09-01'
+JOIN households h ON h.id = inv.household_id AND h.household_code = 'H-A0502-01'
+JOIN fee_types ft ON ft.code = 'PHI_VE_SINH'
+ON CONFLICT (invoice_id, fee_type_id) DO NOTHING;
 
 -- Hộ H-A0301-01: 55m2 × 7000 = 385000 (QL) + 30000 (VS) + 150000-20000=130000 (DV) + 70000 (xe máy)
 -- fee_amount = 635000, discount_amount = 20000, total_due = 615000
@@ -853,7 +959,7 @@ FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM backup_jobs b WHERE b.file_path = t.file_path);
 
 -- 18. Bổ sung căn số 05 từ tầng 3 đến 17. Tòa D có thêm tầng 18
--- vì các seed trước chỉ có 4 căn tòa D và 5 căn ở mỗi tòa còn lại.
+-- vì mục 1 có 4 căn tòa D và 5 căn ở mỗi tòa còn lại.
 -- Chỉ gán hộ và chủ hộ cho căn vừa tạo để giữ nguyên dữ liệu khi chạy lại.
 WITH units AS (
     SELECT tower || lpad(level_no::text, 2, '0') || '05' AS code,

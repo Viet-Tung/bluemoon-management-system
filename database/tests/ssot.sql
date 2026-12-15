@@ -1,4 +1,4 @@
--- Chạy trên DB thử nghiệm sau seed_sprint1_test và seed_sprint2_test.
+-- Chạy trên DB thử nghiệm sau seed_demo_data hoặc sau cả hai seed Sprint.
 BEGIN;
 DO $$
 DECLARE
