@@ -127,8 +127,13 @@ CREATE TABLE backup_policies (
 
 CREATE TABLE backup_jobs (                        -- US-45 / EP-08: Quản lý lịch sử sao lưu CSDL
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    job_type     text NOT NULL DEFAULT 'BACKUP' CHECK (job_type IN ('BACKUP','RESTORE')),
+    trigger_type text NOT NULL DEFAULT 'MANUAL' CHECK (trigger_type IN ('MANUAL','SCHEDULED')),
+    source_backup_id bigint REFERENCES backup_jobs(id) ON DELETE SET NULL,
+    storage_location text,
+    expires_at   timestamptz,
     status       text NOT NULL DEFAULT 'QUEUED' CHECK (status IN ('QUEUED','RUNNING','SUCCEEDED','FAILED')),
-    requested_by bigint REFERENCES users(id),     -- NULL = cronjob tự động (02:00 sáng hàng ngày)
+    requested_by bigint REFERENCES users(id),     -- NULL nếu chạy ngoài tài khoản ứng dụng
     requested_at timestamptz NOT NULL DEFAULT now(),
     finished_at  timestamptz,
     size_bytes   bigint CHECK (size_bytes IS NULL OR size_bytes >= 0),
@@ -188,6 +193,8 @@ CREATE TABLE residents (                          -- nhân khẩu thường trú
     cccd                  text,                    -- AC-05.3: cho phép trống nếu < 14 tuổi (kiểm ở tầng ứng dụng)
     phone                 text,
     email                 text,
+    no_cccd_reason        text,
+    permanent_address     text,
     relationship_to_head  text,                    -- Quan hệ với chủ hộ
     is_head               boolean NOT NULL DEFAULT false,
     residence_status      text NOT NULL DEFAULT 'THUONG_TRU'
@@ -296,7 +303,7 @@ CREATE TABLE service_providers (                  -- Nhà cung cấp điện/nư
     is_active     boolean NOT NULL DEFAULT true
 );
 
-CREATE TABLE fee_types (                          -- Khoản thu BẮT BUỘC (US-12/13). Quỹ tự nguyện nằm riêng (US-40)
+CREATE TABLE fee_types (                          -- Danh mục khoản thu (US-12/13). Ghi nhận đóng góp qua quỹ (US-40)
     id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     code             text NOT NULL UNIQUE,
     name             text NOT NULL,
@@ -304,6 +311,7 @@ CREATE TABLE fee_types (                          -- Khoản thu BẮT BUỘC (U
     calc_method      text NOT NULL CHECK (calc_method IN ('PER_M2','PER_HOUSEHOLD','PER_PERSON','PER_VEHICLE','METERED')),
     unit_label       text NOT NULL,                -- m2, hộ, người, xe, kWh, m3...
     vehicle_type     text CHECK (vehicle_type IN ('MOTORBIKE','CAR','BICYCLE')),   -- cho khoản PER_VEHICLE
+    is_mandatory     boolean NOT NULL DEFAULT true,
     is_pass_through  boolean NOT NULL DEFAULT false,   -- thu hộ: không gộp vào công nợ phí quản lý (AC-39.1)
     provider_id      bigint REFERENCES service_providers(id),
     cycle            text NOT NULL DEFAULT 'MONTHLY' CHECK (cycle IN ('MONTHLY','QUARTERLY','YEARLY')),
@@ -382,7 +390,8 @@ CREATE TABLE billing_periods (                    -- Kỳ thu (US-17)
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     period_month  date NOT NULL UNIQUE CHECK (EXTRACT(day FROM period_month) = 1),   -- ngày 1 của tháng
     name          text NOT NULL,
-    due_date      date,
+    cycle         text NOT NULL DEFAULT 'MONTHLY' CHECK (cycle IN ('MONTHLY','QUARTERLY','YEARLY')),
+    due_date      date NOT NULL,
     status        text NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','OPEN','CLOSED')),
     generated_at  timestamptz,
     closed_at     timestamptz,
@@ -528,7 +537,9 @@ CREATE TABLE utility_subscriptions (
     monthly_fee numeric(14,2) NOT NULL CHECK (monthly_fee >= 0),
     effective_from date NOT NULL,
     status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    created_by bigint REFERENCES users(id),
     created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (household_id, provider_id, fee_type_id, effective_from)
 );
 
@@ -541,15 +552,47 @@ CREATE TABLE utility_bills (
     billing_month date NOT NULL CHECK (EXTRACT(day FROM billing_month) = 1),
     reading_id bigint UNIQUE REFERENCES utility_readings(id),
     subscription_id bigint REFERENCES utility_subscriptions(id),
+    package_name text,
+    consumption numeric(12,2) CHECK (consumption >= 0),
+    tier_breakdown jsonb CHECK (jsonb_typeof(tier_breakdown) = 'array' AND tier_breakdown <> '[]'::jsonb),
     amount numeric(14,2) NOT NULL CHECK (amount >= 0),
     paid_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK (paid_amount BETWEEN 0 AND amount),
     status text NOT NULL DEFAULT 'UNPAID' CHECK (status IN ('UNPAID','PARTIAL','PAID')),
     due_date date,
     created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (household_id, provider_id, fee_type_id, billing_month),
     CHECK (num_nonnulls(reading_id, subscription_id) <= 1)
 );
 CREATE INDEX ix_utility_bills_provider_month ON utility_bills (provider_id, billing_month);
+
+-- Chụp dữ liệu khi lập hóa đơn. Thanh toán và sửa nguồn không làm đổi bản đã lập.
+CREATE FUNCTION snapshot_utility_bill() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.reading_id IS NOT NULL THEN
+        SELECT r.consumption, r.tier_breakdown INTO NEW.consumption, NEW.tier_breakdown
+        FROM utility_readings r
+        WHERE r.id = NEW.reading_id AND r.household_id = NEW.household_id
+          AND r.fee_type_id = NEW.fee_type_id AND r.billing_month = NEW.billing_month
+          AND (r.provider_id IS NULL OR r.provider_id = NEW.provider_id);
+        NEW.package_name := NULL;
+    ELSIF NEW.subscription_id IS NOT NULL THEN
+        SELECT s.package_name INTO NEW.package_name
+        FROM utility_subscriptions s
+        WHERE s.id = NEW.subscription_id AND s.household_id = NEW.household_id
+          AND s.fee_type_id = NEW.fee_type_id AND s.provider_id = NEW.provider_id;
+        NEW.consumption := NULL;
+        NEW.tier_breakdown := NULL;
+    ELSE
+        RETURN NEW;
+    END IF;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Nguồn dữ liệu không khớp hóa đơn thu hộ' USING ERRCODE = '23503';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_utility_bill_snapshot BEFORE INSERT ON utility_bills
+    FOR EACH ROW EXECUTE FUNCTION snapshot_utility_bill();
 
 CREATE TABLE utility_payments (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -657,9 +700,13 @@ CREATE TRIGGER trg_utility_cancel BEFORE UPDATE ON utility_payments
 
 -- Dòng thu hộ cũ có thể còn trên bản gốc để kiểm toán. Chặn phát sinh mới.
 CREATE FUNCTION check_fee_channel() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE pass_through boolean;
+DECLARE mandatory boolean; pass_through boolean;
 BEGIN
-    SELECT is_pass_through INTO STRICT pass_through FROM fee_types WHERE id = NEW.fee_type_id;
+    SELECT is_mandatory, is_pass_through INTO STRICT mandatory, pass_through
+    FROM fee_types WHERE id = NEW.fee_type_id;
+    IF NOT mandatory THEN
+        RAISE EXCEPTION 'Khoản tự nguyện % phải ghi nhận qua quỹ', NEW.fee_type_id;
+    END IF;
     IF pass_through <> (TG_TABLE_NAME <> 'invoice_items') THEN
         RAISE EXCEPTION 'Khoản phí % sai luồng thu tại %', NEW.fee_type_id, TG_TABLE_NAME;
     END IF;
@@ -813,7 +860,7 @@ SELECT i.household_id,
        COUNT(DISTINCT i.billing_period_id) FILTER (WHERE ii.net_amount - ii.credit_applied > ii.paid_amount) AS unpaid_periods
 FROM invoices i
 JOIN invoice_items ii ON ii.invoice_id = i.id
-JOIN fee_types ft ON ft.id = ii.fee_type_id AND NOT ft.is_pass_through
+JOIN fee_types ft ON ft.id = ii.fee_type_id AND ft.is_mandatory AND NOT ft.is_pass_through
 GROUP BY i.household_id
 HAVING SUM(ii.net_amount - ii.credit_applied - ii.paid_amount) > 0;
 
@@ -852,7 +899,7 @@ LEFT JOIN LATERAL (
     JOIN payments p ON p.id = pa.payment_id AND p.status = 'VALID'
     WHERE pa.invoice_item_id = ii.id
 ) pd ON true
-WHERE NOT ft.is_pass_through
+WHERE ft.is_mandatory AND NOT ft.is_pass_through
 GROUP BY bp.id, bp.period_month, ft.id, ft.code, ft.name, ft.fee_group;
 
 -- =====================================================================

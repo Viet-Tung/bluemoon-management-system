@@ -89,6 +89,7 @@ erDiagram
     households ||--o{ utility_readings : meters
     service_providers |o--o{ utility_readings : provides
     fee_types ||--o{ utility_readings : measures
+    users |o--o{ utility_subscriptions : creates
     households ||--o{ utility_subscriptions : subscribes
     service_providers ||--o{ utility_subscriptions : offers
     fee_types ||--o{ utility_subscriptions : prices
@@ -161,7 +162,8 @@ Trước phục hồi, dừng cấp số và lưu kết quả `sync_document_cou
 
 #### 6. `backup_jobs` (Lịch sử sao lưu CSDL)
 * Phục vụ API giám sát sao lưu `US-45` cho Quản trị viên.
-* **Cột chính:** `id` (bigint, PK), `status` (text: `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`), `requested_by` (bigint, FK $\rightarrow$ `users.id`, NULL nếu cronjob tự động lúc 02:00 sáng), `requested_at`, `finished_at`, `size_bytes`, `file_path`, `error_message`.
+* **Cột chính:** `id` (bigint, PK), `status` (text: `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`), `requested_by` (bigint, FK $\rightarrow$ `users.id`, có thể NULL nếu chạy ngoài ứng dụng), `requested_at`, `finished_at`, `size_bytes`, `file_path`, `error_message`.
+* `job_type` nhận `BACKUP` hoặc `RESTORE`. `trigger_type` nhận `MANUAL` hoặc `SCHEDULED`. `source_backup_id` tham chiếu `backup_jobs.id` nếu có tác vụ nguồn. `storage_location` lưu vị trí bản sao và `expires_at` lưu thời điểm hết hạn.
 
 ---
 
@@ -187,6 +189,7 @@ Trước phục hồi, dừng cấp số và lưu kết quả `sync_document_cou
   * `id` (bigint, PK), `household_id` (FK $\rightarrow$ `households.id`).
   * `full_name` (text), `date_of_birth` (date), `gender` (`NAM`, `NU`, `KHAC`).
   * `cccd` (text, CHECK 9-12 chữ số, UNIQUE nếu không NULL và chưa xóa; trẻ em $< 14$ tuổi được phép để trống theo `AC-05.3`).
+  * `no_cccd_reason` lưu lý do chưa có CCCD. `permanent_address` lưu nơi thường trú, bắt buộc khi tạo qua `ResidentCreate` và có thể trống trên hồ sơ cũ.
   * `is_head` (boolean): Đánh dấu chủ hộ. Ràng buộc `ux_residents_one_head` bảo đảm **mỗi hộ chỉ có đúng 1 chủ hộ đang hoạt động** (`AC-05.1`).
   * `residence_status` (`THUONG_TRU`, `TAM_VANG`, `DA_CHUYEN_DI`, `DA_QUA_DOI`).
   * `is_deleted` (boolean, DEFAULT false), `deleted_at`, `deleted_by`, `delete_reason`: Xóa logic theo `US-06`.
@@ -220,13 +223,14 @@ Trước phục hồi, dừng cấp số và lưu kết quả `sync_document_cou
 * Quản lý công ty Điện lực, Cấp nước, Viễn thông (`US-39`).
 * **Cột chính:** `id` (bigint, PK), `name`, `service_type` (`ELECTRIC`, `WATER`, `INTERNET`, `OTHER`), `is_active`.
 
-#### 17. `fee_types` (Danh mục khoản thu bắt buộc)
+#### 17. `fee_types` (Danh mục khoản thu)
 * Cấu hình các loại phí quản lý, dịch vụ, gửi xe... (`US-12`, `US-13`).
 * **Cột chính:**
   * `id` (bigint, PK), `code` (text, UNIQUE, VD: `PHI_QUAN_LY`, `PHI_GUI_OTO`), `name`.
   * `fee_group` (`MANAGEMENT`, `PARKING`, `UTILITY`, `OTHER`).
   * `calc_method` (`PER_M2`, `PER_HOUSEHOLD`, `PER_PERSON`, `PER_VEHICLE`, `METERED`).
   * `unit_label` (text, VD: `m2`, `hộ`, `xe`, `kWh`, `m3`).
+  * `is_mandatory` mặc định là true. Khoản tự nguyện được ghi nhận qua quỹ, tách khỏi giấy báo và hóa đơn thu hộ.
   * `is_pass_through` (boolean): Đánh dấu khoản thu hộ (không gộp vào công nợ chung tòa nhà).
   * `cycle` (`MONTHLY`, `QUARTERLY`, `YEARLY`), `due_day` (ngày đến hạn trong tháng).
   * `status` (`ACTIVE`, `INACTIVE`).
@@ -243,7 +247,7 @@ Trước phục hồi, dừng cấp số và lưu kết quả `sync_document_cou
 
 #### 20. `billing_periods` (Kỳ thu phí)
 * Quản lý kỳ tính phí hàng tháng (`US-17`).
-* **Cột chính:** `id` (bigint, PK), `period_month` (date, UNIQUE, bắt buộc ngày mùng 1), `name` (VD: `Kỳ phí Tháng 11/2026`), `due_date`, `status` (`DRAFT`, `OPEN`, `CLOSED`), `generated_at`, `closed_at`.
+* **Cột chính:** `id` (bigint, PK), `period_month` (date, UNIQUE, bắt buộc ngày mùng 1), `name` (VD: `Kỳ phí Tháng 11/2026`), `cycle` (`MONTHLY` mặc định, `QUARTERLY`, `YEARLY`), `due_date` bắt buộc, `status` (`DRAFT`, `OPEN`, `CLOSED`), `generated_at`, `closed_at`.
 
 #### 21. `invoices` (Giấy báo nộp phí tổng hợp của hộ trong kỳ)
 * 1 hộ chỉ có đúng 1 giấy báo phí trong 1 kỳ (`US-17`, `US-47`).
@@ -285,7 +289,7 @@ Trước phục hồi, dừng cấp số và lưu kết quả `sync_document_cou
 
 ### PHÂN HỆ 4: THU HỘ TIỆN ÍCH
 
-Các bảng dùng `billing_month date` theo ngày đầu tháng, độc lập với `billing_periods`. Luồng này áp dụng cho `fee_types.is_pass_through = true` (AC-39.1).
+Các bảng dùng `billing_month date` theo ngày đầu tháng, độc lập với `billing_periods`. Luồng này áp dụng cho `fee_types.is_mandatory AND fee_types.is_pass_through` (AC-39.1).
 
 #### 26. `utility_readings` (US-38)
 
@@ -293,11 +297,15 @@ Mỗi bộ `(household_id, fee_type_id, billing_month)` có tối đa một ch�
 
 #### 27. `utility_subscriptions`
 
-Gói cước cố định của hộ theo `household_id`, `provider_id`, `fee_type_id` và ngày `effective_from` duy nhất. Lưu `package_name`, `monthly_fee >= 0`, trạng thái `ACTIVE` hoặc `INACTIVE`.
+Gói cước cố định của hộ theo `household_id`, `provider_id`, `fee_type_id` và ngày `effective_from` duy nhất. Lưu `package_name`, `monthly_fee >= 0`, trạng thái `ACTIVE` hoặc `INACTIVE`. `created_by` tham chiếu `users.id` và có thể trống. `created_at` và `updated_at` ghi thời điểm tạo và cập nhật.
 
 #### 28. `utility_bills`
 
 Một hóa đơn cho mỗi hộ, nhà cung cấp, loại phí và tháng. `service_type` nhận `ELECTRIC`, `WATER`, `INTERNET` hoặc `OTHER`. Tham chiếu tối đa một nguồn qua `reading_id` hoặc `subscription_id`. Hạn `due_date` có thể trống. Số còn phải nộp là `amount - paid_amount`, với `0 <= paid_amount <= amount`. Trạng thái gồm `UNPAID`, `PARTIAL`, `PAID`.
+
+Khi thêm hóa đơn, trigger `snapshot_utility_bill` kiểm tra nguồn thuộc đúng hộ, loại phí và nhà cung cấp nếu có. Chỉ số phải khớp tháng lập hóa đơn. Với gói cố định, trigger sao chép `package_name`. Với chỉ số điện nước, trigger sao chép `consumption` và `tier_breakdown`. Mức tiêu thụ phải không âm và chi tiết bậc thang phải là mảng JSONB không rỗng nếu có. Hóa đơn có thể thiếu nguồn và cả ba trường này có thể để trống.
+
+Khi nguồn thay đổi, hóa đơn giữ thông tin tại thời điểm lập. Trigger `set_updated_at` cập nhật `updated_at` khi sửa hóa đơn hoặc gói cước, kể cả khi phát sinh thanh toán trên hóa đơn.
 
 #### 29. `utility_payments`
 
@@ -334,10 +342,10 @@ Khóa chính ghép `(utility_payment_id, utility_bill_id)`, `amount > 0`. Tạo 
 | Tên View | Các trường trả về | Mục đích sử dụng trong API / Frontend |
 | :--- | :--- | :--- |
 | **`v_household_overview`** | `household_id`, `household_code`, `status`, `apartment_id`, `apartment_code`, `floor`, `area_m2`, `head_resident_id`, `head_name`, `head_phone`, `member_count` | Dùng cho màn hình Danh sách hộ gia đình, tra cứu nhanh tại Quầy thu phí (`GET /cashier/search`), và Cổng cư dân (`GET /portal/household`). |
-| **`v_household_debt`** | `household_id`, `total_debt`, `unpaid_periods` | Tổng `net_amount - credit_applied - paid_amount` theo hộ, đếm kỳ có `net_amount - credit_applied > paid_amount`. Loại thu hộ và hộ hết nợ, dùng để chặn chuyển nhượng nếu chưa tất toán nợ (`AC-02.1`) và xuất báo cáo nợ (`GET /reports/debt`). |
+| **`v_household_debt`** | `household_id`, `total_debt`, `unpaid_periods` | Tổng `net_amount - credit_applied - paid_amount` theo hộ, đếm kỳ có `net_amount - credit_applied > paid_amount`. Loại khoản tự nguyện, thu hộ và hộ hết nợ, dùng để chặn chuyển nhượng nếu chưa tất toán nợ (`AC-02.1`) và xuất báo cáo nợ (`GET /reports/debt`). |
 | **`v_household_credit`** | `household_id`, `credit_balance` | Lấy nhanh số dư có hiện tại của hộ để Backend tự động cấn trừ khi bấm "Khởi tạo kỳ thu mới" (`AC-17.1`). |
 | **`v_expiring_stays`** | `stay_type` (`TAM_TRU`/`TAM_VANG`), `record_id`, `household_id`, `full_name`, `end_date`, `days_left` | Lọc các hồ sơ tạm trú/tạm vắng còn $\le 15$ ngày là hết hạn (`D-04`) phục vụ Dashboard BQT và API `GET /temporary-stays/expiring`. |
-| **`v_collection_by_period_fee`** | `billing_period_id`, `period_month`, `fee_type_id`, `fee_code`, `fee_name`, `fee_group`, `receivable`, `collected` | Loại thu hộ, chỉ tính phân bổ từ biên lai VALID. Cung cấp dữ liệu vẽ biểu đồ Dashboard BQT (`GET /dashboard`) và báo cáo tổng thu theo từng khoản (`GET /reports/revenue`). |
+| **`v_collection_by_period_fee`** | `billing_period_id`, `period_month`, `fee_type_id`, `fee_code`, `fee_name`, `fee_group`, `receivable`, `collected` | Loại khoản tự nguyện và thu hộ, chỉ tính phân bổ từ biên lai VALID. Cung cấp dữ liệu vẽ biểu đồ Dashboard BQT (`GET /dashboard`) và báo cáo tổng thu theo từng khoản (`GET /reports/revenue`). |
 
 ---
 
@@ -355,7 +363,7 @@ Mọi luồng nghiệp vụ ghi dữ liệu nhạy cảm bắt buộc phải bao
 * **Luồng Khởi tạo kỳ thu tự động 1.000 hộ (`POST /billing-periods/{id}/generate`):**
   1. Đọc danh sách 1.000 hộ đang `ACTIVE` kèm diện tích từ `v_household_overview`.
   2. Đọc nợ cũ từ `v_household_debt` và số dư có từ `v_household_credit`.
-  3. Bỏ qua khoản thu hộ. Tính phí từng khoản theo đơn giá hiệu lực trong `fee_rates`, trừ miễn giảm trong `fee_exemptions`.
+  3. Bỏ qua khoản tự nguyện và thu hộ. Tính phí từng khoản theo đơn giá hiệu lực trong `fee_rates`, trừ miễn giảm trong `fee_exemptions`.
   4. Trừ bù số dư có (nếu có số dư có, ghi 1 dòng giảm vào `household_credit_ledger` với `entry_type = 'APPLIED'`).
   5. Bulk insert vào `invoices` và `invoice_items`. Hoàn tất toàn bộ 1.000 hộ trong $\le 10$ giây (`NFR-005`).
 
@@ -424,10 +432,10 @@ Mọi luồng nghiệp vụ ghi dữ liệu nhạy cảm bắt buộc phải bao
 | 14 | `profile_change_requests` | `US-34` | Đề nghị sửa thông tin từ Cổng cư dân |
 | 15 | `vehicles` | `US-36` | Quản lý phương tiện đăng ký gửi xe |
 | 16 | `service_providers` | `US-39` | Nhà cung cấp dịch vụ điện, nước, internet |
-| 17 | `fee_types` | `US-12`, `US-13` | Danh mục khoản thu bắt buộc |
+| 17 | `fee_types` | `US-12`, `US-13` | Danh mục khoản thu |
 | 18 | `fee_rates` | `US-14` | Lịch sử đơn giá từng khoản thu theo ngày |
 | 19 | `fee_exemptions` | `US-15`, `US-16` | Chính sách miễn giảm theo hộ |
-| 20 | `billing_periods` | `US-17` | Các kỳ tính phí hàng tháng |
+| 20 | `billing_periods` | `US-17` | Các kỳ tính phí theo tháng, quý hoặc năm |
 | 21 | `invoices` | `US-17`, `US-47` | Giấy báo phí từng hộ trong kỳ (kèm nợ cũ & dư có) |
 | 22 | `invoice_items` | `US-17`, `US-47` | Dòng phí chi tiết: đơn giá x diện tích |
 | 23 | `payments` | `US-19`, `US-20`, `US-22` | Biên lai điện tử nộp tiền |

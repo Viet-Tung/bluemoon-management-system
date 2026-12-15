@@ -29,8 +29,8 @@ BEGIN
     ASSERT elapsed <= interval '1 second', 'Truy vấn tên quá 1 giây';
 
     started := clock_timestamp();
-    INSERT INTO billing_periods (period_month, name)
-    VALUES (DATE '2026-12-01', 'Thử tải') RETURNING id INTO period_id;
+    INSERT INTO billing_periods (period_month, name, due_date)
+    VALUES (DATE '2026-12-01', 'Thử tải', DATE '2026-12-20') RETURNING id INTO period_id;
     SELECT f.id, r.unit_price INTO STRICT fee_id, price
     FROM fee_types f JOIN fee_rates r ON r.fee_type_id = f.id
     WHERE f.code = 'LT_MANAGEMENT' AND r.effective_from <= DATE '2026-12-01'

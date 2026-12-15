@@ -98,21 +98,29 @@ Khi nạp trên DB trống, kết quả gồm 100 căn hộ, 94 hộ gia đình,
 
 ## 5. Nâng cấp từ 28 bảng
 
-Chỉ chạy [002_align_ssot.sql](migrations/002_align_ssot.sql) một lần trên lược đồ cũ. Với DB mới, chỉ chạy `01_schema.sql`. Trước khi nâng cấp, sao lưu, thử trên bản sao và dừng các tiến trình ghi. Triển khai cùng phiên bản Backend đã chuyển sang 5 vai trò, ghi địa chỉ và credit từng dòng, truy vấn tiện ích theo tháng và tạo biên lai kèm phân bổ trong cùng transaction.
+Chỉ chạy [002_align_ssot.sql](migrations/002_align_ssot.sql) một lần trên lược đồ **28 bảng**. Không chạy lại trên DB 33 bảng. Với DB mới, chỉ chạy `01_schema.sql`. Trước khi nâng cấp, sao lưu, thử trên bản sao và dừng các tiến trình ghi. Triển khai cùng phiên bản Backend đã chuyển sang 5 vai trò, ghi địa chỉ và credit từng dòng, truy vấn tiện ích theo tháng và tạo biên lai kèm phân bổ trong cùng transaction.
 
 ```bash
+# Xác minh và điền hạn nộp thực tế cho những kỳ trả về trước khi chạy migration.
+docker compose exec -T postgres sh -lc 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, period_month, name FROM billing_periods WHERE due_date IS NULL"'
 docker compose exec -T postgres sh -lc 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/migrations/002_align_ssot.sql
 ```
 
+- Migration dừng nếu còn kỳ thu thiếu `due_date`. Kỳ cũ nhận `cycle = MONTHLY`. Kỳ mới hỗ trợ `MONTHLY`, `QUARTERLY` và `YEARLY`. Backend cần truyền hạn nộp khi tạo kỳ.
+- Các khoản thu cũ nhận `is_mandatory = true`. Backend cần lọc `is_mandatory AND NOT is_pass_through` khi sinh giấy báo. Trigger từ chối đưa khoản tự nguyện vào giấy báo và thu hộ. Ghi nhận đóng góp qua quỹ.
+- `residents.no_cccd_reason` và `residents.permanent_address` có thể trống với hồ sơ cũ. API tạo cư dân cần kiểm tra địa chỉ thường trú theo `ResidentCreate`.
+- Khi lập hóa đơn, trigger `snapshot_utility_bill` lưu tên gói từ `subscription_id` hoặc mức tiêu thụ và chi tiết bậc thang từ `reading_id`. Hóa đơn chuyển từ bản 28 bảng cũng dùng trigger này. Nếu không có bản ghi nguồn, các trường tương ứng có thể để trống.
+- Khi trả `UtilityBill`, đọc trực tiếp `package_name`, `consumption`, `tier_breakdown` trên `utility_bills`. Đổi tên gói, sửa chỉ số hoặc thanh toán sau đó không tự ghi lại các giá trị này. Khi tạo gói, Backend truyền `utility_subscriptions.created_by` nếu biết tài khoản thao tác. Cả hai bảng tự cập nhật `updated_at`.
+- Lịch sử sao lưu cũ nhận `job_type = BACKUP`, lấy `storage_location` từ `file_path`. Theo quy ước của bản 28 bảng, tác vụ thiếu `requested_by` nhận `SCHEDULED`, còn lại nhận `MANUAL`.
 - Migration giữ ID và quyền gán hiện tại của tài khoản cũ. Rà soát từng ADMIN, gán BQT cho nhân sự nghiệp vụ và giữ tài khoản quản trị kỹ thuật. Cấu hình nơi lưu độc lập qua `backup_policies` trước khi bật tác vụ sao lưu.
 - Nếu đã biết địa chỉ, nạp trước vào `apartments.address` kiểu text. Dòng NULL dùng mã căn, tầng và tên chung cư. Kiểm tra lại địa chỉ sau chuyển đổi.
 - Xác nhận ngày kết thúc và trạng thái các đợt DRAFT. Bổ sung nhà cung cấp cho các dòng thu hộ đã lập hóa đơn. Migration dừng và rollback nếu chưa đủ dữ liệu, không phân bổ hết credit theo FIFO hoặc phân bổ VALID không khớp tiền đã thu.
 - Giữ giấy báo, biên lai BL và phân bổ gốc để kiểm toán. Dòng thu hộ cũ được sao sang hóa đơn tiện ích. Chỉ số chưa xuất hóa đơn vẫn chờ xử lý. Biên lai thu hộ lịch sử mang mã `LEGACY-<payment_id>-<provider_id>-<YYYYMM>-BL`, không cấp lại số TH. Nếu hộ có đúng một biên lai VALID chưa có phân bổ, có thu hộ đã trả và tổng tiền đã trả theo dòng khớp chính xác `allocated_amount`, migration khôi phục phân bổ từ các dòng này.
-- Khi báo cáo, dùng phân bổ VALID theo từng luồng. Không cộng tiền gốc của biên lai hỗn hợp với bản tách LEGACY. Hai view phí bắt buộc loại `is_pass_through`. Kiểm tra tổng thu theo từng hộ, nhà cung cấp và tháng, kiểm tra nợ và số dư trước khi cho phép ghi. Sau commit, nếu cần quay lại phiên bản cũ, phục hồi bản sao trước nâng cấp và triển khai lại Backend tương ứng.
+- Khi báo cáo, dùng phân bổ VALID theo từng luồng. Không cộng tiền gốc của biên lai hỗn hợp với bản tách LEGACY. Hai view phí bắt buộc loại khoản tự nguyện và thu hộ. Kiểm tra tổng thu theo từng hộ, nhà cung cấp và tháng, kiểm tra nợ và số dư trước khi cho phép ghi. Sau commit, nếu cần quay lại phiên bản cũ, phục hồi bản sao trước nâng cấp và triển khai lại Backend tương ứng.
 
 ### Kiểm thử trên DB tạm
 
-Bài kiểm thử `database/tests/test_database_constraints.sql` chạy được với bộ demo độc lập hoặc bộ dữ liệu Sprint. Để kiểm thử riêng Sprint, chạy lần lượt `database/01_schema.sql`, `backend/sql/seed_sprint1_test.sql`, `backend/sql/seed_sprint2_test.sql`, rồi `database/tests/test_database_constraints.sql` với `psql -X -v ON_ERROR_STOP=1`. Có thể chạy cùng bài kiểm thử sau khi nâng cấp DB chứa seed cũ. Bài kiểm thử tự rollback, các sequence identity vẫn có thể tăng.
+Bài kiểm thử `database/tests/test_database_constraints.sql` chạy được với bộ demo độc lập hoặc bộ dữ liệu Sprint. Để kiểm thử riêng Sprint, chạy lần lượt `database/01_schema.sql`, `backend/sql/seed_sprint1_test.sql`, `backend/sql/seed_sprint2_test.sql`, rồi `database/tests/test_database_constraints.sql` với `psql -X -v ON_ERROR_STOP=1`. Có thể chạy cùng bài kiểm thử sau khi nâng cấp DB chứa seed cũ. Bài kiểm thử kiểm tra cả hóa đơn đồng giá, bậc thang và gói Internet, bao gồm việc giữ nguyên thông tin đã lập khi dữ liệu nguồn thay đổi. Bài kiểm thử tự rollback, các sequence identity vẫn có thể tăng.
 
 ### Kiểm thử riêng bộ demo 100 căn
 
@@ -134,7 +142,9 @@ Cần Bash, Python 3.10+, tar và Docker với image `postgres:16`. Chạy từ 
 bash database/tests/test_postgres.sh
 ```
 
-Script khởi tạo PostgreSQL trong container tạm không có mạng, không gắn volume dự án và không dùng `.env`. Các file thử nghiệm được dọn khi container thoát. Script kiểm tra các bước sau.
+Script khởi tạo PostgreSQL trong container tạm không có mạng, không gắn volume dự án và không dùng `.env`. Các file thử nghiệm được dọn khi container thoát.
+
+Nếu có commit `ae0f7537` trong lịch sử Git, script dựng DB 28 bảng với seed Sprint tại commit đó. Script kiểm tra `002` từ chối kỳ thiếu hạn nộp, bổ sung ngày thử nghiệm rồi chạy lại migration và kiểm tra các ràng buộc. Nếu thiếu commit này, script báo bỏ qua phần migration. Các bước sau luôn chạy.
 
 1. Nạp hai lần bộ tải 1.000 căn, 1.000 hộ, 5.000 nhân khẩu. Mỗi hộ có một chủ hộ và bốn thành viên.
 2. Kiểm tra tên trên 5.000 nhân khẩu trong tối đa 1 giây và lập 1.000 giấy báo phí quản lý theo diện tích trong tối đa 10 giây. Kiểm tra công nợ rồi rollback phần giấy báo.
@@ -173,6 +183,8 @@ archive=$(bash "$tool" backup /mnt/backup/bluemoon)
 printf '%s\n' "$archive"
 ```
 
+Lệnh trên ghi `trigger_type = MANUAL`. Truyền thêm `SCHEDULED` khi chạy bằng cron. Khi sao lưu thành công, script lưu đường dẫn tệp vào `storage_location` và tính `expires_at` từ `backup_policies.retention_days` (mặc định 30 ngày).
+
 Mỗi lần chạy tạo thư mục riêng chứa `bluemoon.dump` và `bluemoon.dump.sha256`. Giữ cả hai tại nơi lưu độc lập ít nhất 30 ngày. Chỉ dùng bản sao từ nguồn tin cậy. SHA-256 kiểm tra lỗi nội dung, không xác nhận nguồn phát hành.
 
 Ví dụ crontab lúc 02:00 theo múi giờ máy chạy cron. Thay đường dẫn, tên DB và tài khoản cho đúng máy. Cấu hình nơi lưu giữ tối thiểu 30 ngày và theo dõi mã thoát cùng lịch sử trong `backup_jobs`. Khi thay chính sách trong `backup_policies`, cần đồng bộ cấu hình cron và kho lưu trữ bên ngoài.
@@ -183,7 +195,7 @@ PGHOST=127.0.0.1
 PGPORT=5432
 PGUSER=bluemoon
 PGDATABASE=bluemoon
-0 2 * * * /bin/bash /opt/bluemoon/database/scripts/backup_restore.sh backup /mnt/backup/bluemoon
+0 2 * * * /bin/bash /opt/bluemoon/database/scripts/backup_restore.sh backup /mnt/backup/bluemoon SCHEDULED
 ```
 
 ### Phục hồi sang DB mới
@@ -206,4 +218,4 @@ bash "$tool" counters > "$prior"
 bash "$tool" restore "$archive" bluemoon_recovered "$prior"
 ```
 
-Script kiểm tra SHA-256 và mốc trước khi tạo DB mới, sau đó chạy `pg_restore --single-transaction --no-owner --no-privileges`. Bước cuối đồng bộ ba dãy BL, TH, QT và ghi `RESTORE_BACKUP` tại DB đích trong cùng transaction. DB nguồn được giữ nguyên ngoài việc đồng bộ bộ đếm khi lấy mốc. Nếu phục hồi lỗi, DB đích có thể còn tồn tại, không chuyển ứng dụng sang đó. Sau khi thành công, kiểm tra lại quyền sở hữu và cấp quyền cho tài khoản ứng dụng, đối soát dữ liệu, số chứng từ và nhật ký trước khi đổi kết nối. Ghi nhận tổng thời gian đến khi dịch vụ hoạt động để kiểm tra mục tiêu RTO tối đa 2 giờ.
+Script kiểm tra SHA-256 và mốc trước khi tạo DB mới, sau đó chạy `pg_restore --single-transaction --no-owner --no-privileges`. Bước cuối đồng bộ ba dãy BL, TH, QT, ghi nhật ký `RESTORE_BACKUP` và tác vụ `RESTORE` tại DB đích trong cùng transaction. Script để trống `source_backup_id` vì bản dump được tạo trước khi ghi tác vụ sao lưu thành công. DB nguồn được giữ nguyên ngoài việc đồng bộ bộ đếm khi lấy mốc. Nếu phục hồi lỗi, DB đích có thể còn tồn tại, không chuyển ứng dụng sang đó. Sau khi thành công, kiểm tra lại quyền sở hữu và cấp quyền cho tài khoản ứng dụng, đối soát dữ liệu, số chứng từ và nhật ký trước khi đổi kết nối. Ghi nhận tổng thời gian đến khi dịch vụ hoạt động để kiểm tra mục tiêu RTO tối đa 2 giờ.

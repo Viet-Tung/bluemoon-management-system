@@ -4,6 +4,33 @@ SET LOCAL search_path = public, pg_temp;
 LOCK TABLE invoices, invoice_items, payments, payment_allocations, fee_types,
     utility_readings, provider_settlements IN ACCESS EXCLUSIVE MODE;
 
+-- Không tự suy đoán hạn nộp của kỳ cũ.
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM billing_periods WHERE due_date IS NULL) THEN
+        RAISE EXCEPTION 'Cần bổ sung billing_periods.due_date cho các kỳ thiếu hạn nộp trước khi nâng cấp';
+    END IF;
+END $$;
+ALTER TABLE billing_periods
+    ADD COLUMN cycle text NOT NULL DEFAULT 'MONTHLY' CHECK (cycle IN ('MONTHLY','QUARTERLY','YEARLY')),
+    ALTER COLUMN due_date SET NOT NULL;
+
+ALTER TABLE backup_jobs
+    ADD COLUMN job_type text NOT NULL DEFAULT 'BACKUP' CHECK (job_type IN ('BACKUP','RESTORE')),
+    ADD COLUMN trigger_type text NOT NULL DEFAULT 'MANUAL' CHECK (trigger_type IN ('MANUAL','SCHEDULED')),
+    ADD COLUMN source_backup_id bigint REFERENCES backup_jobs(id) ON DELETE SET NULL,
+    ADD COLUMN storage_location text,
+    ADD COLUMN expires_at timestamptz;
+UPDATE backup_jobs
+SET trigger_type = CASE WHEN requested_by IS NULL THEN 'SCHEDULED' ELSE 'MANUAL' END,
+    storage_location = file_path;
+
+ALTER TABLE residents
+    ADD COLUMN no_cccd_reason text,
+    ADD COLUMN permanent_address text;
+
+ALTER TABLE fee_types ADD COLUMN is_mandatory boolean NOT NULL DEFAULT true;
+
 CREATE TABLE backup_policies (
     id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     cron_schedule text NOT NULL DEFAULT '0 2 * * *',
@@ -130,7 +157,9 @@ CREATE TABLE utility_subscriptions (
     monthly_fee numeric(14,2) NOT NULL CHECK (monthly_fee >= 0),
     effective_from date NOT NULL,
     status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
+    created_by bigint REFERENCES users(id),
     created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (household_id, provider_id, fee_type_id, effective_from)
 );
 
@@ -143,15 +172,52 @@ CREATE TABLE utility_bills (
     billing_month date NOT NULL CHECK (EXTRACT(day FROM billing_month) = 1),
     reading_id bigint UNIQUE REFERENCES utility_readings(id),
     subscription_id bigint REFERENCES utility_subscriptions(id),
+    package_name text,
+    consumption numeric(12,2) CHECK (consumption >= 0),
+    tier_breakdown jsonb CHECK (jsonb_typeof(tier_breakdown) = 'array' AND tier_breakdown <> '[]'::jsonb),
     amount numeric(14,2) NOT NULL CHECK (amount >= 0),
     paid_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK (paid_amount BETWEEN 0 AND amount),
     status text NOT NULL DEFAULT 'UNPAID' CHECK (status IN ('UNPAID','PARTIAL','PAID')),
     due_date date,
     created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (household_id, provider_id, fee_type_id, billing_month),
     CHECK (num_nonnulls(reading_id, subscription_id) <= 1)
 );
 CREATE INDEX ix_utility_bills_provider_month ON utility_bills (provider_id, billing_month);
+
+-- Chụp dữ liệu khi lập hóa đơn. Thanh toán và sửa nguồn không làm đổi bản đã lập.
+CREATE FUNCTION snapshot_utility_bill() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.reading_id IS NOT NULL THEN
+        SELECT r.consumption, r.tier_breakdown INTO NEW.consumption, NEW.tier_breakdown
+        FROM utility_readings r
+        WHERE r.id = NEW.reading_id AND r.household_id = NEW.household_id
+          AND r.fee_type_id = NEW.fee_type_id AND r.billing_month = NEW.billing_month
+          AND (r.provider_id IS NULL OR r.provider_id = NEW.provider_id);
+        NEW.package_name := NULL;
+    ELSIF NEW.subscription_id IS NOT NULL THEN
+        SELECT s.package_name INTO NEW.package_name
+        FROM utility_subscriptions s
+        WHERE s.id = NEW.subscription_id AND s.household_id = NEW.household_id
+          AND s.fee_type_id = NEW.fee_type_id AND s.provider_id = NEW.provider_id;
+        NEW.consumption := NULL;
+        NEW.tier_breakdown := NULL;
+    ELSE
+        RETURN NEW;
+    END IF;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Nguồn dữ liệu không khớp hóa đơn thu hộ' USING ERRCODE = '23503';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER trg_utility_bill_snapshot BEFORE INSERT ON utility_bills
+    FOR EACH ROW EXECUTE FUNCTION snapshot_utility_bill();
+
+CREATE TRIGGER trg_utility_subscriptions_updated_at BEFORE UPDATE ON utility_subscriptions
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_utility_bills_updated_at BEFORE UPDATE ON utility_bills
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE TABLE utility_payments (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -259,9 +325,13 @@ CREATE TRIGGER trg_utility_cancel BEFORE UPDATE ON utility_payments
 
 -- Dòng thu hộ cũ có thể còn trên bản gốc để kiểm toán. Chặn phát sinh mới.
 CREATE FUNCTION check_fee_channel() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE pass_through boolean;
+DECLARE mandatory boolean; pass_through boolean;
 BEGIN
-    SELECT is_pass_through INTO STRICT pass_through FROM fee_types WHERE id = NEW.fee_type_id;
+    SELECT is_mandatory, is_pass_through INTO STRICT mandatory, pass_through
+    FROM fee_types WHERE id = NEW.fee_type_id;
+    IF NOT mandatory THEN
+        RAISE EXCEPTION 'Khoản tự nguyện % phải ghi nhận qua quỹ', NEW.fee_type_id;
+    END IF;
     IF pass_through <> (TG_TABLE_NAME <> 'invoice_items') THEN
         RAISE EXCEPTION 'Khoản phí % sai luồng thu tại %', NEW.fee_type_id, TG_TABLE_NAME;
     END IF;
@@ -430,7 +500,7 @@ SELECT i.household_id,
        COUNT(DISTINCT i.billing_period_id) FILTER (WHERE ii.net_amount - ii.credit_applied > ii.paid_amount) AS unpaid_periods
 FROM invoices i
 JOIN invoice_items ii ON ii.invoice_id = i.id
-JOIN fee_types ft ON ft.id = ii.fee_type_id AND NOT ft.is_pass_through
+JOIN fee_types ft ON ft.id = ii.fee_type_id AND ft.is_mandatory AND NOT ft.is_pass_through
 GROUP BY i.household_id
 HAVING SUM(ii.net_amount - ii.credit_applied - ii.paid_amount) > 0;
 
@@ -449,7 +519,7 @@ LEFT JOIN LATERAL (
     JOIN payments p ON p.id = pa.payment_id AND p.status = 'VALID'
     WHERE pa.invoice_item_id = ii.id
 ) pd ON true
-WHERE NOT ft.is_pass_through
+WHERE ft.is_mandatory AND NOT ft.is_pass_through
 GROUP BY bp.id, bp.period_month, ft.id, ft.code, ft.name, ft.fee_group;
 
 COMMIT;

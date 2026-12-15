@@ -65,6 +65,8 @@ classDiagram
         +int monthly_fee
         +date effective_from
         +str status
+        +int created_by
+        +datetime updated_at
     }
     class UtilityBill {
         +int id
@@ -75,6 +77,10 @@ classDiagram
         +date billing_month
         +int reading_id
         +int subscription_id
+        +str package_name
+        +Decimal consumption
+        +List tier_breakdown
+        +datetime updated_at
         +int amount
         +int paid_amount
         +str status
@@ -211,6 +217,8 @@ erDiagram
         numeric monthly_fee
         date effective_from
         text status
+        bigint created_by FK
+        timestamptz updated_at
     }
     utility_bills {
         bigint id PK
@@ -221,6 +229,10 @@ erDiagram
         date billing_month
         bigint reading_id FK
         bigint subscription_id FK
+        text package_name
+        numeric consumption
+        jsonb tier_breakdown
+        timestamptz updated_at
         numeric amount
         numeric paid_amount
         text status
@@ -231,7 +243,7 @@ erDiagram
 #### Danh sách bảng
 - **`vehicles`**: Chỉ mục partial `ux_vehicles_plate_active`, cho phép `plate_number` null với `BICYCLE`.
 - **`utility_readings`**: Gắn `billing_month`, cột sinh `consumption`, hỗ trợ `unit_price` hoặc `tier_breakdown`, khóa duy nhất `(household_id, fee_type_id, billing_month)`.
-- **`utility_subscriptions` & `utility_bills`**: Lưu gói cước Internet cố định và hóa đơn thu hộ độc lập với kỳ thu bắt buộc (`invoices`).
+- **`utility_subscriptions` & `utility_bills`**: Lưu gói cước Internet cố định và hóa đơn thu hộ độc lập với kỳ thu bắt buộc (`invoices`). Truyền `created_by` khi tạo gói nếu có tài khoản thao tác. PostgreSQL tự cập nhật `updated_at` trên cả hai bảng. Khi lập hóa đơn, trigger chụp `package_name` từ gói hoặc `consumption` và `tier_breakdown` từ chỉ số. Khi trả `UtilityBill`, đọc ba trường này trực tiếp từ hóa đơn để giữ thông tin tại thời điểm lập.
 
 ## Danh sách chỉnh sửa
 
