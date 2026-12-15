@@ -69,6 +69,7 @@ bluemoon-management-system/
 ├── database/                        # Lược đồ CSDL PostgreSQL 33 bảng (TV5 quản lý)
 │   ├── 01_schema.sql                # DDL 33 bảng, views, triggers, constraints
 │   ├── migrations/                  # Nâng cấp DB đã có dữ liệu
+│   ├── scripts/                     # Sinh dữ liệu thử tải, sao lưu và phục hồi
 │   └── tests/                       # Kiểm tra PostgreSQL
 ├── docs/                            # Tài liệu chuẩn hóa kỹ thuật & SSOT
 │   ├── Plan.pdf                     # Master Project Plan (Nhóm 18)
@@ -141,6 +142,8 @@ Chỉ dùng `docker compose down` để dừng container. Tuyệt đối không 
 ### Dữ liệu demo 100 căn hộ (tùy chọn)
 
 Sau khi Docker khởi tạo schema 33 bảng, chỉ cần nạp [seed_demo_data.sql](backend/sql/seed_demo_data.sql) trên DB demo. Hai seed Sprint dành cho kiểm thử riêng. Xem [hướng dẫn nạp bằng Docker hoặc psql](database/README.md#nạp-dữ-liệu-demo-100-căn).
+
+Để [kiểm thử PostgreSQL](database/README.md#6-kiểm-thử-tải-postgresql) trên 1.000 hộ, 5.000 nhân khẩu và thử phục hồi bản sao trong Docker tạm, chạy `bash database/tests/test_postgres.sh`. Xem thêm [hướng dẫn sao lưu và phục hồi](database/README.md#7-sao-lưu-và-phục-hồi).
 
 ### Khởi chạy Backend API Server (Python FastAPI)
 

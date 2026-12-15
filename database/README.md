@@ -26,7 +26,15 @@ Toàn bộ tài liệu giải thích chi tiết cấu trúc 33 bảng, quy tắc
 database/
 ├── 01_schema.sql                    # Kịch bản DDL tạo toàn bộ 33 bảng, 5 view, triggers và seed metadata
 ├── migrations/002_align_ssot.sql    # Nâng cấp từ schema cũ
-├── tests/                           # Kiểm tra PostgreSQL
+├── scripts/
+│   ├── generate_load_data.py        # Sinh dữ liệu thử tải cho psql
+│   └── backup_restore.sh            # Tạo bản sao, lưu mốc và phục hồi
+├── tests/
+│   ├── test_database_constraints.sql
+│   ├── test_demo_seed.sql
+│   ├── test_load_data.sql           # Kiểm tra số liệu, tra cứu, lập giấy báo
+│   ├── pgbench_search.sql           # Tra cứu hộ từ nhiều kết nối
+│   └── test_postgres.sh             # Chạy tích hợp trong Docker tạm
 └── README.md                        # Hướng dẫn này
 ```
 
@@ -116,27 +124,86 @@ psql -X -d "${TEST_DATABASE_URL:?Cần URL của DB thử nghiệm trống}" -f 
 
 [test_demo_seed.sql](tests/test_demo_seed.sql) kiểm tra tài khoản, đơn giá, hóa đơn, tổng thu hộ, 20 căn mỗi tòa A–E, 94 hộ, 121 nhân khẩu, liên kết của 76 căn bổ sung và căn trống C0901. Script nạp lại seed demo để so sánh nội dung các bảng rồi chạy tiếp [test_database_constraints.sql](tests/test_database_constraints.sql).
 
-## 6. Sao lưu và phục hồi
+## 6. Kiểm thử tải PostgreSQL
 
-Tạo backup và copy ra thư mục dự án:
+### Chạy tự động trong Docker tạm
 
-```bash
-docker compose exec postgres sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -F c -f /tmp/bluemoon.dump'
-docker compose cp postgres:/tmp/bluemoon.dump ./bluemoon.dump
-```
-
-Với `POST /system/backups/{id}/restore`, dừng phát hành cả ba loại chứng từ. Lưu mốc ngoài DB trước khi thay dữ liệu. Ví dụ sau dùng hai biến kết nối psql, `SOURCE_DB` cho DB hiện tại và `RESTORED_DB` cho DB đích trống. Nếu không có DB nguồn, cần dùng mốc đã lưu độc lập gần nhất và đối chiếu sổ chứng từ đã phát hành.
+Cần Bash, Python 3.10+, tar và Docker với image `postgres:16`. Chạy từ thư mục gốc.
 
 ```bash
-set -eu
-psql -XAt -v ON_ERROR_STOP=1 "$SOURCE_DB" > counters-before.json <<'SQL'
-SELECT sync_document_counters('{"RECEIPT":0,"UTILITY_RECEIPT":0,"DONATION":0}');
-SQL
-pg_restore --exit-on-error --single-transaction -d "$RESTORED_DB" ./bluemoon.dump
-# Nếu bản sao thuộc schema 28 bảng, chạy migration trên DB đích tại đây.
-psql -X -v ON_ERROR_STOP=1 "$RESTORED_DB" -v prior="$(cat counters-before.json)" <<'SQL'
-SELECT sync_document_counters(:'prior'::jsonb);
-SQL
+bash database/tests/test_postgres.sh
 ```
 
-Chỉ mở ghi trên DB đích sau khi xác nhận từng bộ đếm không thấp hơn mốc trước restore và số lớn nhất đã phát hành trong DB đích (kể cả phiếu hủy). Ghi nhật ký phục hồi theo AC-45.2. Giữ DB nguồn cho đến khi xác minh xong.
+Script khởi tạo PostgreSQL trong container tạm không có mạng, không gắn volume dự án và không dùng `.env`. Các file thử nghiệm được dọn khi container thoát. Script kiểm tra các bước sau.
+
+1. Nạp hai lần bộ tải 1.000 căn, 1.000 hộ, 5.000 nhân khẩu. Mỗi hộ có một chủ hộ và bốn thành viên.
+2. Kiểm tra tên trên 5.000 nhân khẩu trong tối đa 1 giây và lập 1.000 giấy báo phí quản lý theo diện tích trong tối đa 10 giây. Kiểm tra công nợ rồi rollback phần giấy báo.
+3. Dùng pgbench với 20 kết nối, mỗi kết nối thực hiện 50 lượt tra cứu theo mã căn. Kiểm tra đủ 1.000 lượt và không lượt nào vượt 3 giây.
+4. Trên DB demo riêng, chạy lại bài test demo và kiểm tra bộ tải từ chối ghi vào DB này.
+5. Sao lưu, tăng cả ba bộ đếm, phục hồi vào hai DB mới với nguồn trực tuyến và mốc lưu ngoài DB. Kiểm tra tiền đã thu, số căn, nhật ký, bộ đếm và các ràng buộc. Từ chối bản sao hỏng, DB đích có sẵn và mốc không hợp lệ.
+
+Đây là số đo tầng SQL trong môi trường thử nghiệm. Để nghiệm thu AC-17.3, AC-23.2, AC-46.1 và RTO, cần đo thêm luồng API thực tế, đầy đủ loại phí, độ trễ mạng và thời gian chuyển ứng dụng sang DB phục hồi.
+
+### Nạp bộ tải riêng để đo lại
+
+Dùng DB thử tải trống, tách khỏi dữ liệu demo và Sprint. Đặt `LOAD_DATABASE_URL` trỏ tới DB này. Chạy trong Bash với công cụ PostgreSQL client đã cài đặt.
+
+```bash
+set -euo pipefail
+psql -X -v ON_ERROR_STOP=1 -d "${LOAD_DATABASE_URL:?Cần DB thử tải trống}" -f database/01_schema.sql
+python3 database/scripts/generate_load_data.py | psql -X -d "$LOAD_DATABASE_URL"
+psql -X -d "$LOAD_DATABASE_URL" -f database/tests/test_load_data.sql
+pgbench -n -c 20 -j 4 -t 50 -f database/tests/pgbench_search.sql "$LOAD_DATABASE_URL"
+```
+
+[generate_load_data.py](scripts/generate_load_data.py) xuất lệnh COPY cho psql qua stdout, chỉ dùng thư viện chuẩn Python. Dữ liệu sinh xác định với mã căn bắt đầu bằng `LT`. Có thể nạp lại cùng quy mô mà không xóa dữ liệu. Muốn thay quy mô, dùng `--households N` trên DB thử tải mới. Hai bài đo SQL và pgbench bên trên dùng quy mô mặc định.
+
+## 7. Sao lưu và phục hồi
+
+[backup_restore.sh](scripts/backup_restore.sh) dùng Bash, GNU coreutils và PostgreSQL client phù hợp phiên bản máy chủ (`psql`, `pg_dump`, `pg_restore`, `createdb`). Dùng schema 33 bảng. Với DB cũ 28 bảng, chạy `pg_dump -Fc` riêng trước migration. Công cụ không tự đổi kết nối ứng dụng, không cài cron và không xóa bản sao.
+
+### Sao lưu thủ công và định kỳ
+
+Chạy trên máy có quyền kết nối PostgreSQL và ghi vào thư mục lưu trữ độc lập đã gắn sẵn. Cấu hình `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` theo môi trường thực tế. Dùng `.pgpass` cho mật khẩu, không đưa chuỗi kết nối chứa mật khẩu vào lệnh. Tài khoản cần đọc được toàn bộ CSDL và ghi được lịch sử `backup_jobs`.
+
+```bash
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=bluemoon PGDATABASE=bluemoon
+tool=database/scripts/backup_restore.sh
+archive=$(bash "$tool" backup /mnt/backup/bluemoon)
+printf '%s\n' "$archive"
+```
+
+Mỗi lần chạy tạo thư mục riêng chứa `bluemoon.dump` và `bluemoon.dump.sha256`. Giữ cả hai tại nơi lưu độc lập ít nhất 30 ngày. Chỉ dùng bản sao từ nguồn tin cậy. SHA-256 kiểm tra lỗi nội dung, không xác nhận nguồn phát hành.
+
+Ví dụ crontab lúc 02:00 theo múi giờ máy chạy cron. Thay đường dẫn, tên DB và tài khoản cho đúng máy. Cấu hình nơi lưu giữ tối thiểu 30 ngày và theo dõi mã thoát cùng lịch sử trong `backup_jobs`. Khi thay chính sách trong `backup_policies`, cần đồng bộ cấu hình cron và kho lưu trữ bên ngoài.
+
+```cron
+PATH=/usr/local/bin:/usr/bin:/bin
+PGHOST=127.0.0.1
+PGPORT=5432
+PGUSER=bluemoon
+PGDATABASE=bluemoon
+0 2 * * * /bin/bash /opt/bluemoon/database/scripts/backup_restore.sh backup /mnt/backup/bluemoon
+```
+
+### Phục hồi sang DB mới
+
+Dừng các tiến trình ghi, kể cả cấp chứng từ, đến khi chuyển ứng dụng xong. Cần quyền tạo database, cài extension và ghi nhật ký. Chuẩn bị tên DB mới, chỉ dùng chữ thường, số và gạch dưới. Khi nguồn còn truy cập được, script lấy mốc trực tiếp từ `PGDATABASE` bằng `sync_document_counters` để tính cả chứng từ đã hủy.
+
+```bash
+bash "$tool" restore "$archive" bluemoon_restored
+```
+
+Nếu cần phục hồi khi nguồn đã ngừng hoạt động, lưu mốc ngoài DB sau khi dừng ghi và trước khi tắt nguồn. Dùng một file mới và giữ mốc cùng hồ sơ đối soát. Chỉ dùng mốc đã xác minh bao phủ mọi số từng cấp, kể cả sau ngày tạo bản sao. Nếu mất nguồn và không xác định được mốc, chưa được mở cấp số mới.
+
+```bash
+# Khi DB nguồn vẫn còn truy cập được
+umask 077
+prior=$(mktemp /mnt/backup/bluemoon/counters-XXXXXXXX)
+bash "$tool" counters > "$prior"
+
+# Khi nguồn đã dừng, chỉ định file mốc đã lưu
+bash "$tool" restore "$archive" bluemoon_recovered "$prior"
+```
+
+Script kiểm tra SHA-256 và mốc trước khi tạo DB mới, sau đó chạy `pg_restore --single-transaction --no-owner --no-privileges`. Bước cuối đồng bộ ba dãy BL, TH, QT và ghi `RESTORE_BACKUP` tại DB đích trong cùng transaction. DB nguồn được giữ nguyên ngoài việc đồng bộ bộ đếm khi lấy mốc. Nếu phục hồi lỗi, DB đích có thể còn tồn tại, không chuyển ứng dụng sang đó. Sau khi thành công, kiểm tra lại quyền sở hữu và cấp quyền cho tài khoản ứng dụng, đối soát dữ liệu, số chứng từ và nhật ký trước khi đổi kết nối. Ghi nhận tổng thời gian đến khi dịch vụ hoạt động để kiểm tra mục tiêu RTO tối đa 2 giờ.
