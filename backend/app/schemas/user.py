@@ -15,7 +15,7 @@ class UserCreate(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=255, description="Họ và tên đầy đủ")
     email: Optional[str] = Field(default=None, description="Địa chỉ email liên hệ")
     phone: Optional[str] = Field(default=None, max_length=50, description="Số điện thoại")
-    role_id: int = Field(..., description="ID vai trò nhân sự (ADMIN, ACCOUNTANT, TREASURER)")
+    role_id: int = Field(..., description="ID vai trò nhân sự (ADMIN, BQT, ACCOUNTANT, TREASURER)")
 
     @field_validator("username")
     @classmethod
@@ -98,4 +98,4 @@ class UserRoleUpdate(BaseModel):
     """Schema gán hoặc thu hồi vai trò theo docs/openapi.yaml (US-31)."""
     model_config = ConfigDict(extra="ignore")
 
-    role_id: int = Field(..., description="ID vai trò mới (1: ADMIN, 2: ACCOUNTANT, 3: TREASURER, 4: RESIDENT)")
+    role_id: int = Field(..., description="ID vai trò mới (ADMIN, BQT, ACCOUNTANT, TREASURER, RESIDENT)")

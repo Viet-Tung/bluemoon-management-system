@@ -191,7 +191,7 @@ def list_service_providers(
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
     page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> ServiceProviderPage:
     query = select(ServiceProvider)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
@@ -225,7 +225,7 @@ def create_service_provider(
     req: ServiceProviderCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> ServiceProviderSchema:
     provider = ServiceProvider(
         name=req.name,
@@ -284,7 +284,7 @@ def list_provider_settlements(
         description="Lọc theo trạng thái (PENDING, RECONCILED)",
     ),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> ProviderSettlementPage:
     status_clean: Optional[str] = None
     if status_param is not None:
@@ -353,7 +353,7 @@ def reconcile_provider_settlement(
     req: ProviderSettlementReconcile,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> ProviderSettlementSchema:
     settlement = db.scalar(
         select(ProviderSettlement)

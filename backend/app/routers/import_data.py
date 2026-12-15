@@ -21,7 +21,7 @@ async def import_excel(
     request: Request,
     file: UploadFile = File(..., description="File Excel mẫu .xlsx"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ImportResult:
     # 1. Kiểm tra đuôi file mở rộng
     filename = file.filename or ""

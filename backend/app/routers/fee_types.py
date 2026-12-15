@@ -54,7 +54,7 @@ def list_fee_types(
     status_param: Optional[str] = Query(default=None, alias="status", description="Lọc theo trạng thái (ACTIVE, INACTIVE)"),
     fee_group: Optional[str] = Query(default=None, description="Lọc theo nhóm phí (MANAGEMENT, PARKING, UTILITY, OTHER)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> FeeTypePage:
     """Danh sách danh mục khoản thu bắt buộc kèm phân trang."""
     query = select(FeeType)
@@ -110,7 +110,7 @@ def create_fee_type(
     req: FeeTypeCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> FeeTypeSchema:
     """Tạo mới khoản thu, kiểm tra trùng mã khoản thu (DUPLICATE_FEE_CODE)."""
     clean_code = req.code.strip().upper()
@@ -203,7 +203,7 @@ def create_fee_type(
 def get_fee_type(
     id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> FeeTypeSchema:
     """Lấy chi tiết một khoản thu theo ID."""
     fee_type = db.get(FeeType, id)
@@ -230,7 +230,7 @@ def update_fee_type(
     req: FeeTypeUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> FeeTypeSchema:
     """Cập nhật thông tin khoản thu theo OpenAPI spec FeeTypeUpdate."""
     fee_type = db.get(FeeType, id)
@@ -315,7 +315,7 @@ def deactivate_fee_type(
     id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> FeeTypeSchema:
     """Ngừng áp dụng khoản thu (chuyển sang INACTIVE, không xóa vật lý theo AC-13.1)."""
     fee_type = db.get(FeeType, id)
@@ -360,7 +360,7 @@ def deactivate_fee_type(
 def list_fee_rates(
     id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> List[FeeRateSchema]:
     """Lấy danh sách toàn bộ lịch sử đơn giá của khoản thu, sắp xếp theo ngày hiệu lực giảm dần."""
     fee_type = db.get(FeeType, id)
@@ -392,7 +392,7 @@ def create_fee_rate(
     req: FeeRateCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> FeeRateSchema:
     """
     Cập nhật đơn giá mới cho khoản thu (US-14, AC-14.1):

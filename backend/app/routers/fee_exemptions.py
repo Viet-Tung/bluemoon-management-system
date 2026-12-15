@@ -33,9 +33,9 @@ def list_exemptions(
     page_size: int = Query(default=20, ge=1, le=100, description="Kích thước trang (1-100)"),
     household_id: Optional[int] = Query(default=None, description="Lọc theo ID hộ gia đình"),
     fee_type_id: Optional[int] = Query(default=None, description="Lọc theo ID khoản thu"),
-    status_filter: Optional[ExemptionStatus] = Query(default=None, alias="status", description="Lọc theo trạng thái (ACTIVE, REVOKED)"),
+    status_filter: Optional[ExemptionStatus] = Query(default=None, alias="status", description="Lọc theo trạng thái (PENDING, ACTIVE, EXPIRED, REVOKED)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> FeeExemptionPage:
     """Tra cứu danh sách chính sách miễn giảm phí có phân trang và bộ lọc."""
     stmt = select(FeeExemption)
@@ -79,7 +79,7 @@ def create_exemption(
     req: ExemptionCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> FeeExemptionSchema:
     """Tạo mới chính sách miễn giảm theo hộ + khoản thu + thời hạn (US-15)."""
     # 1. Kiểm tra tồn tại của Hộ gia đình
@@ -213,7 +213,7 @@ def revoke_exemption(
     id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> FeeExemptionSchema:
     """Thu hồi chính sách miễn giảm phí (US-16)."""
     exemption = db.get(FeeExemption, id)

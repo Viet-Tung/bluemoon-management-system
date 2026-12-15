@@ -55,7 +55,7 @@ def get_debt_report(
         description="Lọc theo ID kỳ thu phí (bỏ trống để tổng hợp tất cả các kỳ)",
     ),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ):
     normalized_fmt = format.strip().lower()
     if normalized_fmt not in (

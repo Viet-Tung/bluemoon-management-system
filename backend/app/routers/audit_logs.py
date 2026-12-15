@@ -32,7 +32,7 @@ def list_audit_logs(
 ) -> AuditLogPage:
     """
     Truy xuất danh sách nhật ký kiểm toán với các bộ lọc linh hoạt (US-32 / AC-32.1).
-    Chỉ dành riêng cho Ban Quản Trị (ADMIN).
+    Chỉ dành riêng cho Quản trị kỹ thuật (ADMIN).
     """
     # Kiểm tra tính hợp lệ của khoảng thời gian
     if from_date is not None and to_date is not None and from_date > to_date:

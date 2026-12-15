@@ -60,7 +60,7 @@ def list_users(
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
     page_size: int = Query(default=20, ge=1, le=100, description="Số lượng bản ghi trên một trang"),
     q: Optional[str] = Query(default=None, description="Tìm theo username hoặc họ và tên"),
-    role: Optional[str] = Query(default=None, description="Lọc theo mã vai trò: ADMIN, ACCOUNTANT, TREASURER, RESIDENT"),
+    role: Optional[str] = Query(default=None, description="Lọc theo mã vai trò: ADMIN, BQT, ACCOUNTANT, TREASURER, RESIDENT"),
     is_active: Optional[bool] = Query(default=None, description="Lọc theo trạng thái hoạt động"),
     current_user: User = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
@@ -108,7 +108,7 @@ def list_users(
     response_model=UserWithTempPassword,
     status_code=status.HTTP_201_CREATED,
     summary="Tạo tài khoản nhân sự",
-    description="Tạo mới tài khoản nhân sự (ADMIN, ACCOUNTANT, TREASURER). Tự động sinh mật khẩu tạm thời (US-30). Phân quyền: ADMIN.",
+    description="Tạo mới tài khoản nhân sự (ADMIN, BQT, ACCOUNTANT, TREASURER). Tự động sinh mật khẩu tạm thời (US-30). Phân quyền: ADMIN.",
 )
 def create_user(
     req: UserCreate,
@@ -127,6 +127,19 @@ def create_user(
             message=f"Tên đăng nhập '{req.username.strip()}' đã tồn tại trong hệ thống.",
         )
 
+    # 1b. Kiểm tra trùng lặp email nếu có
+    normalized_email = req.email.strip().lower() if req.email and req.email.strip() else None
+    if normalized_email:
+        dup_email = db.scalars(
+            select(User).where(func.lower(User.email) == normalized_email)
+        ).first()
+        if dup_email:
+            raise AppAPIException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="DUPLICATE_EMAIL",
+                message=f"Email '{req.email.strip()}' đã được sử dụng bởi tài khoản khác.",
+            )
+
     # 2. Kiểm tra vai trò hợp lệ
     role = db.scalar(select(Role).where(Role.id == req.role_id))
     if not role:
@@ -139,8 +152,8 @@ def create_user(
     # Ràng buộc: Chỉ tạo tài khoản nhân sự, cấm tạo tài khoản RESIDENT qua endpoint này
     if role.code == "RESIDENT":
         raise AppAPIException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code="VALIDATION_ERROR",
+            status_code=status.HTTP_409_CONFLICT,
+            code="ROLE_TYPE_MISMATCH",
             message="Không thể tạo trực tiếp tài khoản Cư dân (RESIDENT). Tài khoản cư dân được hệ thống tự động sinh khi khai báo Hộ gia đình.",
         )
 
@@ -238,7 +251,21 @@ def update_user(
     if req.full_name is not None:
         user.full_name = req.full_name.strip()
     if req.email is not None:
-        user.email = req.email.strip() if req.email else None
+        clean_email = req.email.strip() if req.email else None
+        if clean_email:
+            dup_email = db.scalars(
+                select(User).where(
+                    func.lower(User.email) == clean_email.lower(),
+                    User.id != userId,
+                )
+            ).first()
+            if dup_email:
+                raise AppAPIException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    code="DUPLICATE_EMAIL",
+                    message=f"Email '{clean_email}' đã được sử dụng bởi tài khoản khác.",
+                )
+        user.email = clean_email
     if req.phone is not None:
         user.phone = req.phone.strip() if req.phone else None
     if req.is_active is not None:
@@ -304,21 +331,21 @@ def set_user_role(
             message=f"Vai trò với ID {req.role_id} không tồn tại trong hệ thống.",
         )
 
-    # 4. Ràng buộc phân tách Nhân sự <-> Cư dân (API Contract: Không được gán vai trò RESIDENT cho tài khoản nhân sự và ngược lại)
+    # 4. Ràng buộc phân tách Nhân sự <-> Cư dân (OpenAPI: 409 ROLE_TYPE_MISMATCH, AC-30.5)
     is_current_resident = (user.role.code == "RESIDENT" or user.household_id is not None)
     is_target_resident = (target_role.code == "RESIDENT")
 
     if not is_current_resident and is_target_resident:
         raise AppAPIException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code="VALIDATION_ERROR",
+            status_code=status.HTTP_409_CONFLICT,
+            code="ROLE_TYPE_MISMATCH",
             message="Không được phép gán vai trò Cư dân (RESIDENT) cho tài khoản nhân sự.",
         )
 
     if is_current_resident and not is_target_resident:
         raise AppAPIException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code="VALIDATION_ERROR",
+            status_code=status.HTTP_409_CONFLICT,
+            code="ROLE_TYPE_MISMATCH",
             message="Không được phép gán vai trò nhân sự cho tài khoản Cư dân.",
         )
 
@@ -327,6 +354,7 @@ def set_user_role(
 
     # Cập nhật vai trò mới (hiệu lực ngay lập tức ở request tiếp theo)
     user.role_id = target_role.id
+    user.role = target_role
 
     # 5. Ghi nhận Audit Log
     client_ip = sanitize_ip_address(request.client.host if request.client else None)

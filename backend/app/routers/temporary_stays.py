@@ -77,7 +77,7 @@ def list_temporary_stays(
     ),
     household_id: Optional[int] = Query(default=None, ge=1, description="Lọc theo ID hộ gia đình"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStayPage:
     query = select(TemporaryResidence)
 
@@ -134,7 +134,7 @@ def create_temporary_stay(
     req: TemporaryStayCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStaySchema:
     household = db.scalar(select(Household).where(Household.id == req.household_id))
     if not household:
@@ -288,7 +288,7 @@ def create_temporary_stay(
 )
 def list_expiring_stays(
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> List[ExpiringStay]:
     today = date.today()
     cutoff = today + timedelta(days=_EXPIRING_WARNING_DAYS)
@@ -365,7 +365,7 @@ def end_temporary_stay(
     stay_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStaySchema:
     stay = db.scalar(
         select(TemporaryResidence)
@@ -445,7 +445,7 @@ def list_temporary_absences(
     ),
     resident_id: Optional[int] = Query(default=None, ge=1, description="Lọc theo ID nhân khẩu"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsencePage:
     query = select(TemporaryAbsence)
 
@@ -501,7 +501,7 @@ def create_temporary_absence(
     req: TemporaryAbsenceCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsenceSchema:
     resident = db.scalar(
         select(Resident)
@@ -637,7 +637,7 @@ def return_temporary_absence(
     req: TemporaryAbsenceReturn,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsenceSchema:
     absence = db.scalar(
         select(TemporaryAbsence)

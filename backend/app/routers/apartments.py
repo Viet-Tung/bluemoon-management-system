@@ -30,7 +30,7 @@ def list_apartments(
     floor: Optional[int] = Query(default=None, description="Lọc theo số tầng"),
     status_param: Optional[str] = Query(default=None, alias="status", description="Lọc theo trạng thái (ACTIVE, INACTIVE)"),
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> ApartmentPage:
     """Liệt kê danh sách căn hộ kèm phân trang và bộ lọc theo OpenAPI spec."""
     query = select(Apartment)
@@ -74,7 +74,7 @@ def list_apartments(
 def create_apartment(
     req: ApartmentCreate,
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN")),
+    _current_user = Depends(require_roles("BQT")),
 ) -> ApartmentSchema:
     """Tạo căn hộ mới, kiểm tra trùng mã căn hộ."""
     # Kiểm tra trùng lặp mã căn hộ (case-insensitive)
@@ -120,7 +120,7 @@ def create_apartment(
 def get_apartment(
     id: int,
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> ApartmentSchema:
     """Lấy thông tin chi tiết căn hộ theo ID."""
     apartment = db.scalar(select(Apartment).where(Apartment.id == id))
@@ -145,7 +145,7 @@ def update_apartment(
     id: int,
     req: ApartmentUpdate,
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN")),
+    _current_user = Depends(require_roles("BQT")),
 ) -> ApartmentSchema:
     """Cập nhật thông tin căn hộ."""
     apartment = db.scalar(select(Apartment).where(Apartment.id == id))

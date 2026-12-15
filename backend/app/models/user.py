@@ -76,6 +76,16 @@ class AuditLog(Base):
         index=True
     )
 
+    user: Mapped[Optional["User"]] = relationship("User", foreign_keys=[user_id], lazy="joined")
+
+    @property
+    def username(self) -> Optional[str]:
+        return self.user.username if self.user else None
+
+    @property
+    def user_full_name(self) -> Optional[str]:
+        return self.user.full_name if self.user else None
+
 
 class BackupPolicy(Base):
     """Bảng backup_policies (US-45): Cấu hình lịch sao lưu tự động hằng ngày."""

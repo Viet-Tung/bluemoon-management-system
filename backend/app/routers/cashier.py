@@ -417,7 +417,7 @@ def cashier_search(
 def get_household_credit(
     id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT", "TREASURER")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT", "TREASURER")),
 ) -> HouseholdCredit:
     household = db.get(Household, id)
     if not household:
@@ -462,7 +462,7 @@ def list_payments(
     date_from: Optional[date] = Query(default=None, alias="from", description="Từ ngày (YYYY-MM-DD)"),
     date_to: Optional[date] = Query(default=None, alias="to", description="Đến ngày (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT", "TREASURER")),
+    _current_user: User = Depends(require_roles("ACCOUNTANT", "TREASURER")),
 ) -> PaymentPage:
     if status_filter is not None:
         normalized_status = status_filter.strip().upper()
@@ -831,7 +831,7 @@ def create_payment(
 def get_payment(
     id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT", "TREASURER")),
+    _current_user: User = Depends(require_roles("ACCOUNTANT", "TREASURER")),
 ) -> PaymentSchema:
     payment = _load_payment_with_relations(db, id)
     if not payment:
@@ -865,7 +865,7 @@ def cancel_payment(
     payload: PaymentCancel,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> PaymentSchema:
     payment = db.scalar(
         select(Payment)

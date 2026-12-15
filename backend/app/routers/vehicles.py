@@ -55,7 +55,7 @@ def list_vehicles(
     vehicle_type: Optional[VehicleType] = Query(default=None, description="Lọc theo loại xe"),
     status_filter: Optional[VehicleStatus] = Query(default=None, alias="status", description="Lọc theo trạng thái (ACTIVE, INACTIVE)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> VehiclePage:
     """Tra cứu danh sách phương tiện có phân trang và bộ lọc (US-36)."""
     stmt = select(Vehicle)
@@ -104,7 +104,7 @@ def create_vehicle(
     req: VehicleCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> VehicleSchema:
     """Đăng ký phương tiện mới cho hộ gia đình (US-36)."""
     # 1. Kiểm tra tồn tại của Hộ gia đình
@@ -215,7 +215,7 @@ def update_vehicle(
     req: VehicleUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> VehicleSchema:
     """Cập nhật thông tin phương tiện (US-36)."""
     vehicle = db.get(Vehicle, id)
@@ -326,7 +326,7 @@ def unregister_vehicle(
     # [SỬA] Dùng Body(default=None) để chấp nhận cả request có body JSON lẫn request rỗng body
     req: Optional[VehicleUnregister] = Body(default=None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> VehicleSchema:
     """Hủy đăng ký phương tiện (US-36)."""
     vehicle = db.get(Vehicle, id)

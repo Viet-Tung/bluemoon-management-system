@@ -57,7 +57,7 @@ def list_billing_periods(
     ),
     year: Optional[int] = Query(default=None, ge=2000, le=2100, description="Lọc theo năm (VD: 2026)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> BillingPeriodPage:
     """Danh sách kỳ thu phí có phân trang (US-17)."""
     stmt = select(BillingPeriod)
@@ -101,7 +101,7 @@ def create_billing_period(
     req: BillingPeriodCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> BillingPeriodSchema:
     """Tạo kỳ thu mới (US-17)."""
     # 1. Kiểm tra trùng kỳ thu (tháng đã tồn tại)
@@ -179,7 +179,7 @@ def create_billing_period(
 def get_billing_period(
     id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> BillingPeriodSchema:
     """Chi tiết kỳ thu (US-17)."""
     period = db.get(BillingPeriod, id)
@@ -220,7 +220,7 @@ def generate_invoices(
     id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> GenerateResult:
     """Chạy động cơ tính phí gửi xe và lập giấy báo nộp phí (US-37, AC-37.1, US-17)."""
     # 1. Kiểm tra tồn tại của Kỳ thu
@@ -701,7 +701,7 @@ def close_billing_period(
     id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> BillingPeriodSchema:
     """Chốt kỳ thu phí (US-17)."""
     period = db.get(BillingPeriod, id)
@@ -777,7 +777,7 @@ def list_invoices(
         default=None, alias="status", description="Lọc theo trạng thái thanh toán (UNPAID, PARTIAL, PAID)"
     ),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> InvoicePage:
     """Tra cứu danh sách giấy báo nộp phí (US-17, US-47)."""
     stmt = select(Invoice)
@@ -826,7 +826,7 @@ def list_invoices(
 def get_invoice(
     id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> InvoiceDetail:
     """Chi tiết giấy báo nộp phí kèm danh sách từng khoản phí (US-47)."""
     invoice = db.execute(
@@ -869,7 +869,7 @@ def list_utility_readings(
     fee_type_id: Optional[int] = Query(default=None, description="Lọc theo ID khoản thu"),
     household_id: Optional[int] = Query(default=None, description="Lọc theo ID hộ gia đình"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> UtilityReadingPage:
     """Tra cứu danh sách chỉ số điện/nước có phân trang (US-38)."""
     stmt = select(UtilityReading)
@@ -912,7 +912,7 @@ def create_utility_reading(
     req: UtilityReadingCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> UtilityReadingSchema:
     """Nhập chỉ số điện/nước (US-38)."""
     # 1. Kiểm tra hộ gia đình tồn tại
@@ -1073,7 +1073,7 @@ def update_utility_reading(
     req: UtilityReadingUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> UtilityReadingSchema:
     """Cập nhật chỉ số điện/nước (US-38)."""
     # 1. Tìm bản ghi chỉ số

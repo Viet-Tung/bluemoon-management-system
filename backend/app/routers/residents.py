@@ -99,7 +99,7 @@ def list_household_residents(
     residence_status: Optional[str] = Query(default=None, description="Lọc theo trạng thái cư trú"),
     include_deleted: bool = Query(default=False, description="Bao gồm cả nhân khẩu đã xóa logic (chỉ ADMIN)"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentPage:
     # 1. Kiểm tra hộ gia đình tồn tại
     household = db.scalar(select(Household).where(Household.id == household_id))
@@ -154,7 +154,7 @@ def create_resident(
     req: ResidentCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
     # 1. Kiểm tra hộ gia đình tồn tại
     household = db.scalar(select(Household).where(Household.id == household_id))
@@ -288,7 +288,7 @@ def create_resident(
 def get_resident(
     resident_id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
     resident = db.scalar(
         select(Resident).where(
@@ -321,7 +321,7 @@ def update_resident(
     req: ResidentUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
     resident = db.scalar(
         select(Resident).where(
@@ -453,7 +453,7 @@ def delete_resident(
     request: Request,
     reason: Optional[str] = Query(default=None, description="Lý do xóa (lưu vào delete_reason)"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ):
     if reason is not None and not reason.strip():
         raise AppAPIException(
@@ -530,7 +530,7 @@ def delete_resident(
 def list_residency_events(
     resident_id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> List[ResidencyEventSchema]:
     resident = db.scalar(
         select(Resident).where(
@@ -582,7 +582,7 @@ def create_residency_event(
     req: ResidencyEventCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidencyEventSchema:
     resident = db.scalar(
         select(Resident).where(

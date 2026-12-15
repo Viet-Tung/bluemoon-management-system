@@ -135,7 +135,7 @@ def list_households(
     q: Optional[str] = Query(default=None, description="Tìm theo mã hộ, tên chủ hộ, SĐT"),
     status_param: Optional[str] = Query(default=None, alias="status", description="Lọc theo trạng thái (ACTIVE, INACTIVE)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> HouseholdPage:
     """Liệt kê danh sách hộ gia đình kèm phân trang và tìm kiếm theo OpenAPI spec."""
     query = select(Household)
@@ -199,7 +199,7 @@ def list_households(
 def create_household(
     req: HouseholdCreate,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> HouseholdCreated:
     """Tạo hộ gia đình mới trong 1 giao dịch ACID nguyên tử."""
     # 1. Kiểm tra trùng lặp mã hộ gia đình (case-insensitive)
@@ -375,7 +375,7 @@ def create_household(
 def get_household(
     id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> HouseholdSchema:
     """Lấy thông tin chi tiết hộ gia đình theo ID."""
     household = db.scalar(select(Household).where(Household.id == id))
@@ -400,7 +400,7 @@ def update_household(
     id: int,
     req: HouseholdUpdate,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> HouseholdSchema:
     """Cập nhật thông tin liên hệ của hộ gia đình theo ID."""
     household = db.scalar(select(Household).where(Household.id == id))
@@ -437,7 +437,7 @@ def deactivate_household(
     req: HouseholdDeactivate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> HouseholdSchema:
     """Ngừng quản lý hộ gia đình khi hộ không còn công nợ."""
     household = db.scalar(select(Household).where(Household.id == id))
@@ -527,7 +527,7 @@ def transfer_household(
     req: HouseholdTransferRequest,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> HouseholdSchema:
     """Chuyển nhượng quyền cư trú căn hộ từ hộ gia đình hiện tại sang hộ gia đình mới (US-03)."""
     # 1. Kiểm tra tồn tại hộ gia đình cũ ({id})
@@ -694,7 +694,7 @@ def change_household_head(
     req: HouseholdChangeHead,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> HouseholdSchema:
     """Thay đổi chủ hộ đại diện của hộ gia đình trong 1 giao dịch ACID nguyên tử."""
     household = db.scalar(select(Household).where(Household.id == id))

@@ -757,7 +757,7 @@ def list_change_requests(
         description="Lọc theo trạng thái (PENDING, APPROVED, REJECTED)",
     ),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> ChangeRequestPage:
     query = select(ProfileChangeRequest)
 
@@ -813,7 +813,7 @@ def approve_change_request(
     request_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ChangeRequestSchema:
     change_req = db.scalar(
         select(ProfileChangeRequest)
@@ -1051,7 +1051,7 @@ def reject_change_request(
     req: ChangeRequestReject,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ChangeRequestSchema:
     change_req = db.scalar(
         select(ProfileChangeRequest)

@@ -22,7 +22,7 @@ def list_roles(
     current_user: User = Depends(require_roles("ADMIN")),
     db: Session = Depends(get_db),
 ) -> List[RoleResponse]:
-    """Danh sách 4 vai trò chuẩn trong hệ thống (ADMIN, ACCOUNTANT, TREASURER, RESIDENT)."""
+    """Danh sách 5 vai trò chuẩn trong hệ thống (ADMIN, BQT, ACCOUNTANT, TREASURER, RESIDENT)."""
     roles = db.scalars(select(Role).order_by(Role.id.asc())).all()
     return [RoleResponse.model_validate(r) for r in roles]
 

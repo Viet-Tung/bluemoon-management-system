@@ -26,7 +26,7 @@ from app.schemas.donation import (
 
 router = APIRouter(tags=["Donations"])
 
-_STAFF_ROLES = ("ADMIN", "ACCOUNTANT", "TREASURER")
+_STAFF_ROLES = ("BQT", "ACCOUNTANT", "TREASURER")
 
 
 def _to_vnd_int(value: Any) -> int:
@@ -227,7 +227,7 @@ def create_campaign(
     payload: DonationCampaignCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(*_STAFF_ROLES)),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> DonationCampaignSchema:
     existing = db.scalar(
         select(DonationCampaign).where(
@@ -304,7 +304,7 @@ def close_campaign(
     id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(*_STAFF_ROLES)),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> DonationCampaignSchema:
     campaign = db.scalar(
         select(DonationCampaign)
@@ -377,7 +377,7 @@ def list_donations(
         description="Lọc theo trạng thái VALID hoặc CANCELLED",
     ),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles(*_STAFF_ROLES)),
+    _current_user: User = Depends(require_roles("ACCOUNTANT", "TREASURER")),
 ) -> DonationPage:
     normalized_status: Optional[str] = None
     if status_filter is not None:
@@ -432,7 +432,7 @@ def create_donation(
     payload: DonationCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(*_STAFF_ROLES)),
+    current_user: User = Depends(require_roles("TREASURER", "ACCOUNTANT")),
 ) -> DonationSchema:
     campaign = db.scalar(
         select(DonationCampaign)
@@ -538,7 +538,7 @@ def cancel_donation(
     payload: DonationCancel,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(*_STAFF_ROLES)),
+    current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> DonationSchema:
     donation = db.scalar(
         select(Donation)
