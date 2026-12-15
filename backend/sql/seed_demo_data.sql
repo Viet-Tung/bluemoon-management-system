@@ -2,13 +2,14 @@
 -- DỮ LIỆU MẪU DEMO - Hệ thống Quản lý Chung cư BlueMoon
 -- Chạy sau: 01_schema.sql → seed_sprint1_test.sql → seed_sprint2_test.sql
 -- Mật khẩu tất cả tài khoản: BlueMoon@2026
--- Quy mô: 20 căn hộ, 15 hộ gia đình, ~40 nhân khẩu, đầy đủ nghiệp vụ
+-- Tổng sau 3 seed: 100 căn hộ (20 căn mỗi tòa A–E), 94 hộ gia đình.
+-- 4 căn Sprint + 20 căn có kịch bản riêng + 76 căn sinh tại mục 18.
 -- =====================================================================
 
 BEGIN;
 
 -- =====================================================================
--- 1. CĂN HỘ BỔ SUNG (20 căn, 5 tòa A-E, tầng 3-20)
+-- 1. CĂN HỘ CÓ KỊCH BẢN RIÊNG (20 căn, 5 tòa A-E, tầng 3-20)
 -- =====================================================================
 INSERT INTO apartments (code, address, floor, area_m2, status, note) VALUES
     ('A0301', 'Căn A0301, Chung cư BlueMoon',  3, 55.00, 'ACTIVE', 'Căn studio 1 phòng ngủ tầng 3'),
@@ -832,16 +833,61 @@ FROM (VALUES
     ('bqt_01',  'CREATE_TEMP_ABS',    'TempAbsence', NULL, NULL, '{"resident":"Bùi Quang Hà","dest":"TP.HCM"}', 'Đăng ký tạm vắng', '2026-11-01 08:00:00+07'),
     ('cudan_b1204','LOGIN',              'User',      NULL, NULL, '{"username":"cudan_b1204"}', NULL,                   '2026-10-20 19:00:00+07')
 ) AS t(uname, action_text, entity, eid, old_val, new_val, reason_text, ts)
-JOIN users u ON lower(u.username) = t.uname;
+JOIN users u ON lower(u.username) = t.uname
+WHERE NOT EXISTS (
+    SELECT 1 FROM audit_logs l
+    WHERE l.user_id = u.id AND l.action = t.action_text AND l.created_at = t.ts::timestamptz
+);
 
 -- =====================================================================
 -- 17. LỊCH SỬ SAO LƯU MẪU (backup_jobs)
 -- =====================================================================
-INSERT INTO backup_jobs (status, requested_by, requested_at, finished_at, size_bytes, file_path)
-VALUES
-    ('SUCCEEDED', NULL, TIMESTAMPTZ '2026-10-01 02:00:00+07', TIMESTAMPTZ '2026-10-01 02:03:15+07', 52428800, '/backups/bluemoon_20261001_020000.sql.gz'),
-    ('SUCCEEDED', NULL, TIMESTAMPTZ '2026-10-15 02:00:00+07', TIMESTAMPTZ '2026-10-15 02:04:22+07', 55574528, '/backups/bluemoon_20261015_020000.sql.gz'),
-    ('SUCCEEDED', NULL, TIMESTAMPTZ '2026-11-01 02:00:00+07', TIMESTAMPTZ '2026-11-01 02:03:50+07', 58720256, '/backups/bluemoon_20261101_020000.sql.gz'),
-    ('SUCCEEDED', NULL, TIMESTAMPTZ '2026-11-15 02:00:00+07', TIMESTAMPTZ '2026-11-15 02:05:10+07', 61865984, '/backups/bluemoon_20261115_020000.sql.gz');
+INSERT INTO backup_jobs (status, requested_at, finished_at, size_bytes, file_path)
+SELECT t.status, t.requested_at, t.finished_at, t.size_bytes, t.file_path
+FROM (VALUES
+    ('SUCCEEDED', TIMESTAMPTZ '2026-10-01 02:00:00+07', TIMESTAMPTZ '2026-10-01 02:03:15+07', 52428800, '/backups/bluemoon_20261001_020000.sql.gz'),
+    ('SUCCEEDED', TIMESTAMPTZ '2026-10-15 02:00:00+07', TIMESTAMPTZ '2026-10-15 02:04:22+07', 55574528, '/backups/bluemoon_20261015_020000.sql.gz'),
+    ('SUCCEEDED', TIMESTAMPTZ '2026-11-01 02:00:00+07', TIMESTAMPTZ '2026-11-01 02:03:50+07', 58720256, '/backups/bluemoon_20261101_020000.sql.gz'),
+    ('SUCCEEDED', TIMESTAMPTZ '2026-11-15 02:00:00+07', TIMESTAMPTZ '2026-11-15 02:05:10+07', 61865984, '/backups/bluemoon_20261115_020000.sql.gz')
+) AS t(status, requested_at, finished_at, size_bytes, file_path)
+WHERE NOT EXISTS (SELECT 1 FROM backup_jobs b WHERE b.file_path = t.file_path);
+
+-- 18. Bổ sung căn số 05 từ tầng 3 đến 17. Tòa D có thêm tầng 18
+-- vì các seed trước chỉ có 4 căn tòa D và 5 căn ở mỗi tòa còn lại.
+-- Chỉ gán hộ và chủ hộ cho căn vừa tạo để giữ nguyên dữ liệu khi chạy lại.
+WITH units AS (
+    SELECT tower || lpad(level_no::text, 2, '0') || '05' AS code,
+           level_no, row_number() OVER (ORDER BY tower, level_no)::int AS n
+    FROM (VALUES ('A',17), ('B',17), ('C',17), ('D',18), ('E',17)) AS towers(tower, last_floor)
+    CROSS JOIN LATERAL generate_series(3, last_floor) AS floors(level_no)
+), new_apartments AS (
+    INSERT INTO apartments (code, address, floor, area_m2)
+    SELECT code, 'Căn ' || code || ', Chung cư BlueMoon', level_no,
+           (ARRAY[48.50, 56.00, 63.50, 72.00, 81.50, 92.00])[1 + (n - 1) % 6]
+    FROM units
+    ON CONFLICT (code) DO NOTHING
+    RETURNING id, code
+), new_households AS (
+    INSERT INTO households (household_code, contact_phone, contact_email)
+    SELECT 'H-' || code || '-01', '097222' || lpad(n::text, 4, '0'),
+           lower(code) || '@bluemoon.local'
+    FROM new_apartments JOIN units USING (code)
+    RETURNING id, household_code, contact_phone, contact_email
+), assigned AS (
+    SELECT a.id AS apartment_id, h.id AS household_id, h.contact_phone, h.contact_email, u.n
+    FROM new_apartments a JOIN units u USING (code)
+    JOIN new_households h ON h.household_code = 'H-' || a.code || '-01'
+), occupied AS (
+    INSERT INTO apartment_occupancies (apartment_id, household_id, start_date)
+    SELECT apartment_id, household_id, DATE '2025-01-01' + n * 5 FROM assigned
+)
+INSERT INTO residents (household_id, full_name, date_of_birth, gender, cccd,
+                       phone, email, relationship_to_head, is_head)
+SELECT household_id,
+       (ARRAY['Nguyễn','Trần','Lê','Phạm','Hoàng','Đỗ','Bùi','Vũ','Đặng','Phan'])[1 + (n - 1) / 8]
+       || ' ' || (ARRAY['Minh Quân','Thu Hà','Đức Anh','Thanh Mai','Hoàng Nam','Ngọc Lan','Quang Huy','Khánh Linh'])[1 + (n - 1) % 8],
+       DATE '1975-01-01' + n * 127, CASE WHEN n % 2 = 1 THEN 'NAM' ELSE 'NU' END,
+       '99900000' || lpad(n::text, 4, '0'), contact_phone, contact_email, 'Chủ hộ', true
+FROM assigned;
 
 COMMIT;

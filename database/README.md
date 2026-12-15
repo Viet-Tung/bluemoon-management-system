@@ -87,6 +87,16 @@ docker compose exec -T postgres sh -lc 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES
 
 Trên DB thử nghiệm trống, chạy lần lượt `database/01_schema.sql`, `backend/sql/seed_sprint1_test.sql`, `backend/sql/seed_sprint2_test.sql`, tùy chọn `backend/sql/seed_demo_data.sql`, rồi `database/tests/ssot.sql` với `psql -X -v ON_ERROR_STOP=1`. Có thể chạy cùng bài kiểm thử sau khi nâng cấp DB chứa seed cũ. Bài kiểm thử tự rollback, các sequence identity vẫn có thể tăng.
 
+### Kiểm thử riêng bộ demo 100 căn
+
+Chạy từ thư mục gốc với `TEST_DATABASE_URL` trỏ tới một DB PostgreSQL thử nghiệm **trống**. Script tự tạo schema và nạp cả ba seed. Dữ liệu mẫu được commit vào DB thử nghiệm.
+
+```bash
+psql -X -d "${TEST_DATABASE_URL:?Cần URL của DB thử nghiệm trống}" -f database/tests/seed_demo.sql
+```
+
+[seed_demo.sql](tests/seed_demo.sql) kiểm tra 20 căn mỗi tòa A–E, 94 hộ, 121 nhân khẩu, liên kết của 76 căn bổ sung và căn trống C0901. Script nạp lại seed demo để so sánh nội dung các bảng rồi chạy tiếp [ssot.sql](tests/ssot.sql).
+
 ## 6. Sao lưu và phục hồi
 
 Tạo backup và copy ra thư mục dự án:
