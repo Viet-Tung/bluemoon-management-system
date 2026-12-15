@@ -1,17 +1,17 @@
 # Thiết kế Backend cụm Quỹ Đóng góp Tự nguyện
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [DONATIONS.md](../../../specs/sprint_3/DONATIONS.md) (`v1.2`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [DONATIONS.md](../../../specs/sprint_3/DONATIONS.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Quỹ Đóng góp Tự nguyện nằm trong `models/donation.py`, `schemas/donation.py`, `routers/donations.py`, sử dụng chung bộ sinh mã `DocumentCounter` từ `models/payment.py`, và cung cấp endpoint tổng hợp cho cư dân tại `routers/portal.py`:
+Cụm Quỹ Đóng góp Tự nguyện nằm trong `models/donation.py`, `schemas/donation.py`, `routers/donations.py`, sử dụng bộ sinh mã `DocumentCounter` từ `models/payment.py`, hỗ trợ `Idempotency-Key`, kết xuất PDF phiếu xác nhận và liên thông dữ liệu riêng tư cho cư dân tại `routers/portal.py`:
 
 ```text
 backend/app/
@@ -21,8 +21,8 @@ backend/app/
 ├── schemas/
 │   └── donation.py               # DonationCampaignCreate/Page, DonationCreate/Cancel/Page
 └── routers/
-    ├── donations.py              # _STAFF_ROLES, load_campaigns_page, /donation-campaigns*, /donations*
-    └── portal.py                 # GET /api/v1/portal/donation-campaigns (exclude_draft=True)
+    ├── donations.py              # /donation-campaigns*, /donations*, /donations/{id}/receipt (PDF)
+    └── portal.py                 # /portal/donation-campaigns, /portal/donations, /portal/donations/{id}/receipt
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -47,9 +47,13 @@ classDiagram
         +Decimal amount
         +datetime donated_at
         +str method
+        +str reference_no
         +int collected_by
         +str status
         +str cancel_reason
+        +int cancelled_by
+        +datetime cancelled_at
+        +int print_count
         +campaign_name() str
         +household_code() str
         +apartment_code() str
@@ -57,45 +61,51 @@ classDiagram
     }
     class DonationsRouter {
         -_fetch_campaign_aggregates(db, campaign_ids) Dict
-        +load_campaigns_page(db, page, page_size, status_filter, exclude_draft) DonationCampaignPage
+        +load_campaigns_page(db, page, page_size, status_filter, active_only) DonationCampaignPage
         +list_campaigns(...) DonationCampaignPage
         +create_campaign(...) DonationCampaign
         +close_campaign(...) DonationCampaign
         +list_donations(...) DonationPage
         +create_donation(...) Donation
+        +get_donation_receipt(...) PDF
         +cancel_donation(...) Donation
     }
     DonationCampaign "1" --o "many" Donation : "collects"
-    DonationsRouter --> DonationCampaign : "manages"
-    DonationsRouter --> Donation : "issues QT00000001 & cancels"
+    DonationsRouter --> DonationCampaign : "manages ACTIVE/CLOSED"
+    DonationsRouter --> Donation : "issues QT00000001, PDF & cancels"
 ```
 
 #### DonationCampaign
 
 ##### Thuộc tính
-- `id`, `code` (`UK`), `name`, `description`, `start_date`, `end_date`, `status` (`DRAFT` | `ACTIVE` | `CLOSED`), `created_by`.
+- `id`, `code` (`UK`), `name`, `description`, `start_date`, `end_date`, `status` (`ACTIVE` | `CLOSED`), `created_by`.
 
 ##### Phương thức
-- Kiểm chuẩn ngày kết thúc `end_date >= start_date` qua `DonationCampaignCreate.validate_date_range`.
+- Kiểm chuẩn `end_date >= start_date` trong `DonationCampaignCreate`. Trạng thái chỉ gồm `ACTIVE` và `CLOSED` theo `database/01_schema.sql`.
 
 #### Donation
 
 ##### Thuộc tính
-- `id`, `campaign_id`, `household_id`, `voucher_no` (`UK`, dạng `QT00000001`), `amount` (`> 0`), `donated_at`, `method` (`CASH` | `BANK_TRANSFER`), `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `note`.
+- `id`, `campaign_id`, `household_id`, `voucher_no` (`UK`, dạng `QT00000001`), `amount` (`> 0`), `donated_at`, `method` (`CASH` | `BANK_TRANSFER`), `reference_no`, `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `cancelled_by`, `cancelled_at`, `print_count`, `note`.
 
 ##### Phương thức
-- `campaign_name`, `household_code`, `apartment_code`, `collector_name`; bảo vệ số nguyên dương trên `DonationCreate` bằng `_validate_strict_positive_vnd`.
+- `campaign_name`, `household_code`, `apartment_code`, `collector_name`; bảo vệ số nguyên dương trên `DonationCreate` (`amount > 0`), và giữ `print_count` nguyên tử qua `.with_for_update()` khi dựng PDF (`BẢN SAO` khi `print_count >= 2` sau khi tăng `print_count += 1`).
 
 #### DonationsRouter
 
 ##### Thuộc tính
-- `_STAFF_ROLES = ("ADMIN", "ACCOUNTANT", "TREASURER")`, cách ly tuyệt đối với `RESIDENT`.
+- Kiểm soát phân quyền chặt chẽ từng endpoint:
+  - `GET /donation-campaigns`: `require_roles("BQT", "ACCOUNTANT", "TREASURER")` (`TREASURER` tự động lọc chỉ thấy `status == 'ACTIVE'`; `ADMIN` bị chặn `403`).
+  - `POST /donation-campaigns` & `/close`: `require_roles("ACCOUNTANT")`.
+  - `GET /donations` & `GET /donations/{id}/receipt`: `require_roles("ACCOUNTANT", "TREASURER")`.
+  - `POST /donations`: `require_roles("TREASURER", "ACCOUNTANT")` (kiểm tra `ACCOUNTANT` chỉ nhập `BANK_TRANSFER`; gửi `CASH` trả `403 FORBIDDEN`).
+  - `POST /donations/{id}/cancel`: `require_roles("ACCOUNTANT")` (`TREASURER` bị chặn `403 FORBIDDEN` theo `AC-41.5`).
 
 ##### Phương thức
-- `_fetch_campaign_aggregates`: tính tổng `amount` và số lượt đóng góp chỉ trên các phiếu `Donation.status == 'VALID'`.
-- `load_campaigns_page(..., exclude_draft)`: dùng chung giữa `list_campaigns` (nhân sự) và `list_portal_campaigns` (`portal.py`, truyền `exclude_draft=True` chỉ trả số liệu tổng hợp bảo mật `WL-026`).
-- `create_donation(...)`: khóa chiến dịch `.with_for_update()`, kiểm tra `ACTIVE`, gọi `generate_next_document_no(db, "DONATION", "QT")`, bọc `flush()` + `_write_audit_log` + `commit()` trong `try/except IntegrityError` trả `409 CONFLICT`.
-- `cancel_donation(...)`: khóa phiếu đóng góp `.with_for_update()`, bắt buộc `cancel_reason`, chuyển `status = 'CANCELLED'` và ghi `AuditLog (CANCEL_DONATION)`.
+- `_fetch_campaign_aggregates`: tính tổng `amount` và số lượt đóng góp chỉ trên `Donation.status == 'VALID'`.
+- `create_donation(...)`: kiểm tra `Idempotency-Key` (`200` nếu replay giống nội dung, `409 IDEMPOTENCY_KEY_REUSED` nếu khác nội dung), khóa chiến dịch `.with_for_update()`, kiểm tra `ACTIVE` và `end_date >= today` (`AC-40.2`, trả `409 CAMPAIGN_CLOSED` hoặc `400 VALIDATION_ERROR`), kiểm tra hộ tồn tại (`404 NOT_FOUND`) và `ACTIVE` (`409 HOUSEHOLD_INACTIVE`), sinh `QT...` từ `DocumentCounter`, ghi `AuditLog` trong 1 transaction ACID.
+- `get_donation_receipt` & `get_portal_donation_receipt` (`portal.py`): khóa dòng `.with_for_update()`, kiểm tra `status == 'VALID'` (nếu hủy trả `409 DONATION_CANCELLED`), riêng Portal kiểm tra quyền sở hữu hộ (`403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` nếu khác hộ theo `AC-41.3`/`AC-41.6`), tăng `print_count` và trả file PDF phiếu xác nhận.
+- `cancel_donation(...)`: khóa phiếu `.with_for_update()`, bắt buộc `cancel_reason`, từ chối nếu đã hủy (`409 ALREADY_CANCELLED`), chuyển `status = 'CANCELLED'`, ghi `cancelled_by`, `cancelled_at` và `AuditLog (CANCEL_DONATION)`.
 
 ### Sơ đồ trình tự
 
@@ -106,11 +116,17 @@ sequenceDiagram
     participant D as DonationsRouter
     participant DB as PostgreSQL
 
-    R->>P: GET /api/v1/portal/donation-campaigns
-    P->>D: load_campaigns_page(exclude_draft=True)
-    D->>DB: SELECT campaigns (ACTIVE/CLOSED) + SUM(VALID donations)
-    DB-->>P: DonationCampaignPage (tong hop, an chi tiet tung ho)
-    P-->>R: 200 OK
+    R->>P: GET /api/v1/portal/donations/{id}/receipt
+    P->>DB: SELECT Donation WHERE id = {id} FOR UPDATE
+    alt Khac ho (IDOR)
+        P->>DB: INSERT AuditLog (ACCESS_DENIED)
+        P-->>R: 403 FORBIDDEN
+    else Da huy
+        P-->>R: 409 DONATION_CANCELLED
+    else Hop le
+        P->>DB: UPDATE print_count = print_count + 1
+        P-->>R: 200 OK (application/pdf)
+    end
 ```
 
 ### Thiết kế cơ sở dữ liệu
@@ -124,25 +140,27 @@ erDiagram
     users ||--o{ donations : "thu tien"
     donation_campaigns {
         bigint id PK
-        varchar code UK
-        varchar name
+        text code UK
+        text name
         date start_date
         date end_date
-        varchar status
+        text status
     }
     donations {
         bigint id PK
         bigint campaign_id FK
         bigint household_id FK
-        varchar voucher_no UK
+        text voucher_no UK
         numeric amount
-        varchar method
-        varchar status
+        text method
+        text reference_no
+        text status
+        integer print_count
     }
 ```
 
 #### Danh sách bảng
-- **`donation_campaigns`** & **`donations`**: Cô lập hoàn toàn với `invoices`, `payments` và `household_credit_ledger`; phiếu hủy chỉ chuyển `status = 'CANCELLED'` để bảo toàn mã phiếu `QT...` và kiểm toán.
+- **`donation_campaigns`** & **`donations`**: Cô lập hoàn toàn với `invoices`, `payments` và `household_credit_ledger`; bổ sung `reference_no`, `cancelled_by`, `cancelled_at`, `print_count`; phiếu hủy chỉ chuyển `status = 'CANCELLED'` để bảo toàn mã phiếu `QT...` và kiểm toán.
 
 ## Danh sách chỉnh sửa
 
@@ -172,3 +190,11 @@ erDiagram
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3.
 - Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `DONATIONS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`.
+
+### v2.0
+
+#### Nội dung cũ
+- Phân quyền dùng chung `_STAFF_ROLES = ("ADMIN", "ACCOUNTANT", "TREASURER")` cho mọi endpoint, giữ trạng thái `DRAFT`, chưa có kiểm tra kênh `BANK_TRANSFER`, `HOUSEHOLD_INACTIVE`, `end_date`, `Idempotency-Key`, chưa có PDF `/donations/{id}/receipt` và `/portal/donations*`, liên kết dead link `API_CONTRACT.md`.
+
+#### Nội dung mới
+- Chuyển phân quyền chi tiết theo từng endpoint SSOT (chặn `ADMIN`, lọc `ACTIVE` cho `TREASURER`, giới hạn hủy cho riêng `ACCOUNTANT`, giới hạn `ACCOUNTANT` thu `BANK_TRANSFER`), bỏ trạng thái `DRAFT`, bổ sung xuất PDF `/donations/{id}/receipt` & `/portal/donations*`, `print_count`, `Idempotency-Key` và cập nhật sơ đồ lớp/CSDL đồng bộ `database/01_schema.sql`.

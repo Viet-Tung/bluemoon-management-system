@@ -1,58 +1,61 @@
 # Thiết kế Frontend cụm Động cơ Tính phí
 
 ## Phiên bản hiện tại
-v1.1
+v2.0
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [BILLING_ENGINE.md](../../../specs/sprint_2/BILLING_ENGINE.md) (`v1.3`)
-- Thiết kế Backend tương ứng: [BILLING_ENGINE.md](../backend/BILLING_ENGINE.md) (`v1.3`)
+- Đặc tả tính năng: [BILLING_ENGINE.md](../../../specs/sprint_2/BILLING_ENGINE.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [BILLING_ENGINE.md](../backend/BILLING_ENGINE.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Toàn bộ luồng quản trị kỳ thu, chạy tính phí tự động, chốt kỳ và tra cứu/in giấy báo nộp phí đặt trong `BillingPage.tsx` kết hợp stylesheet in `@media print` tại `index.css`:
+Toàn bộ luồng quản trị kỳ thu, chạy tính phí tự động, chốt kỳ, xuất/in giấy báo phí (đơn lẻ và hàng loạt) và theo dõi công nợ quá hạn đặt trong `BillingPage.tsx` kết hợp stylesheet in `@media print` tại `index.css`:
 
 ```text
 frontend/src/
-├── App.tsx                                 # Route /billing (RoleRoute(['ADMIN', 'ACCOUNTANT']))
+├── App.tsx                                 # Route /billing (RoleRoute(['BQT', 'ACCOUNTANT']))
 ├── index.css                               # .print-portal-root và @media print ẩn .no-print khi in
-├── types/index.ts                          # BillingPeriod, GenerateResult, Invoice, InvoiceItem, InvoiceDetail
-├── api/index.ts                            # getBillingPeriods, createBillingPeriod, getBillingPeriod, generateBillingInvoices, closeBillingPeriod, getInvoices, getInvoice
-└── pages/billing/BillingPage.tsx           # 3 tab periods | utilities | invoices, in phiếu qua createPortal (1.660 dòng)
+├── types/index.ts                          # BillingPeriod, FeeCycle, GenerateResult, Invoice, InvoiceItem, InvoiceDetail, DebtRow
+├── api/index.ts                            # getBillingPeriods, createBillingPeriod, getBillingPeriod, generateBillingInvoices, closeBillingPeriod, getInvoices, getInvoice, getInvoiceNoticePdf, exportBillingPeriodNotices, getDebtReport
+└── pages/billing/BillingPage.tsx           # Phân hệ Kỳ thu phí & Giấy báo phí (tách riêng điện/nước sang /utilities), xem trước & in/xuất hàng loạt
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Menu Ky thu va Giay bao phi] --> B[Tab Ky thu phi periods]
-    B --> C[Modal Tao ky thu moi]
-    B --> D[Bam Tinh phi tu dong -> Modal Ket qua]
-    D --> E[Chuyen sang Tab Giay bao nop phi]
-    B --> F[Bam Chot ky thu]
-    E --> G[Bam dong hoa don -> Modal Giay bao nop phi]
-    G --> H[createPortal print-portal-root -> window.print]
+    A[Menu Ky thu va Giay bao phi] --> B[Tab Ky thu phi]
+    B --> C[Modal Tao ky thu moi - ACCOUNTANT]
+    B --> D[Tinh phi tu dong -> Modal Ket qua - ACCOUNTANT]
+    D --> E[Chuyen sang Tab Giay bao phi]
+    B --> F[Chot ky thu - ACCOUNTANT]
+    B --> I[Xuat hang loat 1.000 giay bao PDF/Excel]
+    E --> G[Bam dong giay bao -> Modal Chi tiet Giay bao phi]
+    G --> H[In qua trinh duyet hoac Tai PDF tu Server]
 ```
 
 ### Bố cục màn hình
-- **Thanh chuyển tab**: 3 nút chuyển đổi `Kỳ thu phí` (`periods`), `Chỉ số điện nước` (`utilities`) và `Giấy báo nộp phí` (`invoices`) với điều kiện tải dữ liệu theo tab đang mở (`activeTab`).
-- **Tab Kỳ thu phí (`periods`)**: Bộ lọc trạng thái (`DRAFT`, `OPEN`, `CLOSED`) và năm (`periodYearFilter` có debounce & kiểm tra khoảng hợp lệ), nút `+ Tạo kỳ thu mới`, bảng kỳ thu (`PAGE_SIZE = 20`) kèm thao tác `Xem chi tiết`, `Tính phí tự động` và `Chốt kỳ thu`.
-- **Tab Giấy báo nộp phí (`invoices`)**: 3 bộ lọc (`invPeriodFilter`, `invHouseholdFilter`, `invStatusFilter`: `UNPAID`, `PARTIAL`, `PAID`), bảng liệt kê phân trang `PAGE_SIZE = 20` hiển thị số phiếu, kỳ thu, hộ/căn hộ, phí phát sinh, miễn giảm, tổng phải nộp, đã nộp, trạng thái và nút `Xem / In`.
-- **Mẫu in Giấy báo nộp phí (`invoicePrintSheet`)**: Hiển thị đồng thời trong modal và trong `createPortal(<div className="print-portal-root">...</div>, document.body)` gồm header chung cư, hạn nộp, khối hộ/căn hộ/diện tích, bảng `invoiceDetail.items` (`STT`, `Khoản thu`, `SL`, `Đơn giá`, `Thành tiền`, `Miễn giảm`, `Phải nộp`) và khối tổng hợp tài chính (`Tổng phí phát sinh`, `Tổng miễn giảm`, `Nợ kỳ trước chuyển sang`, `Khấu trừ số dư ứng trước`, `Tổng cộng phải thanh toán`, `Đã thanh toán`, `Còn lại cần nộp`).
+- **Phân quyền giao diện**: Cho phép `BQT` và `ACCOUNTANT` truy cập tuyến `/billing` (`ADMIN`, `TREASURER`, `RESIDENT` bị chặn). Chỉ `ACCOUNTANT` nhìn thấy và kích hoạt được các nút thao tác ghi (`+ Tạo kỳ thu mới`, `Tính phí tự động`, `Chốt kỳ thu`); vai trò `BQT` hiển thị chế độ chỉ đọc (`read-only`) và vẫn xem/tải được giấy báo phí.
+- **Thanh chuyển tab**: 2 tab trọng tâm thuộc Động cơ Tính phí là `Kỳ thu phí` và `Giấy báo phí` (phần `Chỉ số điện/nước & Thu hộ` tách sang tuyến `/utilities` theo mô hình `billing_month` độc lập).
+- **Tab Kỳ thu phí**: Bộ lọc trạng thái (`DRAFT`, `OPEN`, `CLOSED`), chu kỳ (`MONTHLY`, `QUARTERLY`, `YEARLY`) và năm; nút `+ Tạo kỳ thu mới` (`ACCOUNTANT`) yêu cầu nhập `period_month`, `name`, `due_date`, `cycle`; bảng kỳ thu (`page_size = 20`) hiển thị hạn nộp, chu kỳ, kèm thao tác `Xem chi tiết`, `Tính phí tự động` (`AC-14.1`, chỉ tính khoản bắt buộc và phí gửi xe theo phương tiện `ACTIVE`, không gộp thu hộ điện/nước hoặc đóng góp tự nguyện), `Chốt kỳ thu` và `Xuất giấy báo hàng loạt` (`PDF`/`Excel`, tối đa `1.000` hộ theo `AC-47.1`).
+- **Tab Giấy báo phí**: Bộ lọc theo kỳ thu, hộ và trạng thái (`UNPAID`, `PARTIAL`, `OVERDUE`, `PAID`); bảng liệt kê phân trang (`page_size = 20`) hiển thị số giấy báo, kỳ thu, hộ/căn hộ, hạn nộp, số ngày quá hạn (`days_overdue`), phí phát sinh, miễn giảm, tổng phải thu, đã thu, trạng thái (nhấn mạnh cảnh báo đỏ cho `OVERDUE`) và nút `Xem / In` hoặc `Tải PDF`.
+- **Chi tiết và mẫu in Giấy báo phí**: Hiển thị đồng thời trong modal xem trước và vùng in `.print-portal-root` (hoặc tải bản PDF chuẩn từ server qua `GET /invoices/{id}/notice`) gồm tiêu đề chung cư, kỳ thu, hạn nộp, số ngày quá hạn (nếu có), thông tin hộ/căn hộ/diện tích, bảng `items` (`STT`, `Khoản thu`, `SL`, `Đơn giá`, `Thành tiền`, `Miễn giảm`, `Lý do miễn giảm`, `Khấu trừ Số dư có`, `Còn phải thu`) và khối tổng hợp tài chính (`Tổng phí phát sinh`, `Tổng miễn giảm`, `Nợ kỳ trước chuyển sang`, `Khấu trừ Số dư có`, `Tổng cộng phải thu`, `Đã thu`, `Còn lại phải thu`).
 
 ### Thành phần giao diện
-- `BillingPage`: Bảng 3 phân hệ con, các Modal tạo kỳ (`Tạo kỳ thu phí mới`), xem chi tiết kỳ (`Thông tin kỳ thu: <tên kỳ>`), kết quả tính phí (`Kết quả tính phí tự động`), và chi tiết/in giấy báo (`Giấy báo nộp phí #id`).
-- `createPortal` + `.print-portal-root`: Cách ly biểu mẫu in khỏi cây modal để `window.print()` xuất trang sạch không dính thanh cuộn hoặc nền tối overlay.
+- `BillingPage`: Tổ chức 2 phân hệ con (`Kỳ thu phí`, `Giấy báo phí`), modal tạo kỳ thu mới (hỗ trợ chọn `cycle` và `due_date`), modal chi tiết kỳ thu, modal kết quả tính phí tự động, điều khiển xuất hàng loạt PDF/Excel tối đa `1.000` giấy báo, và modal xem/in giấy báo phí.
+- Vùng in tách biệt qua `createPortal` + `.print-portal-root`: Cách ly biểu mẫu in khỏi cây modal để in trực tiếp trên trình duyệt không dính thanh cuộn hoặc nền overlay; bổ sung nút tải PDF gốc từ server cho cả đơn lẻ và hàng loạt.
 
 ### Quản lý trạng thái giao diện
-- Tab & dữ liệu nền dùng chung: `activeTab`, `allPeriods`, `households`, `feeTypes`.
-- Tab Kỳ thu: `periods`, `periodsTotal`, `periodsPage`, `periodStatusFilter`, `periodYearFilter`, `debouncedPeriodYear`, `periodYearError`, `generatingId`, `generateResult`, `closingId`, `periodDetail`.
-- Tab Giấy báo phí: `invoices`, `invoicesTotal`, `invoicesPage`, `invPeriodFilter`, `invHouseholdFilter`, `invStatusFilter`, `invoiceDetail: InvoiceDetail | null`, `loadingInvoiceDetail`.
+- Dữ liệu danh mục dùng chung: danh sách kỳ thu nền, danh sách hộ đang hoạt động và biểu phí.
+- Trạng thái tab Kỳ thu phí: danh sách kỳ thu phân trang, bộ lọc trạng thái/chu kỳ/năm, trạng thái kiểm tra hợp lệ biểu mẫu tạo kỳ, trạng thái xử lý tính phí/chốt kỳ và kết quả phản hồi tạo giấy báo.
+- Trạng thái tab Giấy báo phí: danh sách giấy báo phân trang, bộ lọc kỳ thu/hộ/trạng thái (gồm `OVERDUE`), dữ liệu chi tiết giấy báo đang chọn và trạng thái tải/xuất tệp `PDF`/`XLSX`.
 
 ### Tích hợp API
-- Kỳ thu: `ApiClient.getBillingPeriods`, `ApiClient.createBillingPeriod`, `ApiClient.getBillingPeriod(id)`, `ApiClient.generateBillingInvoices(id)`, `ApiClient.closeBillingPeriod(id)`.
-- Giấy báo nộp phí: `ApiClient.getInvoices({ page, page_size: 20, billing_period_id, household_id, status })`, `ApiClient.getInvoice(id)`.
+- Kỳ thu (`BQT` xem, `ACCOUNTANT` tạo/tính/chốt): `GET /api/v1/billing-periods`, `POST /api/v1/billing-periods`, `GET /api/v1/billing-periods/{id}`, `POST /api/v1/billing-periods/{id}/generate`, `POST /api/v1/billing-periods/{id}/close`.
+- Giấy báo phí & xuất hàng loạt (`BQT`, `ACCOUNTANT`): `GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`, `GET /api/v1/invoices/{id}/notice` (PDF đơn lẻ), `GET /api/v1/billing-periods/{id}/notices` (PDF/Excel hàng loạt tối đa `1.000` hộ theo `AC-47.1`).
+- Tổng hợp công nợ quá hạn: `GET /api/v1/reports/debt`.
 
 ## Danh sách chỉnh sửa
 
@@ -72,3 +75,12 @@ flowchart LR
 
 #### Nội dung mới
 - Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đối chiếu đồng bộ kiến trúc thành phần và làm rõ phạm vi hiện hành (in phiếu theo từng hóa đơn được chọn qua trình duyệt, không tách endpoint xuất PDF hàng loạt trên server) khớp với đặc tả `BILLING_ENGINE.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Tuyến `/billing` cho phép `['ADMIN', 'ACCOUNTANT']`, gộp cả tab chỉ số điện/nước (`utilities`) vào `BillingPage.tsx`, chưa có trường `cycle`/`due_date` khi tạo kỳ thu, chưa hiển thị trạng thái `OVERDUE`/`days_overdue`, `credit_applied`/`exemption_reason`, và ghi nhận không hỗ trợ xuất giấy báo PDF/Excel trên server.
+
+#### Nội dung mới
+- Điều chỉnh RBAC tuyến `/billing` sang `['BQT', 'ACCOUNTANT']` (`BQT` chế độ chỉ đọc; `ACCOUNTANT` thao tác tạo/tính/chốt kỳ; chặn `ADMIN` theo SSOT), tách tab điện/nước sang tuyến `/utilities`.
+- Cập nhật mô tả giao diện tạo kỳ (`cycle`, `due_date`), hiển thị trạng thái quá hạn (`OVERDUE`, `days_overdue`), chi tiết `credit_applied`/`exemption_reason`, chuẩn hóa thuật ngữ SSOT và bổ sung tích hợp API xuất giấy báo PDF đơn lẻ (`GET /invoices/{id}/notice`) và xuất hàng loạt tối đa `1.000` hộ (`GET /billing-periods/{id}/notices`, `AC-47.1`).

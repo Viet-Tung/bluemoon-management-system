@@ -1,62 +1,63 @@
 # Thiết kế Frontend cụm Thu ngân Biên lai Công nợ
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [CASHIER_RECEIPTS_DEBTS.md](../../../specs/sprint_3/CASHIER_RECEIPTS_DEBTS.md) (`v1.3`)
-- Thiết kế Backend tương ứng: [CASHIER_RECEIPTS_DEBTS.md](../backend/CASHIER_RECEIPTS_DEBTS.md) (`v1.3`)
+- Đặc tả tính năng: [CASHIER_RECEIPTS_DEBTS.md](../../../specs/sprint_3/CASHIER_RECEIPTS_DEBTS.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [CASHIER_RECEIPTS_DEBTS.md](../backend/CASHIER_RECEIPTS_DEBTS.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Toàn bộ nghiệp vụ thu ngân, tra cứu công nợ, lịch sử biên lai PDF và hủy biên lai sai đặt tập trung trong `CashierPage.tsx` (`/cashier`), kết hợp hàm tiện ích định dạng/tải nhị phân tại `utils/format.ts` và tra cứu hộ tại `utils/householdLookup.ts`:
+Nghiệp vụ quầy thu ngân, lịch sử biên lai PDF, hủy biên lai (`ACCOUNTANT`) và theo dõi/xuất báo cáo công nợ đặt trong `CashierPage.tsx` (`/cashier`) và tuyến báo cáo công nợ (`/reports/debt` hoặc tab công nợ cho `BQT` & `ACCOUNTANT`), dùng chung tiện ích định dạng/tải nhị phân tại `utils/format.ts` và tra cứu hộ tại `utils/householdLookup.ts`:
 
 ```text
 frontend/src/
-├── App.tsx                                    # Route /cashier (RoleRoute(['TREASURER', 'ACCOUNTANT', 'ADMIN']))
-├── components/layout/Sidebar.tsx              # Mục "Quầy thu ngân & Công nợ"
-├── components/layout/Header.tsx               # Nút "Mở tại Quầy thu ngân" trên modal xem nhanh của TREASURER
+├── App.tsx                                    # /cashier (RoleRoute(['TREASURER', 'ACCOUNTANT'])), báo cáo nợ (['BQT', 'ACCOUNTANT'])
+├── components/layout/Sidebar.tsx              # Điều hướng Quầy thu ngân (TREASURER, ACCOUNTANT) & Công nợ (BQT, ACCOUNTANT)
+├── components/layout/Header.tsx               # Nút "Mở tại Quầy thu ngân" trên xem nhanh của TREASURER
 ├── utils/
 │   ├── format.ts                              # generateIdempotencyKey, triggerBlobDownload, formatVND, formatDateTimeVN
 │   └── householdLookup.ts                     # lookupHouseholdsByKeyword (tìm hộ cho lọc biên lai)
-├── types/index.ts                             # CashierHousehold, DebtItem, Payment, CreditEntry, DebtReport
+├── types/index.ts                             # CashierHousehold, DebtItem, Payment, CreditEntry, DebtReport, DebtRow
 ├── api/index.ts                               # cashierSearch, getPayments, createPayment, cancelPayment, downloadPaymentReceipt, getDebtReport
-└── pages/cashier/CashierPage.tsx              # Giao diện 3 tab counter | receipts | debts (2.070 dòng)
+└── pages/cashier/CashierPage.tsx              # Giao diện Quầy thu ngân, Lịch sử Biên lai và Theo dõi Công nợ (theo vai trò)
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Route TREASURER ACCOUNTANT ADMIN] --> B[CashierPage]
-    B --> C[Tab Quay thu ngan counter - an voi ADMIN]
-    B --> D[Tab Lich su Bien lai receipts]
-    B --> E[Tab Theo doi Cong no debts - ADMIN ACCOUNTANT]
-    C --> F[Thu tien ACID -> Modal Thu tien thanh cong]
-    D --> G[Modal Chi tiet / In PDF / Huy bien lai]
-    E -- Bam Thu tien --> C
+    A[TREASURER / ACCOUNTANT] --> B[Quay thu ngan & Lich su Bien lai]
+    B --> C[Tab Quay thu ngan - Kênh CASH chi cho TREASURER]
+    B --> D[Tab Lich su Bien lai - In PDF / ACCOUNTANT Huy]
+    E[BQT / ACCOUNTANT] --> F[Tab / Man hinh Theo doi Cong no + Xuat XLSX/PDF]
+    C --> C1[Xac nhan nop thua -> 201 Payment]
+    F -- ACCOUNTANT bam Thu tien --> C
 ```
 
 ### Bố cục màn hình
-- **Tab Quầy thu ngân (`counter`, dành cho `TREASURER` và `ACCOUNTANT`)**:
-  - Ô tìm kiếm nhanh hộ (`searchTerm` / `debouncedSearch`) hỗ trợ đồng bộ từ Omnibox (`?q=...&hid=...`) và nút `Thu tiền` ở tab công nợ.
-  - Bảng danh sách khoản phí chưa nộp đủ (`unpaid_items`), chọn chế độ gạch nợ `Tự động (Kỳ cũ trước)` hoặc `Chọn khoản gạch nợ` (`selectedAllocMap`), thẻ hiển thị tổng nợ và nút mở `Modal Sổ dư có`, biểu mẫu nhập `payAmount`, `payMethod`, `referenceNo`, `payNote` và hiển thị mã chống trùng `idempotencyKey.slice(0, 8)...`.
-- **Tab Lịch sử Biên lai (`receipts`)**: Bộ lọc theo trạng thái (`ALL`, `VALID`, `CANCELLED`), hộ gia đình (`lookupHouseholdsByKeyword`), khoảng ngày (`payFromFilter`, `payToFilter`), bảng phân trang `PAGE_SIZE = 20` kèm nhãn số lần in (`p.print_count > 1 ? ' (Bản sao)' : ''`), các nút `Xem chi tiết`, `Xuất / In biên lai PDF`, và `Hủy biên lai thu sai` (chỉ `ADMIN`, `ACCOUNTANT`).
-- **Tab Theo dõi Công nợ (`debts`, dành cho `ADMIN` và `ACCOUNTANT`)**: Bộ lọc kỳ thu (`debtPeriodId`) và từ khóa tìm nhanh client (`debtSearchKw`), bảng hộ nợ đọng từ `getDebtReport({ billing_period_id })` kèm nút `Thu tiền` (nhảy về tab `counter` gắn `preferredHidRef`).
+- **Phân quyền giao diện**: Chặn **`ADMIN`** khỏi toàn bộ tuyến Quầy thu ngân, Biên lai và Công nợ. `TREASURER` dùng tab Quầy thu (`CASH`/`BANK_TRANSFER`) và Lịch sử Biên lai (xem/tải PDF, ẩn nút hủy và ẩn báo cáo công nợ). `ACCOUNTANT` dùng được đủ 3 khu vực nhưng tại Quầy thu chỉ chọn được `BANK_TRANSFER` kèm ghi chú bắt buộc và có độc quyền nút `Hủy biên lai`. `BQT` chỉ xem/xuất tại khu vực Công nợ (và xem Số dư có của hộ).
+- **Tab Quầy thu ngân (`TREASURER`, `ACCOUNTANT`)**:
+  - Ô tìm kiếm nhanh hộ (`<= 1` giây, hỗ trợ đồng bộ từ Omnibox hoặc nút `Thu tiền` ở danh sách công nợ).
+  - Bảng danh sách khoản phí chưa nộp đủ (`UNPAID`, `PARTIAL`, `OVERDUE` kèm `due_date`, `days_overdue`), chế độ gạch nợ `Tự động (Kỳ cũ trước)` hoặc `Chọn khoản gạch nợ` (`allocations`), hiển thị tổng nợ phí quản lý, Số dư có (mở modal Sổ dư có) và khối tham chiếu thu hộ tiện ích tách biệt (`unpaid_utility_bills`, nộp riêng tại phân hệ thu hộ).
+  - Biểu mẫu thu tiền (khóa chọn `CASH` với `ACCOUNTANT`), sinh UUID `Idempotency-Key`, và hộp thoại xác nhận khi số tiền nộp vượt tổng nợ (`confirm_overpayment`, `AC-19.5`).
+- **Tab Lịch sử Biên lai (`TREASURER`, `ACCOUNTANT`)**: Bộ lọc trạng thái (`VALID`, `CANCELLED`), hộ, khoảng ngày; bảng `page_size = 20` hiển thị số biên lai `BL...`, nhãn `(Bản sao)` khi `print_count >= 2`, nút `Xem chi tiết`, nút `Xuất / In biên lai PDF` (vô hiệu hóa với biên lai đã hủy) và nút `Hủy biên lai` (chỉ `ACCOUNTANT`, bắt buộc `cancel_reason`).
+- **Tab / Màn hình Theo dõi Công nợ (`BQT`, `ACCOUNTANT`)**: Bộ lọc `billing_period_id`, `fee_type_id`, `status` (`UNPAID`, `PARTIAL`, `OVERDUE`) và chỉ quá hạn (`overdue_only`), đánh dấu nổi bật dòng quá hạn kèm `days_overdue`, hai nút `Xuất Excel` / `Xuất PDF` (`GET /reports/debt?format=xlsx|pdf`), cùng nút `Thu tiền` chuyển nhanh về Quầy thu (`ACCOUNTANT`).
 
 ### Thành phần giao diện
-- `CashierPage`: 4 `Modal` nghiệp vụ gồm `Thu tiền thành công — {receipt_no}`, `Chi tiết biên lai {receipt_no}`, `Hủy biên lai {receipt_no}` (bắt buộc nhập `cancelReason`) và `Sổ dư có — {label}`.
+- `CashierPage`: 4 modal nghiệp vụ gồm kết quả thu tiền thành công (kèm tải PDF ngay), chi tiết biên lai, xác nhận hủy biên lai bắt buộc nhập lý do (`ACCOUNTANT`) và xem sổ cái Số dư có của hộ.
 
 ### Quản lý trạng thái giao diện
-- Tab & Tham chiếu: `activeTab` (`'counter' | 'receipts' | 'debts'`), `selectedHousehold`, `selectedHouseholdRef`, `preferredHidRef`, `allocationMode` (`'auto' | 'manual'`), `selectedAllocMap`, `payAmount`, `payMethod`, `idempotencyKey`, `debtSyncError`.
-- Biên lai & Công nợ: `payments`, `paymentsTotal`, `paymentsPage` (`PAGE_SIZE = 20`), `downloadingReceiptId`, `cancelTarget`, `cancelReason`, `creditModalData`, `debtReport: DebtReport | null`.
+- Trạng thái Quầy thu ngân: danh sách hộ gợi ý, hộ đang chọn, chế độ phân bổ tự động/thủ công, số tiền/phương thức/ghi chú, hộp thoại xác nhận thanh toán vượt phải nộp và mã `Idempotency-Key` làm mới sau mỗi giao dịch thành công.
+- Trạng thái Biên lai & Công nợ: danh sách biên lai phân trang, trạng thái tải PDF, lý do hủy biên lai, dữ liệu sổ Số dư có, bộ lọc báo cáo công nợ (gồm `fee_type_id`, `overdue_only`, `status`) và trạng thái xuất Excel/PDF.
 
 ### Tích hợp API
-- Quầy thu: `ApiClient.cashierSearch(q)`, `ApiClient.createPayment(payload, idempotencyKey)`, `ApiClient.getHouseholdCredit(householdId)`.
-- Biên lai: `ApiClient.getPayments(...)`, `ApiClient.getPayment(id)`, `ApiClient.downloadPaymentReceipt(id)` (nhận `blob` chuyển qua `triggerBlobDownload`), `ApiClient.cancelPayment(id, cancelReason)` (sau khi hủy ưu tiên truy vấn lại `activeHh.apartment_code || activeHh.household_code || debouncedSearch`).
-- Công nợ: `ApiClient.getDebtReport({ billing_period_id })`.
+- Quầy thu (`TREASURER`, `ACCOUNTANT`): `GET /api/v1/cashier/search`, `POST /api/v1/payments` (kèm `Idempotency-Key` & `confirm_overpayment`), `GET /api/v1/households/{id}/credit` (`BQT`, `ACCOUNTANT`, `TREASURER`).
+- Biên lai: `GET /api/v1/payments`, `GET /api/v1/payments/{id}`, `GET /api/v1/payments/{id}/receipt` (`TREASURER`, `ACCOUNTANT`), `POST /api/v1/payments/{id}/cancel` (`ACCOUNTANT`).
+- Công nợ (`BQT`, `ACCOUNTANT`): `GET /api/v1/reports/debt?format=json|xlsx|pdf&billing_period_id=...&fee_type_id=...&overdue_only=...&status=...`.
 
 ## Danh sách chỉnh sửa
 
@@ -86,3 +87,12 @@ flowchart LR
 #### Nội dung mới
 - Cập nhật thứ tự ưu tiên từ khóa làm mới công nợ thành `refreshKw = activeHh.apartment_code || activeHh.household_code || debouncedSearch || activeHh.head_name || ''` để tải lại chính xác hộ vừa hủy biên lai.
 - Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3, xác nhận đồng bộ với đặc tả `CASHIER_RECEIPTS_DEBTS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.
+
+### v2.0
+
+#### Nội dung cũ
+- Tuyến `/cashier` cấp quyền cho `ADMIN` ở tab Biên lai, Hủy biên lai và Công nợ; không khóa `BANK_TRANSFER` với `ACCOUNTANT`; chưa tích hợp xác nhận nộp thừa (`confirm_overpayment`), lọc `fee_type_id`/`overdue_only`/`status` & nút xuất Excel/PDF công nợ và liệt kê biến state React/số dòng code-first, dùng cụm `hộ gia đình`.
+
+#### Nội dung mới
+- Điều chỉnh phân quyền UI theo SoD 5 vai trò (chặn `ADMIN`, mở công nợ cho `BQT` & `ACCOUNTANT`, giới hạn hủy biên lai chỉ `ACCOUNTANT` và kênh `BANK_TRANSFER` cho `ACCOUNTANT`).
+- Bổ sung hộp xác nhận nộp thừa (`AC-19.5`), vô hiệu hóa in PDF biên lai đã hủy, bộ lọc & nút xuất Excel/PDF báo cáo công nợ (`AC-21.1`, `AC-21.2`), chuẩn hóa thuật ngữ SSOT và gỡ biến state/số dòng code-first.

@@ -1,83 +1,111 @@
 # Thiết kế Backend cụm Báo cáo Công an
 
 ## Phiên bản hiện tại
-v1.1
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [POLICE_REPORT.md](../../../specs/sprint_3/POLICE_REPORT.md) (`v1.2`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [POLICE_REPORT.md](../../../specs/sprint_3/POLICE_REPORT.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Báo cáo Công an ở tầng Backend hiện khai thác endpoint `list_residency_events` trong `routers/residents.py` cùng dữ liệu từ `models/residency.py` và các truy vấn danh sách tạm trú/tạm vắng tại `routers/temporary_stays.py`:
+Cụm Báo cáo Công an ở tầng Backend đặt endpoint báo cáo tổng hợp định kỳ `get_residency_report` tại `routers/reports.py` (kết hợp service tổng hợp & kết xuất Excel/PDF mẫu `DOC-03`) cùng các endpoint chi tiết biến động tại `routers/residents.py` và `routers/households.py`:
 
 ```text
 backend/app/
 ├── models/
-│   ├── property.py              # Resident (full_name, cccd, residence_status, is_deleted)
+│   ├── property.py              # Household, Apartment, Resident (full_name, cccd, residence_status, permanent_address, is_deleted)
 │   └── residency.py             # ResidencyEvent, TemporaryResidence, TemporaryAbsence
 ├── schemas/
-│   └── residency.py             # ResidencyEvent, ResidencyEventType
+│   └── residency.py             # ResidencyReport, ResidencyReportRow, ResidencyEventPage
+├── services/
+│   └── residency_report.py      # Tổng hợp số liệu kỳ (from..to) và xuất XLSX/PDF mẫu DOC-03
 └── routers/
-    ├── residents.py             # GET /api/v1/residents/{resident_id:int}/events (list_residency_events)
-    └── temporary_stays.py       # GET /temporary-stays, GET /temporary-stays/expiring, GET /temporary-absences
+    ├── reports.py               # GET /api/v1/reports/residency (getResidencyReport; JSON / XLSX / PDF)
+    ├── households.py            # GET /api/v1/households/{id:int}/events
+    └── residents.py             # GET /api/v1/residents/{id:int}/events
 ```
 
 ### Sơ đồ lớp thiết kế
 
 ```mermaid
 classDiagram
-    class ResidentEventsReadRouter {
-        +list_residency_events(resident_id, db) List
+    class ReportsRouter {
+        +get_residency_report(from_date, to_date, format, db) ResidencyReport_or_File
     }
-    class ResidencyEventSchema {
-        +int id
+    class ResidencyReportService {
+        +build_report(from_date, to_date, db) ResidencyReport
+        +export_xlsx_doc03(report) bytes
+        +export_pdf_doc03(report) bytes
+    }
+    class ResidencyReport {
+        +date from_date
+        +date to_date
+        +int permanent_count
+        +int temporary_stay_count
+        +int temporary_absence_count
+        +int increase_count
+        +int decrease_count
+        +List~ResidencyReportRow~ items
+    }
+    class ResidencyReportRow {
         +int resident_id
-        +int temporary_residence_id
-        +ResidencyEventType event_type
+        +str household_code
+        +str apartment_code
+        +str full_name
+        +date date_of_birth
+        +GenderCode gender
+        +str cccd
+        +str relationship_to_head
+        +str residence_status
+        +str permanent_address
+        +ResidencyEventTypeCode event_type
         +date effective_date
-        +str reason
-        +int created_by
-        +datetime created_at
     }
-    ResidentEventsReadRouter --> ResidencyEventSchema : "returns ordered DESC"
+    ReportsRouter --> ResidencyReportService : "delegates query & DOC-03 export"
+    ResidencyReportService --> ResidencyReport : "builds matching counts"
+    ResidencyReport "1" *-- "0..*" ResidencyReportRow
 ```
 
-#### ResidentEventsReadRouter
+#### ReportsRouter (`get_residency_report`)
 
 ##### Thuộc tính
-- `router`: Gắn trong `residents_router` tại `/api/v1/residents/{resident_id:int}/events`, phân quyền `require_roles("ADMIN", "ACCOUNTANT")`.
+- `router`: `APIRouter(tags=["Search & Reports"])` gắn tại `/api/v1/reports/residency`, phân quyền bắt buộc `require_roles("BQT")` (`ADMIN` và `ACCOUNTANT` bị chặn `403 FORBIDDEN` theo `NFR-011`).
 
 ##### Phương thức
-- `list_residency_events(resident_id, db)`: kiểm tra nhân khẩu tồn tại với `is_deleted = False` (nếu không trả `404 NOT_FOUND`), truy vấn `ResidencyEvent` lọc theo `resident_id`, sắp xếp `effective_date DESC, id DESC` và trả danh sách `ResidencyEventSchema`.
-- **Ghi chú phạm vi**: Tại phiên bản `HEAD`, chưa cài đặt service/endpoint xuất tệp gộp toàn khu `DOC-03` (như `export_police_report_pdf`/`xlsx`) trong `routers/reports.py` hay `services/`.
+- `get_residency_report(from_date, to_date, format, db)`: kiểm chuẩn `from_date <= to_date` (sai trả `400 VALIDATION_ERROR`), tổng hợp đồng nhất số đếm `permanent_count`, `temporary_stay_count`, `temporary_absence_count`, `increase_count`, `decrease_count` khớp với danh sách chi tiết `items`; trả JSON (`ResidencyReport`) hoặc tải về Excel (`.xlsx`) / PDF (`.pdf`) chuẩn mẫu `DOC-03` tiếng Việt có dấu (`Content-Disposition: attachment`).
 
-#### ResidencyEventSchema
+#### ResidencyReportService
 
 ##### Thuộc tính
-- `id`, `resident_id`, `temporary_residence_id`, `event_type` (`ResidencyEventType`), `effective_date`, `reason`, `created_by`, `created_at`.
+- Quy chuẩn cột báo cáo `DOC-03` gồm `apartment_code`, `household_code`, `full_name`, `date_of_birth`, `gender`, `cccd`, `permanent_address`, `relationship_to_head`, `residence_status`, `event_type`, `effective_date`.
 
 ##### Phương thức
-- Ánh xạ `ConfigDict(from_attributes=True, extra="ignore")` từ ORM `ResidencyEvent`.
+- `build_report`: truy vấn nhân khẩu `is_deleted = False` tại các hộ, tạm trú `temporary_residences` còn hiệu lực trong kỳ `[from, to]`, tạm vắng `temporary_absences` và biến động tăng/giảm `residency_events` trong `[from, to]`, đảm bảo tổng cộng khớp với độ dài/tổng từng nhóm của `items` (`AC-11.1`).
+- `export_xlsx_doc03` / `export_pdf_doc03`: kết xuất Excel (openpyxl) và PDF (WeasyPrint/ReportLab) hỗ trợ đầy đủ Unicode tiếng Việt theo mẫu `DOC-03` (`AC-11.2`).
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant C as Admin / Accountant
-    participant R as ResidentsRouter
+    participant B as BQT
+    participant R as ReportsRouter
+    participant S as ResidencyReportService
     participant DB as PostgreSQL
 
-    C->>R: GET /api/v1/residents/{resident_id}/events
-    R->>DB: SELECT Resident WHERE id = resident_id AND is_deleted = false
-    alt Khong ton tai hoac da xoa mem
-        R-->>C: 404 NOT_FOUND
-    else Ton tai
-        R->>DB: SELECT * FROM residency_events WHERE resident_id = id ORDER BY effective_date DESC, id DESC
-        DB-->>R: List[ResidencyEvent]
-        R-->>C: 200 OK
+    B->>R: GET /api/v1/reports/residency?from=...&to=...&format=xlsx
+    R->>R: Kiem tra role=BQT va from <= to
+    R->>S: build_report(from, to, db)
+    S->>DB: Query residents (not deleted), stays, absences, residency_events
+    DB-->>S: Aggregated rows & counts
+    alt format == xlsx hoac pdf
+        S-->>R: Stream file DOC-03 (.xlsx/.pdf)
+        R-->>B: 200 OK (File Attachment DOC-03)
+    else JSON
+        S-->>R: ResidencyReport
+        R-->>B: 200 OK (JSON)
     end
 ```
 
@@ -92,23 +120,25 @@ erDiagram
     residents {
         bigint id PK
         bigint household_id FK
-        varchar full_name
-        varchar cccd
-        varchar residence_status
+        text full_name
+        date date_of_birth
+        text cccd
+        text permanent_address
+        text residence_status
         boolean is_deleted
     }
     residency_events {
         bigint id PK
         bigint resident_id FK
         bigint temporary_residence_id FK
-        varchar event_type
+        text event_type
         date effective_date
         text reason
     }
 ```
 
 #### Danh sách bảng
-- **`residency_events`**: Lưu toàn bộ dòng lịch sử biến động cư trú; không sửa đổi hay xóa bản ghi.
+- **`residents`**, **`temporary_residences`**, **`temporary_absences`**, **`residency_events`**: Nguồn dữ liệu bất biến phục vụ tổng hợp báo cáo `DOC-03` và truy vết lịch sử biến động.
 
 ## Danh sách chỉnh sửa
 
@@ -130,3 +160,12 @@ erDiagram
 - Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3.
 - Giữ nguyên ghi chú phạm vi cụ thể: `list_residency_events` là endpoint Backend chính thức của `US-11` trong Sprint 3, chưa cài đặt service hay endpoint xuất gộp nhị phân `DOC-03` trên `routers/reports.py` hay `services/`.
 - Xác nhận đồng bộ nhất quán giữa thiết kế Backend với đặc tả `POLICE_REPORT.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Backend chỉ mô tả `list_residency_events` cho `ADMIN`/`ACCOUNTANT` và ghi nhận chưa cài đặt endpoint/service xuất báo cáo `DOC-03` theo kỳ `from..to`.
+
+#### Nội dung mới
+- Bổ sung thiết kế `GET /api/v1/reports/residency` (`ReportsRouter` + `ResidencyReportService`) hỗ trợ tính tổng hợp `ResidencyReport` theo khoảng ngày `from..to` và xuất tệp `.xlsx`/`.pdf` mẫu `DOC-03` (`AC-11.1`, `AC-11.2`).
+- Thu hẹp phân quyền sang `require_roles("BQT")` theo `NFR-011` & `Ma trận R7`, và gỡ bỏ tham chiếu dead link `API_CONTRACT.md`.

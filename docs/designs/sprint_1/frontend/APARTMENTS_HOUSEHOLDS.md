@@ -1,92 +1,73 @@
-# Thiết kế Frontend cụm Căn hộ Hộ gia đình
+# Thiết kế Frontend cụm Căn hộ & Hộ
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [APARTMENTS_HOUSEHOLDS.md](../../../specs/sprint_1/APARTMENTS_HOUSEHOLDS.md) (`v1.4`)
-- Thiết kế Backend tương ứng: [APARTMENTS_HOUSEHOLDS.md](../backend/APARTMENTS_HOUSEHOLDS.md) (`v1.4`)
+- Đặc tả tính năng: [APARTMENTS_HOUSEHOLDS.md](../../../specs/sprint_1/APARTMENTS_HOUSEHOLDS.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [APARTMENTS_HOUSEHOLDS.md](../backend/APARTMENTS_HOUSEHOLDS.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Cụm Căn hộ Hộ gia đình ở tầng giao diện được triển khai trong `ApartmentsPage.tsx` (tuyến `/apartments`, bảo vệ bởi `RoleRoute(['ADMIN', 'ACCOUNTANT'])`) kết hợp điều hướng tìm kiếm nhanh từ `Header.tsx`:
+Cụm Căn hộ & Hộ trên Frontend đặt tại `ApartmentsPage` (tuyến `/apartments`, phân quyền `RoleRoute(['BQT', 'ACCOUNTANT'])`) kết nối tới `ApiClient` và hệ thống modal nghiệp vụ:
 
 ```text
 frontend/src/
-├── App.tsx                                   # Route /apartments với RoleRoute(['ADMIN', 'ACCOUNTANT'])
-├── types/index.ts                            # Apartment, Household, ResidentAccount, HouseholdCreated, Resident
-├── api/index.ts                              # getApartments, createApartment, updateApartment, getHouseholds,
-│                                             # createHousehold, updateHousehold, deactivateHousehold, transferApartment, changeHead
-├── components/layout/Header.tsx              # Omnibox điều hướng tới /apartments?tab=...&q=...
-└── pages/apartments/ApartmentsPage.tsx       # Hai tab Căn hộ & Hộ gia đình kèm đầy đủ modal nghiệp vụ
+├── App.tsx                                   # Route /apartments với RoleRoute(['BQT', 'ACCOUNTANT'])
+├── types/index.ts                            # Apartment (có address), Household, HouseholdCreated, HouseholdTransferRequest, HouseholdDeactivate
+├── api/index.ts                              # CRUD apartments/households, deactivateHousehold, transferHousehold, changeHead
+└── pages/apartments/ApartmentsPage.tsx       # Hai tab Căn hộ & Hộ; BQT đọc/ghi, ACCOUNTANT chỉ xem
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart TD
-    A[Sidebar hoac Omnibox] --> B[ApartmentsPage /apartments]
-    B --> C[Tab Can ho activeTab apartments]
-    B --> D[Tab Ho gia dinh activeTab households]
-    C --> E[Modal Them Sua Can ho area_m2 chuoi]
-    D --> F[Modal Them Ho va Chu ho + createdHhResult]
-    D --> G[Modal Sua Ho editHhOpen]
-    D --> H[Modal Doi Chu ho changeHeadOpen]
-    D --> I[Modal Chuyen nhuong transferOpen]
-    D --> J[Modal Ngung quan ly deactivateOpen]
+    A[Sidebar / Dieu huong] --> B[ApartmentsPage /apartments]
+    B --> C[Tab Danh sach Can ho]
+    B --> D[Tab Danh sach Ho]
+    C --> E[Modal Them / Sua Can ho kem dia chi]
+    D --> F[Modal Khai bao Ho moi + Hien thi tai khoan RESIDENT]
+    D --> G[Modal Sua lien he ho]
+    D --> H[Modal Doi chu ho + Cap nhat quan he nhan khau]
+    D --> I[Modal Chuyen nhuong 1 buoc + Hien thi tai khoan moi]
+    D --> J[Modal Ngung quan ly ho + Xac nhan no / so du co]
 ```
 
 ### Bố cục màn hình
-- **Thanh chuyển Tab và Tiêu đề**: Chuyển đổi qua lại giữa tab `Danh sách Căn hộ ({aptTotal})` (`apartments`) và tab `Danh sách Hộ gia đình ({hhTotal})` (`households`), đồng bộ tham số truy vấn URL `?tab=&q=` (nếu xuất phát từ thanh tìm kiếm Omnibox), kèm nút tác vụ chính `Thêm căn hộ mới` / `Khai báo hộ gia đình` (theo `isAdmin`).
-- **Tab `Danh sách Căn hộ ({aptTotal})`**: Thanh lọc gồm ô tìm mã căn (`aptSearch`), dropdown chọn tầng (nạp đủ cho cả `ADMIN` và `ACCOUNTANT` từ `allApartments`), dropdown trạng thái (`ACTIVE`/`INACTIVE`) và bảng căn hộ (`PAGE_SIZE = 20`) kèm nút Sửa (`isAdmin`).
-- **Tab `Danh sách Hộ gia đình ({hhTotal})`**: Ô tìm kiếm debounce `300ms`, bộ lọc trạng thái (`hhStatusFilter`), bảng danh sách hộ (`PAGE_SIZE = 20`) hiển thị mã hộ, căn hộ đang ở, chủ hộ, số nhân khẩu, trạng thái và các thao tác Sửa hộ, Đổi chủ hộ, Chuyển nhượng, Ngừng quản lý (`isAdmin`).
-- **Nhóm Modal nghiệp vụ**: `Thêm căn hộ mới` / Sửa căn hộ; `Khai báo hộ gia đình` kèm thông tin chủ hộ và hộp thoại hiển thị `createdHhResult` (`username`, `temporary_password`); Sửa liên hệ hộ; Đổi chủ hộ; Chuyển nhượng căn hộ; Ngừng quản lý hộ; Nhập Excel cư dân (`importOpen`, mở rộng Sprint 2 `US-04`).
+- **Thanh tiêu đề & chuyển Tab**: Chuyển qua lại giữa *Danh sách Căn hộ* và *Danh sách Hộ*, đồng bộ tham số truy vấn URL (`?tab=&q=`), hiển thị nút tạo mới chỉ khi người dùng có vai trò `BQT`.
+- **Tab Danh sách Căn hộ (`PAGE_SIZE = 20`)**: Tìm theo Mã căn hộ, lọc tầng, lọc trạng thái; bảng hiển thị Mã căn hộ, địa chỉ (`address`), tầng, diện tích ($\text{m}^2$), trạng thái và nút Sửa (`BQT`).
+- **Tab Danh sách Hộ (`PAGE_SIZE = 20`)**: Tìm kiếm và lọc trạng thái; bảng hiển thị mã hộ, căn hộ hiện tại, chủ hộ, số nhân khẩu, trạng thái và các thao tác Sửa liên hệ, Đổi chủ hộ, Chuyển nhượng, Ngừng quản lý (`BQT`). (Lưu ý `NFR-011`: với `ACCOUNTANT`, màn hình không mở dữ liệu nhân khẩu nhạy cảm/CCCD).
+- **Nhóm Modal nghiệp vụ (`BQT`)**:
+  - **Thêm / Sửa Căn hộ**: Trường Mã căn hộ (`code` chỉ đọc khi sửa theo `ApartmentUpdate`), **địa chỉ (`address` bắt buộc)**, tầng ($\ge 0$), diện tích ($> 0$, nhập chuỗi hỗ trợ số thập phân), ghi chú/trạng thái; kiểm tra bắt buộc và báo lỗi ngay tại trường thiếu (`AC-01.3`), hiển thị thông báo `"Căn hộ đã tồn tại"` khi server trả `409 DUPLICATE_APARTMENT_CODE` (`AC-01.2`).
+  - **Khai báo Hộ**: Chọn căn hộ đang trống, ngày bắt đầu cư trú, liên hệ, thông tin chủ hộ bắt buộc (`full_name`, `date_of_birth`, `gender`, `permanent_address`, `cccd` hoặc `no_cccd_reason` theo `D-08`); báo lỗi ngay tại trường thiếu (`AC-01.3`), hiển thị Mã căn hộ đang giữ hồ sơ khi `409 DUPLICATE_CCCD` và hộp thoại hiển thị một lần thông tin tài khoản Cư dân vừa cấp.
+  - **Đổi chủ hộ**: Danh sách ứng viên thuộc hộ ($\ge 2$ nhân khẩu; khóa/cảnh báo nếu hộ chỉ còn 1 nhân khẩu), ngày hiệu lực, lý do, phần cập nhật quan hệ các nhân khẩu còn lại với chủ hộ mới (`member_relationship_updates`) và **thông báo nhắc `BQT` rà soát quan hệ các nhân khẩu còn lại** (`AC-02.2`).
+  - **Chuyển nhượng căn hộ 1 bước**: Nhập ngày hiệu lực, lý do (tùy chọn) và toàn bộ thông tin **hộ mới + chủ hộ mới** (`HouseholdTransferNewHousehold`, kèm `permanent_address` và `cccd`/`no_cccd_reason`), hiển thị rõ thông báo yêu cầu tất toán công nợ và Số dư có nếu API trả `409 DEBT_NOT_SETTLED` (`AC-02.4`), và hiển thị tài khoản Cư dân của hộ mới sau khi thành công.
+  - **Ngừng quản lý hộ**: Nhập lý do bắt buộc; nếu API trả `409 DEBT_CONFIRMATION_REQUIRED` kèm số nợ/Số dư có trong `details`, hiển thị cảnh báo rõ ràng cùng tùy chọn xác nhận (`confirm_with_debt`, `confirm_with_balance`) trước khi gửi lại.
 
 ### Thành phần giao diện
-- `ApartmentsPage`: Component điều phối hai luồng dữ liệu Căn hộ và Hộ gia đình trên cùng trang `/apartments`, ẩn nút ghi nếu người dùng không có quyền `ADMIN`.
-- Form nhập `area_m2`: Lưu trữ bằng chuỗi (`aptArea`, `editArea`) và chuyển đổi bằng `parseFloat` khi submit để hỗ trợ số diện tích thập phân.
-- Modal Đổi chủ hộ (`changeHeadOpen`): Tải ứng viên hợp lệ trong hộ qua `ApiClient.getHouseholdResidents` (lọc `!r.is_deleted` và `THUONG_TRU`/`TAM_VANG`).
-- Modal Tạo hộ (`addHhOpen`) và `createdHhResult`: Tự động reset `headDob` (`1990-01-01`), `headGender` (`NAM`) cùng toàn bộ trường khác sau khi khai báo hộ thành công.
+- `ApartmentsPage`: Điều phối 2 tab và nhóm modal theo thẩm quyền đọc/ghi của `BQT` (với `ACCOUNTANT` chỉ cho xem).
+- Biểu mẫu Căn hộ & Hộ: Bảo đảm dữ liệu diện tích thập phân chính xác, kiểm tra hợp lệ từng trường, làm sạch form sau khi đóng/lưu thành công.
 
 ### Quản lý trạng thái giao diện
-- **Chuyển tab và tải tham chiếu**: `activeTab` (`'apartments' | 'households'`), `allApartments`, `allApartmentsLoaded`, `allActiveHouseholds`, `loading`, `errorMessage`.
-- **Quản lý Căn hộ**: `apartments`, `aptTotal`, `aptPage` (`PAGE_SIZE = 20`), `aptSearch`, `aptFloorFilter`, `aptStatusFilter`, `addAptOpen`, `aptCode`, `aptFloor`, `aptArea`, `aptNote`, `editAptOpen`, `selectedApt`, `editFloor`, `editArea`, `editStatus`, `editNote`.
-- **Quản lý Hộ gia đình**: `households`, `hhTotal`, `hhPage`, `hhSearch`, `debouncedHhSearch`, `hhStatusFilter`, trạng thái modal tạo (`addHhOpen`, `hhCode`, `hhApartmentId`, `headName`, `headDob`, `headGender`, `headCccd`, ...), `createdHhResult`, modal sửa (`editHhOpen`), modal đổi chủ hộ (`changeHeadOpen`, `headCandidates`, `loadingHeadCandidates`, `newHeadResidentId`, `changeHeadDate`, `changeHeadReason`), modal chuyển nhượng (`transferOpen`, `transferSourceHh`, `transferTargetHhId`, `transferDate`, `transferReason`) và modal ngừng hộ (`deactivateOpen`, `targetHh`, `deactivateReason`).
+- State điều hướng tab, dữ liệu phân trang (`PAGE_SIZE = 20`), danh sách tham chiếu tầng/căn hộ cho bộ lọc, dữ liệu biểu mẫu từng modal, trạng thái chờ API và hộp thoại kết quả tài khoản cấp mới / hộp thoại xác nhận cảnh báo công nợ & Số dư có.
 
 ### Tích hợp API
-- `ApiClient.fetchAllPages((page, pageSize) => ApiClient.getApartments({ page, page_size: pageSize }))` nạp toàn bộ danh sách tầng/căn hộ tham chiếu cho cả `ADMIN` và `ACCOUNTANT`.
-- `ApiClient.getApartments`, `createApartment`, `updateApartment` $\rightarrow$ cụm endpoints `/api/v1/apartments*`.
-- `ApiClient.getHouseholds`, `createHousehold`, `updateHousehold`, `deactivateHousehold`, `transferApartment`, `changeHead` $\rightarrow$ cụm endpoints `/api/v1/households*`.
-- `ApiClient.getHouseholdResidents(hh.id, { page: 1, page_size: 100 })` $\rightarrow$ lấy danh sách nhân khẩu ứng viên cho modal Đổi chủ hộ.
+- `ApiClient.getApartments`, `createApartment`, `updateApartment` $\rightarrow$ `/api/v1/apartments*`.
+- `ApiClient.getHouseholds`, `createHousehold`, `updateHousehold`, `deactivateHousehold`, `transferHousehold`, `changeHead` $\rightarrow$ `/api/v1/households*`.
 
 ## Danh sách chỉnh sửa
 
-### v1.0
-
+### v1.0..v1.2
 #### Nội dung cũ
-- Giao diện quản lý căn hộ mới dừng ở bản phác thảo giao diện cục bộ dùng dữ liệu mẫu ban đầu, chưa kết nối API Backend `/api/v1/apartments` và `/api/v1/households`.
-
+Giao diện ban đầu gán quyền `ADMIN` cho thao tác ghi, thiếu trường `address` trên căn hộ, modal chuyển nhượng dùng ID hộ có sẵn (2 bước) và mô tả còn chứa tên biến nội bộ.
 #### Nội dung mới
-- Xây dựng hoàn chỉnh trang `ApartmentsPage` (`/apartments`) với hai tab Căn hộ và Hộ gia đình, tích hợp `ApiClient` kết nối thực tế tới cụm API `/api/v1/apartments` và `/api/v1/households`.
+Hoàn thiện nhập diện tích thập phân, mở rộng tải bộ lọc tầng cho `ACCOUNTANT` và tích hợp điều hướng tìm kiếm.
 
-### v1.1
-
+### v2.0
 #### Nội dung cũ
-- Trường diện tích `area_m2` dùng state số nguyên làm mất dấu thập phân khi nhập liệu.
-- Thiếu modal sửa thông tin hộ và đổi chủ hộ trên tab Hộ gia đình; tuyến `/apartments` chưa có lớp bảo vệ `RoleRoute`.
-
+Giao diện cũ cấp quyền ghi cho `ADMIN`, thiếu `address`, modal chuyển nhượng chọn hộ có sẵn, modal ngừng hộ chưa xử lý `confirm_with_balance` và modal đổi chủ hộ thiếu `member_relationship_updates`.
 #### Nội dung mới
-- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04` (nhập liệu): chuyển `aptArea`/`editArea` sang state chuỗi kết hợp `parseFloat` khi gửi yêu cầu để giữ chính xác giá trị thập phân của `area_m2`.
-- Xử lý `BUG_FE_US_01_RBAC_DECIMAL_04` (nghiệp vụ & phân quyền): bổ sung modal sửa thông tin hộ (`editHhOpen`), modal đổi chủ hộ (`changeHeadOpen`) và gắn `RoleRoute(['ADMIN', 'ACCOUNTANT'])` bảo vệ tuyến `/apartments`.
-
-### v1.2
-
-#### Nội dung cũ
-- `loadReferenceOptions` chỉ tải `allApartments` khi người dùng là `ADMIN`, khiến `ACCOUNTANT` thiếu danh sách tầng lọc căn hộ.
-- Điều hướng từ Omnibox truyền `?q=` còn nguyên tiền tố chữ gây rỗng kết quả; modal thêm hộ không reset `headDob` và `headGender`.
-
-#### Nội dung mới
-- Mở rộng quyền tải danh sách tầng tham chiếu cho cả `ADMIN` và `ACCOUNTANT` thông qua `fetchAllPages`, đồng thời hoàn thiện luồng xem chi tiết và lọc danh sách hộ gia đình.
-- Xử lý `BUG_FE_US_01_APARTMENT_FLOOR_SEARCH_02`: tách tiền tố chuỗi điều hướng Omnibox (`?tab=&q=`), reset đầy đủ `headDob` (`1990-01-01`) và `headGender` (`NAM`) sau khi tạo hộ thành công, kèm rà soát đồng bộ thiết kế Frontend với đặc tả `APARTMENTS_HOUSEHOLDS.md` (`v1.4`), `docs/openapi.yaml` và kết quả kiểm thử liên thông trước nghiệm thu Sprint 1.
+Đồng bộ theo 4 SSOT (`CR-FE-01`): chuyển `RoleRoute` và quyền ghi sang **`BQT`** (`ACCOUNTANT` chỉ xem, tuân thủ `NFR-011`), chuẩn hóa thuật ngữ `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), bổ sung `address`, trường bắt buộc của chủ hộ (`D-08`) và thông báo lỗi theo trường/trùng mã căn/trùng CCCD, nâng cấp modal **Chuyển nhượng 1 bước** tạo hộ mới tại chỗ kèm xử lý `DEBT_NOT_SETTLED`, thống nhất tên hàm `transferHousehold`, bổ sung cảnh báo/xác nhận `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`) khi ngừng hộ, thêm cập nhật & nhắc rà soát quan hệ nhân khẩu khi đổi chủ hộ và gỡ biểu thức code/tên biến state nội bộ khỏi tài liệu thiết kế.

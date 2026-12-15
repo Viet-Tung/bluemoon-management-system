@@ -1,26 +1,28 @@
 # Thiết kế Backend cụm Động cơ Tính phí
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [BILLING_ENGINE.md](../../../specs/sprint_2/BILLING_ENGINE.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [BILLING_ENGINE.md](../../../specs/sprint_2/BILLING_ENGINE.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Động cơ Tính phí nằm tập trung trong `models/billing.py`, `schemas/billing.py` và `routers/billing.py`:
+Cụm Động cơ Tính phí đặt trong `models/billing.py`, `schemas/billing.py`, `routers/billing.py` và bộ kết xuất giấy báo nộp phí PDF/Excel (`services/notice_service.py` hoặc trong `billing.py`):
 
 ```text
 backend/app/
 ├── models/
-│   └── billing.py               # BillingPeriod, Invoice, InvoiceItem, UtilityReading, HouseholdCreditLedger
+│   └── billing.py               # BillingPeriod (có cycle, due_date NOT NULL), Invoice (billing_period_id NOT NULL), InvoiceItem (có credit_applied, exemption_reason), HouseholdCreditLedger
 ├── schemas/
-│   └── billing.py               # _round_vnd, BillingPeriodCreate/Page, GenerateResult, Invoice, InvoiceDetail, InvoicePage
+│   └── billing.py               # BillingPeriodCreate (+ cycle), BillingPeriod, GenerateResult, Invoice (+ OVERDUE, days_overdue), InvoiceItem, InvoiceDetail, InvoicePage
+├── services/
+│   └── notice_service.py        # Kết xuất PDF đơn lẻ (/invoices/{id}/notice) và hàng loạt PDF/Excel (/billing-periods/{id}/notices)
 └── routers/
-    └── billing.py               # _is_fee_applicable_for_period, billing-periods/* (list/create/get/generate/close), invoices/*
+    └── billing.py               # billing-periods/*, invoices/* (GET: BQT/ACCOUNTANT; POST: ACCOUNTANT)
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -31,6 +33,7 @@ classDiagram
         +int id
         +date period_month
         +str name
+        +str cycle
         +date due_date
         +str status
         +datetime generated_at
@@ -42,13 +45,15 @@ classDiagram
         +int household_id
         +int apartment_id
         +Decimal apartment_area
-        +Decimal fee_amount
-        +Decimal discount_amount
-        +Decimal previous_debt
-        +Decimal credit_applied
-        +Decimal total_due
-        +Decimal paid_amount
+        +int fee_amount
+        +int discount_amount
+        +int previous_debt
+        +int credit_applied
+        +int total_due
+        +int paid_amount
         +str status
+        +date due_date
+        +int days_overdue
         +household_code() str
         +apartment_code() str
     }
@@ -57,11 +62,13 @@ classDiagram
         +int invoice_id
         +int fee_type_id
         +Decimal quantity
-        +Decimal unit_price
-        +Decimal gross_amount
-        +Decimal discount_amount
-        +Decimal net_amount
-        +Decimal paid_amount
+        +int unit_price
+        +int gross_amount
+        +int discount_amount
+        +int net_amount
+        +int credit_applied
+        +int paid_amount
+        +str exemption_reason
         +str description
         +fee_name() str
     }
@@ -69,20 +76,21 @@ classDiagram
         +int id
         +int household_id
         +str entry_type
-        +Decimal amount
+        +int amount
         +int payment_id
         +int invoice_id
         +str note
     }
     class BillingRouter {
-        -_is_fee_applicable_for_period(cycle, period_month) bool
         +list_billing_periods(...) BillingPeriodPage
         +create_billing_period(...) BillingPeriod
-        +get_billing_period(id, db) BillingPeriod
+        +get_billing_period(id, db, current_user) BillingPeriod
         +generate_invoices(id, request, db, current_user) GenerateResult
         +close_billing_period(id, request, db, current_user) BillingPeriod
         +list_invoices(...) InvoicePage
-        +get_invoice(id, db) InvoiceDetail
+        +get_invoice(id, db, current_user) InvoiceDetail
+        +export_invoice_notice(id, db, current_user) StreamingResponse
+        +export_period_notices(id, format, db, current_user) StreamingResponse
     }
     BillingPeriod "1" --o "many" Invoice : "contains"
     Invoice "1" *-- "many" InvoiceItem : "items"
@@ -94,26 +102,26 @@ classDiagram
 #### BillingPeriod
 
 ##### Thuộc tính
-- `id`, `period_month` (`DATE UK`), `name`, `due_date`, `status` (`DRAFT` | `OPEN` | `CLOSED`), `generated_at`, `closed_at`, `created_by`.
+- `id`, `period_month` (`DATE UK`), `name`, `cycle` (`MONTHLY` | `QUARTERLY` | `YEARLY`, default `MONTHLY`), `due_date` (`DATE NOT NULL`), `status` (`DRAFT` | `OPEN` | `CLOSED`), `generated_at`, `closed_at`, `created_by` *(hai cột `cycle` và `due_date NOT NULL` tuân thủ `openapi.yaml` và gói nâng cấp `CR-DB-04` bổ sung lên `database/01_schema.sql`)*.
 
 ##### Phương thức
-- Ràng buộc `due_date >= period_month` và chuẩn hóa ngày 01 tháng kỳ thu trên `BillingPeriodCreate`.
+- Ràng buộc `due_date >= period_month`, chuẩn hóa ngày `01` của tháng trên `BillingPeriodCreate` và bắt buộc `cycle`, `due_date`.
 
 #### Invoice
 
 ##### Thuộc tính
-- `id`, `billing_period_id` (`NOT NULL` trên `01_schema.sql`, `nullable=True` trên ORM), `household_id`, `apartment_id`, `apartment_area` (`CHECK > 0` trên `01_schema.sql`, `chk_invoices_apartment_area_nonneg` `>= 0` trên ORM và lọc `> 0` ở router), `fee_amount`, `discount_amount`, `previous_debt`, `credit_applied`, `total_due`, `paid_amount`, `status` (`UNPAID` | `PARTIAL` | `PAID`).
+- `id`, `billing_period_id` (`NOT NULL`), `household_id`, `apartment_id`, `apartment_area` (`> 0`), `fee_amount`, `discount_amount`, `previous_debt`, `credit_applied`, `total_due`, `paid_amount`, `status` (lưu CSDL `UNPAID` | `PARTIAL` | `PAID`; khi tuần tự hóa trả API tính thêm trạng thái `OVERDUE` + `due_date` + `days_overdue` nếu `due_date < current_date` và chưa nộp đủ).
 
 ##### Phương thức
-- `household_code` và `apartment_code` tính qua relation `household`/`apartment`; làm tròn `ROUND_HALF_UP` sang `int` VNĐ trên schema thông qua `_round_vnd`.
+- `paid_amount` chỉ phản ánh thực thu gạch nợ vào các `InvoiceItem` thuộc chính kỳ đó (`<= fee_amount - discount_amount - credit_applied`) để khớp 1-1 với công thức `AC-17.1` và không cộng trùng `previous_debt`; làm tròn `ROUND_HALF_UP` sang `int` VNĐ.
 
 #### InvoiceItem
 
 ##### Thuộc tính
-- `id`, `invoice_id`, `fee_type_id`, `quantity`, `unit_price`, `gross_amount`, `discount_amount`, `net_amount`, `paid_amount`, `description`.
+- `id`, `invoice_id`, `fee_type_id`, `quantity`, `unit_price`, `gross_amount`, `discount_amount`, `net_amount`, `credit_applied`, `paid_amount`, `exemption_reason` (nullable), `description`.
 
 ##### Phương thức
-- `fee_name` đọc từ relation `fee_type`; bảo đảm duy nhất `(invoice_id, fee_type_id)` trong mỗi hóa đơn.
+- Bảo đảm ràng buộc `paid_amount + credit_applied <= net_amount` (`01_schema.sql`); đọc `fee_name` từ `fee_type` (`TD-06`); duy nhất `(invoice_id, fee_type_id)`.
 
 #### HouseholdCreditLedger
 
@@ -121,18 +129,18 @@ classDiagram
 - `id`, `household_id`, `entry_type` (`OVERPAYMENT` | `APPLIED` | `REVERSAL` | `ADJUSTMENT`), `amount` (`!= 0`), `payment_id`, `invoice_id`, `note`, `created_by`, `created_at`.
 
 ##### Phương thức
-- Ghi nhận bút toán âm (`-credit_used`) `entry_type = 'APPLIED'` gắn `invoice_id` khi khấu trừ số dư có vào kỳ mới; khi chạy lại `generate_invoices`, các dòng `APPLIED` của `old_inv_ids` bị xóa hoàn trả số dư khả dụng trước khi tính lại.
+- Ghi nhận bút toán âm (`-credit_used`) `entry_type = 'APPLIED'` gắn `invoice_id` khi khấu trừ Số dư có vào kỳ mới; khi chạy lại `generate_invoices`, xóa các dòng `APPLIED` của kỳ trước khi tính lại.
 
 #### BillingRouter
 
 ##### Thuộc tính
-- `router`: `APIRouter(tags=["Billing"])` gắn tại `/api/v1`.
+- `router`: `APIRouter(tags=["Billing"])` gắn tại `/api/v1`: `GET` cho `BQT` & `ACCOUNTANT`; `POST` (`/billing-periods`, `/generate`, `/close`) chỉ cho `ACCOUNTANT`; `ADMIN` bị chặn `403`.
 
 ##### Phương thức
-- `_is_fee_applicable_for_period(cycle, period_month)`: `MONTHLY` (mọi tháng), `QUARTERLY` (tháng `1, 4, 7, 10`), `YEARLY` (tháng `1`).
-- `generate_invoices(...)`: chạy trong 1 giao dịch ACID, pre-fetch toàn bộ dữ liệu đầu vào tránh `N+1`, tính đủ 5 nguồn phí (`PER_VEHICLE`, `PER_M2`, `PER_HOUSEHOLD`, `PER_PERSON`, `UtilityReading`), tính `previous_debt`, khấu trừ `credit_applied`, cập nhật kỳ sang `OPEN` và ghi `AuditLog (GENERATE_INVOICES)`.
-- `close_billing_period(...)`: chặn kỳ chưa sinh hoặc đã `CLOSED`, đặt `status = 'CLOSED'` và `closed_at`.
-- `list_invoices` / `get_invoice`: tra cứu phân trang và chi tiết hóa đơn kèm `items`.
+- `generate_invoices(...)`: chạy trong 1 giao dịch ACID, pre-fetch toàn bộ dữ liệu đầu vào tránh `N+1` (đáp ứng $\le 10\text{s}$ cho `1.000` Hộ), chỉ lọc các `FeeType` bắt buộc (`is_mandatory == True AND is_pass_through == False`) khớp chu kỳ kỳ thu (`MONTHLY` / `QUARTERLY` / `YEARLY`), tính đủ 4 phương thức (`PER_VEHICLE`, `PER_M2`, `PER_HOUSEHOLD`, `PER_PERSON`), áp dụng `FeeExemption (ACTIVE)` kèm `exemption_reason`, tính `previous_debt` không cộng trùng, phân bổ & khấu trừ `credit_applied` từ `household_credit_ledger` xuống từng `InvoiceItem` và `Invoice` (`total_due == 0` $\rightarrow$ `status = 'PAID'`), cập nhật kỳ sang `OPEN` và ghi `AuditLog (GENERATE_INVOICES)`. *(Không nạp `UtilityReading` hay khoản tự nguyện vào hóa đơn kỳ thu).*
+- `close_billing_period(...)`: chặn kỳ chưa sinh (`409 PERIOD_NOT_GENERATED`) hoặc đã `CLOSED` (`409 PERIOD_CLOSED`), đặt `status = 'CLOSED'`, `closed_at = now()`, ghi `AuditLog (CLOSE_BILLING_PERIOD)`.
+- `list_invoices` / `get_invoice`: tra cứu phân trang (hỗ trợ lọc `status = OVERDUE`) và chi tiết hóa đơn kèm `items` (`credit_applied`, `exemption_reason`).
+- `export_invoice_notice` (`GET /invoices/{id}/notice`) & `export_period_notices` (`GET /billing-periods/{id}/notices?format=pdf|xlsx`): kết xuất PDF đơn lẻ hoặc PDF/Excel hàng loạt cho tới `1.000` Hộ hiển thị đầy đủ căn cứ tính, đơn giá, miễn giảm, nợ cũ, Số dư có, tổng phải nộp và hạn nộp (`AC-47.1`).
 
 ### Sơ đồ trình tự
 
@@ -145,10 +153,10 @@ sequenceDiagram
     C->>R: POST /api/v1/billing-periods/{id}/generate
     R->>DB: Check period status != CLOSED & no paid_amount > 0
     R->>DB: DELETE Ledger(APPLIED), InvoiceItem, Invoice cua ky (if re-gen)
-    R->>DB: Batch SELECT Households, FeeTypes, FeeRates, Occupancies, Vehicles, Exemptions, Readings, Debt, Credit, Residents
+    R->>DB: Batch SELECT Households, Mandatory FeeTypes, Rates, Occupancies, Vehicles, Exemptions, Debt, Credit, Residents
     loop Moi ho ACTIVE co can ho area > 0
-        R->>R: Tinh PER_VEHICLE + PER_M2 + PER_HOUSEHOLD + PER_PERSON + METERED
-        R->>R: Ap dung FeeExemption + previous_debt - credit_applied
+        R->>R: Tinh PER_VEHICLE + PER_M2 + PER_HOUSEHOLD + PER_PERSON (bo qua thu ho & tu nguyen)
+        R->>R: Ap dung FeeExemption + previous_debt - credit_applied (phan bo xuong InvoiceItem)
     end
     R->>DB: INSERT Invoices, InvoiceItems, Ledger(APPLIED), UPDATE Period OPEN, AuditLog
     R->>DB: COMMIT
@@ -170,8 +178,10 @@ erDiagram
     billing_periods {
         bigint id PK
         date period_month UK
-        varchar name
-        varchar status
+        text name
+        text cycle
+        date due_date
+        text status
     }
     invoices {
         bigint id PK
@@ -185,21 +195,35 @@ erDiagram
         numeric credit_applied
         numeric total_due
         numeric paid_amount
-        varchar status
+        text status
+    }
+    invoice_items {
+        bigint id PK
+        bigint invoice_id FK
+        bigint fee_type_id FK
+        numeric quantity
+        numeric unit_price
+        numeric gross_amount
+        numeric discount_amount
+        numeric net_amount
+        numeric credit_applied
+        numeric paid_amount
+        text exemption_reason
+        text description
     }
     household_credit_ledger {
         bigint id PK
         bigint household_id FK
-        varchar entry_type
+        text entry_type
         numeric amount
         bigint invoice_id FK
     }
 ```
 
 #### Danh sách bảng
-- **`billing_periods`**: Mỗi tháng `period_month` duy nhất; đóng băng các kỳ `CLOSED`.
-- **`invoices` & `invoice_items`**: Chứa dữ liệu snapshot bất biến tại thời điểm tính phí; tổng tiền và nợ cũ không bị thay đổi khi cập nhật `fee_rates` sau này.
-- **`household_credit_ledger`**: Sổ cái ghi kép giữ cân đối số dư ứng trước của từng hộ gia đình.
+- **`billing_periods`**: Mỗi tháng `period_month` duy nhất, bắt buộc `cycle` và `due_date` (đồng bộ `openapi.yaml` & `CR-DB-04` trên `01_schema.sql`); đóng băng các kỳ `CLOSED`.
+- **`invoices` & `invoice_items`**: Lưu snapshot diện tích, đơn giá, miễn giảm, khấu trừ Số dư có (`credit_applied`) và `exemption_reason` tại thời điểm tính phí (`billing_period_id NOT NULL`).
+- **`household_credit_ledger`**: Sổ cái ghi kép giữ cân đối Số dư có của từng Hộ.
 
 ## Danh sách chỉnh sửa
 
@@ -238,3 +262,11 @@ erDiagram
 #### Nội dung mới
 - Hoàn tất kiểm chứng tương tác ACID với phân hệ Thu ngân khi thanh toán và hủy biên lai, bảo toàn thiết kế cốt lõi động cơ tính phí Sprint 2.
 - Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `BILLING_ENGINE.md` (`v1.3`), `docs/openapi.yaml`, lược đồ CSDL và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Backend `v1.3` gộp `UtilityReading` vào `generate_invoices`, thiếu `BillingPeriod.cycle`, đặt `Invoice.billing_period_id` là `nullable=True`, thiếu `credit_applied`/`exemption_reason` trên `InvoiceItem`, thiếu trạng thái `OVERDUE`/`days_overdue`, thiếu dịch vụ xuất giấy báo đơn lẻ & hàng loạt (`/notice`, `/notices`), còn `docs/API_CONTRACT.md` và hàm helper nội bộ.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền `ACCOUNTANT` ghi / `BQT` chỉ xem (chặn `ADMIN` `403`), loại hoàn toàn thu hộ tiện ích & tự nguyện khỏi `generate_invoices`, bổ sung `cycle` & `due_date`, đặt `Invoice.billing_period_id NOT NULL`, bổ sung `credit_applied`/`exemption_reason` xuống `InvoiceItem`, trạng thái `OVERDUE` + `days_overdue`, dịch vụ xuất giấy báo đơn lẻ (`/invoices/{id}/notice`) & hàng loạt tối đa `1.000` hộ (`/billing-periods/{id}/notices` PDF/Excel), gỡ `API_CONTRACT.md` và thuật ngữ `hộ gia đình`.

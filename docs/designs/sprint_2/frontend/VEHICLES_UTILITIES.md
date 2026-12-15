@@ -1,56 +1,59 @@
 # Thiết kế Frontend cụm Phương tiện Chỉ số Tiện ích
 
 ## Phiên bản hiện tại
-v1.1
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [VEHICLES_UTILITIES.md](../../../specs/sprint_2/VEHICLES_UTILITIES.md) (`v1.3`)
-- Thiết kế Backend tương ứng: [VEHICLES_UTILITIES.md](../backend/VEHICLES_UTILITIES.md) (`v1.2`)
+- Đặc tả tính năng: [VEHICLES_UTILITIES.md](../../../specs/sprint_2/VEHICLES_UTILITIES.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [VEHICLES_UTILITIES.md](../backend/VEHICLES_UTILITIES.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Quản lý phương tiện đặt tại màn hình riêng `/vehicles` (`VehiclesPage.tsx`), còn quản lý nhập và chỉnh sửa chỉ số công tơ điện/nước tích hợp thành tab `utilities` trong `BillingPage.tsx` (`/billing`):
+Quản lý phương tiện đặt tại màn hình `/vehicles` (`RoleRoute(['BQT', 'ACCOUNTANT'])` — `BQT` đọc/ghi, `ACCOUNTANT` chỉ xem), còn quản lý đầu vào thu hộ tách biệt kỳ thu (`utility_readings`, `utility_subscriptions`, `utility_bills`) tổ chức thành phân hệ/tab Thu hộ tiện ích riêng theo `billing_month`:
 
 ```text
 frontend/src/
-├── App.tsx                                 # Route /vehicles và /billing (RoleRoute(['ADMIN', 'ACCOUNTANT']))
-├── components/layout/Sidebar.tsx           # Menu "Phương tiện gửi xe" và "Kỳ thu & Giấy báo phí"
-├── types/index.ts                          # VehicleType, VehicleStatus, Vehicle, UtilityReading
-├── api/index.ts                            # getVehicles, createVehicle, updateVehicle, unregisterVehicle, getUtilityReadings, createUtilityReading, updateUtilityReading
+├── App.tsx                                 # Route /vehicles và /utilities (RoleRoute(['BQT', 'ACCOUNTANT']))
+├── components/layout/Sidebar.tsx           # Menu "Phương tiện gửi xe" và "Thu hộ Tiện ích"
+├── types/index.ts                          # VehicleType, VehicleStatus, Vehicle (plate_number nullable), UtilityReading (+ tier_breakdown), UtilitySubscription, UtilityBill
+├── api/index.ts                            # getVehicles, createVehicle, updateVehicle, unregisterVehicle, get/create/updateUtilityReadings, get/create/deactivateUtilitySubscriptions, get/generateUtilityBills
 └── pages/
-    ├── vehicles/VehiclesPage.tsx           # Màn hình quản lý phương tiện gửi xe (648 dòng)
-    └── billing/BillingPage.tsx             # Tab 'utilities' nhập & sửa chỉ số công tơ
+    ├── vehicles/VehiclesPage.tsx           # Màn hình quản lý phương tiện gửi xe (chỉ BQT ghi, ACCOUNTANT chỉ xem)
+    └── utilities/UtilitiesPage.tsx         # Màn hình Thu hộ Tiện ích /utilities theo billing_month (chỉ số, gói cước, utility-bills)
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Route ADMIN / ACCOUNTANT] --> B[Man hinh VehiclesPage]
-    A --> C[Man hinh BillingPage]
-    B --> D[Modal Dang ky xe moi ADMIN]
-    B --> E[Modal Cap nhat / Huy dang ky xe ADMIN]
-    C --> F[Tab Chi so dien nuoc]
-    F --> G[Modal Nhap chi so / Cap nhat chi so]
+    A[Route BQT / ACCOUNTANT] --> B[Man hinh VehiclesPage]
+    A --> C[Phan he Thu ho theo billing_month]
+    B -- Chi BQT --> D[Modal Dang ky / Cap nhat / Huy xe - Xe dap khong can bien so]
+    C -- ACCOUNTANT --> E[Nhap chi so dong gia / bac thang]
+    C -- ACCOUNTANT --> F[Dang ky / Ngung goi cuoc Internet]
+    C -- ACCOUNTANT --> G[Tong hop hoa don thu ho utility-bills]
 ```
 
 ### Bố cục màn hình
-- **Màn hình Phương tiện gửi xe (`VehiclesPage.tsx`)**: Thanh lọc gồm ô tìm kiếm biển số (`plateSearch`, tự nhận query `?q=` khi điều hướng từ Omnibox), lọc hộ gia đình (`householdFilter`), lọc loại xe (`typeFilter`) và trạng thái (`statusFilter`); bảng danh sách `PAGE_SIZE = 20` hiển thị biển số, loại xe, hãng/màu, hộ sở hữu, ngày đăng ký/hủy và trạng thái badge; nút `Đăng ký xe mới` chỉ hiện cho `ADMIN`.
-- **Tab Chỉ số điện nước (`BillingPage.tsx` tab `'utilities'`)**: Lọc theo kỳ thu (`utilPeriodFilter`), khoản thu (`utilFeeFilter`, lọc khoản thu tính theo chỉ số) và hộ gia đình (`utilHouseholdFilter`); bảng chỉ số hiển thị hộ, dịch vụ, kỳ thu, chỉ số đầu, chỉ số cuối, tiêu thụ, đơn giá và thành tiền, kèm modal tạo và sửa chỉ số.
+- **Màn hình Phương tiện gửi xe (`VehiclesPage`)**: Thanh lọc gồm ô tìm kiếm biển số (nhận `?q=` từ Omnibox cho `BQT`), lọc Hộ, loại xe (`MOTORBIKE`, `CAR`, `BICYCLE`) và trạng thái (`ACTIVE`, `INACTIVE`); bảng `PAGE_SIZE = 20`; nút `Đăng ký xe mới`, Sửa và Hủy đăng ký chỉ hiển thị với **`BQT`** (ẩn với `ACCOUNTANT`). Trên modal tạo/sửa, trường biển số chỉ bắt buộc với xe máy/ô tô và không bắt buộc khi chọn loại xe `BICYCLE` (`AC-36.3`).
+- **Phân hệ Chỉ số, Gói cước & Hóa đơn thu hộ (tách ngoài Kỳ thu bắt buộc)**:
+  - **Chỉ số điện/nước (`utility-readings`)**: Chọn `billing_month` (`YYYY-MM`, không dùng `billing_period_id`), khoản thu `METERED` và Hộ; modal nhập chỉ số cũ/mới (kiểm tra `current >= previous`) và bảng hiển thị sản lượng, đơn giá hoặc chi tiết bậc thang (`tier_breakdown`) cùng thành tiền. Nút nhập/sửa chỉ hiện cho **`ACCOUNTANT`** (`BQT` chỉ xem).
+  - **Gói cước cố định (`utility-subscriptions`) & Hóa đơn thu hộ (`utility-bills`)**: Danh sách gói cước Internet theo Hộ/Nhà cung cấp (đăng ký mới & ngừng gói bởi `ACCOUNTANT`), bảng hóa đơn thu hộ riêng (`billing_month`, `due_date`, `amount`, `paid_amount`, `outstanding`, `status`) và nút *Tổng hợp hóa đơn thu hộ* (`POST /utility-bills/generate`) của `ACCOUNTANT`.
 
 ### Thành phần giao diện
-- `VehiclesPage`: 3 modal chức năng gồm `Đăng ký phương tiện gửi xe mới`, `Cập nhật phương tiện <biển số>` và `Hủy đăng ký gửi xe` (cho phép chọn ngày hủy mặc định hôm nay).
-- `BillingPage` (`tab = 'utilities'`): Modal `Nhập chỉ số Điện / Nước` (có tùy chọn nhập `unit_price` riêng hoặc để trống lấy tự động từ biểu giá kỳ) và modal `Cập nhật chỉ số — Hộ <mã hộ>`.
+- `VehiclesPage`: 3 modal chức năng (*Đăng ký phương tiện*, *Cập nhật phương tiện*, *Hủy đăng ký gửi xe*) giới hạn cho `BQT`; hỗ trợ `plate_number` tùy chọn với `BICYCLE`.
+- Giao diện Thu hộ tiện ích (`US-38` tại `/utilities` — `UtilitiesPage`): Tách biệt hoàn toàn khỏi kỳ thu phí quản lý (`BillingPage`), tổ chức quản trị theo `billing_month` (chỉ số điện nước bậc thang, gói cước cố định và hóa đơn thu hộ); cảnh báo lỗi `409 TARIFF_NOT_CONFIGURED`, `DUPLICATE_READING`, `UTILITY_BILL_ALREADY_PAID`, `DUPLICATE_UTILITY_BILL`.
 
 ### Quản lý trạng thái giao diện
-- **`VehiclesPage`**: `vehicles: Vehicle[]`, `total`, `page` (`PAGE_SIZE = 20`), `households: Household[]`, `plateSearch`, `debouncedPlate`, `householdFilter`, `typeFilter`, `statusFilter`, cùng state cho modal thêm (`addOpen`, `newHouseholdId`, `newPlateNumber`, `newVehicleType`, `newBrand`, `newColor`, `newRegisteredDate`), sửa (`editTarget`, ...) và hủy (`unregisterTarget`, `unregisterDate`).
-- **`BillingPage` (tab `'utilities'`)**: `readings: UtilityReading[]`, `readingsTotal`, `readingsPage`, `utilPeriodFilter`, `utilFeeFilter`, `utilHouseholdFilter`, state modal tạo (`addReadingOpen`, `readPeriodId`, `readHouseholdId`, `readFeeTypeId`, `prevIndex`, `currIndex`, `readUnitPrice`) và sửa (`editReadingOpen`, `editReadingTarget`, `editPrevIndex`, `editCurrIndex`, `editReadUnitPrice`).
+- **`VehiclesPage`**: Danh sách phân trang phương tiện (`PAGE_SIZE = 20`), tổng bản ghi, danh mục Hộ tham chiếu, các giá trị lọc (từ khóa biển số có debounce, Hộ, loại xe, trạng thái) và dữ liệu biểu mẫu các modal tạo/sửa/hủy.
+- **Thu hộ tiện ích**: Tháng thu hộ `billing_month`, danh mục Hộ/Nhà cung cấp/Khoản thu tham chiếu, danh sách chỉ số/gói cước/hóa đơn thu hộ phân trang (`PAGE_SIZE = 20`), và dữ liệu các modal nhập chỉ số, đăng ký gói cước, sinh hóa đơn thu hộ.
 
 ### Tích hợp API
-- Phương tiện: `ApiClient.getVehicles({ page, page_size: 20, household_id, status, vehicle_type, plate_number })`; `ApiClient.createVehicle`; `ApiClient.updateVehicle`; `ApiClient.unregisterVehicle(id, { unregistered_date })`.
-- Chỉ số điện/nước: `ApiClient.getUtilityReadings({ page, page_size: 20, billing_period_id, fee_type_id, household_id })`; `ApiClient.createUtilityReading`; `ApiClient.updateUtilityReading`.
+- Phương tiện: `ApiClient.getVehicles({ page, page_size: 20, household_id, status, vehicle_type, plate_number })`, `createVehicle`, `updateVehicle`, `unregisterVehicle`.
+- Chỉ số điện/nước: `ApiClient.getUtilityReadings({ page, page_size: 20, billing_month, provider_id, fee_type_id, household_id })`, `createUtilityReading`, `updateUtilityReading`.
+- Gói cước & Hóa đơn thu hộ: `ApiClient.getUtilitySubscriptions`, `createUtilitySubscription`, `deactivateUtilitySubscription`, `getUtilityBills`, `generateUtilityBills`, `getUtilityBill`.
 
 ## Danh sách chỉnh sửa
 
@@ -71,3 +74,11 @@ flowchart LR
 #### Nội dung mới
 - Chuẩn hóa cơ chế bóc tách tiền tố nhãn từ Omnibox (`extractSearchKeyword`), bảo đảm luồng tìm kiếm chuyển thẳng sang `/vehicles?q=...` điền đúng biển số vào `plateSearch`.
 - Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), thiết kế Backend (`v1.2`), `docs/openapi.yaml` và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Frontend `v1.1` gán quyền phương tiện/kỳ thu cho `ADMIN`, yêu cầu biển số mọi xe, gắn tab chỉ số điện nước vào `billing_period_id`, thiếu gói cước Internet (`/utility-subscriptions`) và hóa đơn thu hộ riêng (`/utility-bills`), đồng thời chứa tên biến state nội bộ, số dòng code và thuật ngữ `hộ gia đình`.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` ghi phương tiện, `ACCOUNTANT` ghi chỉ số/gói cước/hóa đơn thu hộ), hỗ trợ `BICYCLE` không bắt buộc biển số (`AC-36.3`), chuyển luồng chỉ số sang `billing_month` kèm hiển thị `tier_breakdown`, bổ sung giao diện quản lý gói cước cố định và hóa đơn thu hộ riêng (`AC-38.4`), chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code.

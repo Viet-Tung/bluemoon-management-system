@@ -1,62 +1,63 @@
 # Thiết kế Frontend cụm Nhân khẩu Tìm kiếm
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [RESIDENTS_SEARCH.md](../../../specs/sprint_2/RESIDENTS_SEARCH.md) (`v1.3`)
-- Thiết kế Backend tương ứng: [RESIDENTS_SEARCH.md](../backend/RESIDENTS_SEARCH.md) (`v1.3`)
+- Đặc tả tính năng: [RESIDENTS_SEARCH.md](../../../specs/sprint_2/RESIDENTS_SEARCH.md) (`v2.0`)
+- Thiết kế Backend tương ứng: [RESIDENTS_SEARCH.md](../backend/RESIDENTS_SEARCH.md) (`v2.0`)
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Cụm Nhân khẩu và Tìm kiếm gồm trang quản lý nhân khẩu hai cột, modal nhập tệp Excel tái sử dụng trên cả `/residents` và `/apartments`, và thành phần tìm kiếm toàn cục Omnibox trên `Header`:
+Cụm Nhân khẩu và Tìm kiếm gồm trang quản lý nhân khẩu hai cột (`/residents` — chỉ **`BQT`**), modal nhập tệp Excel 2 bước tái sử dụng trên `/residents` và `/apartments` (`BQT`), và thành phần tìm kiếm tổng hợp Omnibox trên `Header` (`BQT` và `ACCOUNTANT`):
 
 ```text
 frontend/src/
-├── App.tsx                                    # Route /residents trong RoleRoute(['ADMIN', 'ACCOUNTANT'])
-├── types/index.ts                             # Gender, ResidenceStatus, Resident, ImportResult, SearchHit, SearchResult
-├── api/index.ts                               # getHouseholdResidents, createResident, updateResident, deleteResident, importExcel, globalSearch
+├── App.tsx                                    # Route /residents trong RoleRoute(['BQT'])
+├── types/index.ts                             # Gender, ResidenceStatus, Resident, ImportPreviewResult, ImportResult, SearchEntityType (+ FEE_TYPE), SearchHit
+├── api/index.ts                               # getHouseholdResidents, createResident, updateResident, deleteResident, previewImportExcel, importExcel, globalSearch
 ├── components/
-│   ├── common/ExcelImportModal.tsx            # Modal chọn .xlsx (<= 10MB) & bảng lỗi chi tiết theo dòng (252 dòng)
-│   └── layout/Header.tsx                      # Thanh tìm kiếm Omnibox toàn cục & Modal xem nhanh cho TREASURER (445 dòng)
-└── pages/residents/ResidentsPage.tsx          # Màn hình chọn hộ & quản lý danh sách nhân khẩu (1.287 dòng)
+│   ├── common/ExcelImportModal.tsx            # Quy trình 2 bước Xem trước -> Xác nhận nhập .xlsx (<= 10MB)
+│   └── layout/Header.tsx                      # Thanh tìm kiếm Omnibox cho BQT & ACCOUNTANT (tuân NFR-011)
+└── pages/residents/ResidentsPage.tsx          # Màn hình chọn hộ & quản lý danh sách nhân khẩu (chỉ BQT)
 ```
 
 ### Sơ đồ chuyển màn hình
 
 ```mermaid
 flowchart LR
-    A[Sidebar Nhan khau / Header Omnibox] --> B{Chon tu Omnibox}
-    B -- ADMIN / ACCOUNTANT --> C[Dieu huong /residents /apartments /vehicles kem ?q= hoac ?household_id=]
-    B -- TREASURER --> D[Mo Modal thong tin tra cuu nhanh]
-    D -- Co household_id --> E[Nut Mo tai Quay thu ngan]
-    C --> F[ResidentsPage]
-    F --> G[ExcelImportModal]
-    F --> H[Modal Them Sua Chi tiet Xoa mem Bien dong]
+    A[Sidebar Nhan khau / Header Omnibox] --> B{Phan quyen Omnibox}
+    B -- BQT --> C[Tim 5 loai thuc the & Dieu huong /residents /apartments /vehicles /fee-catalog]
+    B -- ACCOUNTANT --> D[Chi tim HOUSEHOLD APARTMENT FEE_TYPE -> Dieu huong /apartments /fee-catalog]
+    C --> E[ResidentsPage chi BQT]
+    E --> F[ExcelImportModal Buoc 1 Xem truoc -> Buoc 2 Xac nhan]
+    E --> G[Modal Them Sua Chi tiet Xoa mem]
 ```
 
 ### Bố cục màn hình
-- **Màn hình Nhân khẩu (`ResidentsPage.tsx`)**: Chia 2 vùng chính: danh sách/chọn hộ gia đình bên trái (có ô tìm hộ `debouncedHhSearch` và tự chọn hộ theo query `?household_id=`), và khu vực chi tiết bên phải gồm bộ lọc `statusFilter` (`ALL`, `THUONG_TRU`, `TAM_VANG`, `DA_CHUYEN_DI`, `DA_QUA_DOI`), hộp kiểm `includeDeleted` (chỉ `ADMIN`), bảng nhân khẩu `PAGE_SIZE = 20` và các nút thêm nhân khẩu, nhập Excel (chỉ `ADMIN`).
-- **Modal Nhập Excel (`ExcelImportModal.tsx`)**: Khung tải tệp `.xlsx` giới hạn `10 MB`, hiển thị thống kê kết quả (`imported_rows/total_rows`) hoặc danh sách `rowErrors` từng dòng sai định dạng từ `ApiError.details`.
-- **Thanh tìm kiếm Omnibox (`Header.tsx`)**: Đặt trên header, ẩn/vô hiệu hóa khi `must_change_password = true` hoặc vai trò `RESIDENT`, thả xuống danh sách tối đa 10 kết quả kèm badge phân loại thực thể (`Căn hộ`, `Hộ gia đình`, `Nhân khẩu`, `Phương tiện`).
+- **Màn hình Nhân khẩu (`ResidentsPage` — chỉ `BQT`)**: Chia 2 vùng chính: danh sách/chọn Hộ bên trái (có tìm Hộ và chọn theo query `?household_id=`), và khu vực chi tiết bên phải gồm bộ lọc `residence_status` (`THUONG_TRU`, `TAM_VANG`, `DA_CHUYEN_DI`, `DA_QUA_DOI`), tùy chọn xem bản ghi đã xóa mềm (`include_deleted`), bảng nhân khẩu `PAGE_SIZE = 20` và các nút thêm nhân khẩu, nhập Excel (`BQT`).
+- **Modal Nhập Excel 2 bước (`ExcelImportModal`)**:
+  - **Bước 1 (Xem trước):** Chọn tệp `.xlsx` (`<= 10 MB`), gọi `POST /import/excel/preview` hiển thị thống kê `valid_rows`/`error_rows` và bảng chi tiết từng dòng/cột lỗi mà chưa lưu DB.
+  - **Bước 2 (Xác nhận nhập):** Chỉ mở nút xác nhận khi sạch lỗi, gọi `POST /import/excel`, hiển thị `households_created`, `residents_created` và danh sách tài khoản Cư dân vừa khởi tạo (`created_accounts`) hoặc danh sách lỗi chi tiết nếu gặp `422 IMPORT_FAILED`.
+- **Thanh tìm kiếm Omnibox (`Header`)**: Chỉ hiển thị cho **`BQT`** và **`ACCOUNTANT`** (sau khi hoàn tất đổi mật khẩu lần đầu); thả xuống danh sách kết quả kèm badge phân loại thực thể (`Căn hộ`, `Hộ`, `Nhân khẩu`, `Phương tiện`, `Khoản thu` — với `ACCOUNTANT` chỉ hiển thị `Căn hộ`, `Hộ`, `Khoản thu`), và hiển thị `"Không tìm thấy kết quả"` khi rỗng (`AC-23.3`).
 
 ### Thành phần giao diện
-- `ResidentsPage`: 4 modal cơ bản Sprint 2 (`Thêm nhân khẩu mới`, `Cập nhật nhân khẩu`, `Hồ sơ nhân khẩu`, `Xác nhận xóa nhân khẩu` có `deleteReason` tùy chọn) kèm `ExcelImportModal` (và modal biến động nhân khẩu mở rộng ở Sprint 3).
-- `ExcelImportModal`: Tái sử dụng tại cả `ResidentsPage` lẫn `ApartmentsPage`.
-- `Header` (`Omnibox`): Hàm `extractSearchKeyword` loại bỏ tiền tố nhãn (`Căn hộ `, `Hộ `, `Biển số `) trước khi truyền `?q=` khi điều hướng.
+- `ResidentsPage`: 4 modal cơ bản (`Thêm nhân khẩu mới`, `Cập nhật nhân khẩu` kèm trường bắt buộc `permanent_address` và lý do chưa cấp CCCD `no_cccd_reason`, `Hồ sơ nhân khẩu`, `Xác nhận ngừng theo dõi/xóa nhân khẩu`), tích hợp `ExcelImportModal`.
+- `ExcelImportModal`: Tái sử dụng tại cả `ResidentsPage` và `ApartmentsPage` cho `BQT`.
+- `Header` (`Omnibox`): Tách bỏ tiền tố nhãn tiêu đề khi truyền `?q=` sang màn hình đích đúng thẩm quyền vai trò (`ACCOUNTANT` không điều hướng sang `/residents`).
 
 ### Quản lý trạng thái giao diện
-- **`ResidentsPage`**: `households`, `hhSearch`, `debouncedHhSearch`, `selectedHouseholdId`, `selectedHousehold`, `residents`, `totalResidents`, `page` (`PAGE_SIZE = 20`), `statusFilter`, `includeDeleted`, `importOpen`, cùng state của các modal tạo (`fullName`, `dob`, `gender`, `cccd`, `phone`, `email`, `relationship`, `isHead`), sửa (`editTarget`, ...), chi tiết (`detailResident`) và xóa mềm (`deleteTarget`, `deleteReason`).
-- **`ExcelImportModal`**: `selectedFile`, `uploading`, `result: ImportResult | null`, `errorSummary`, `rowErrors: ApiErrorDetail[]`.
-- **`Header`**: `searchQuery`, `searchOpen`, `searching`, `searchHits: SearchHit[]`, `searchError`, `previewHit: SearchHit | null`, `canSearch = !user?.must_change_password && hasRole('ADMIN', 'ACCOUNTANT', 'TREASURER')`.
+- **`ResidentsPage`**: Danh sách Hộ & trạng thái tìm kiếm chọn hộ, dữ liệu danh sách nhân khẩu phân trang (`PAGE_SIZE = 20`, tổng bản ghi), bộ lọc trạng thái cư trú & cờ `include_deleted`, trạng thái hiển thị các modal thêm/sửa/chi tiết/xóa mềm/import.
+- **`ExcelImportModal`**: Tệp `.xlsx` đã chọn, trạng thái tải lên ở Bước 1/Bước 2, kết quả xem trước `ImportPreviewResult`, danh sách lỗi theo dòng, kết quả nhập `ImportResult` kèm danh sách tài khoản Cư dân khởi tạo.
+- **`Header` (`Omnibox`)**: Chuỗi tìm kiếm có debounce `300ms`, danh sách kết quả `SearchHit[]`, trạng thái đang tìm/không có kết quả và quyền hiển thị Omnibox theo `BQT` / `ACCOUNTANT` sau đổi mật khẩu lần đầu.
 
 ### Tích hợp API
 - `ApiClient.getHouseholdResidents(householdId, { page, page_size: PAGE_SIZE, residence_status, include_deleted })`.
 - `ApiClient.createResident(householdId, payload)`, `getResident(residentId)`, `updateResident(residentId, payload)`, `deleteResident(residentId, reason)`.
-- `ApiClient.importExcel(file)` dùng `FormData` upload `.xlsx` (`multipart/form-data`, tránh gắn cứng `Content-Type: application/json`).
-- `ApiClient.globalSearch(q, 10)` gọi sau `300ms` debounce trên `Header.tsx`.
+- `ApiClient.previewImportExcel(file)` $\rightarrow$ `POST /api/v1/import/excel/preview`; `ApiClient.importExcel(file)` $\rightarrow$ `POST /api/v1/import/excel` (`multipart/form-data`).
+- `ApiClient.globalSearch(q, 10)` $\rightarrow$ `GET /api/v1/search` (gọi sau `300ms` debounce).
 
 ## Danh sách chỉnh sửa
 
@@ -86,3 +87,11 @@ flowchart LR
 #### Nội dung mới
 - Trong giai đoạn Sprint 3, mở rộng `ResidentsPage.tsx` với modal biến động cư trú và ẩn nút thao tác trên dòng đã xóa mềm, đồng thời siết điều kiện `canOpenCashierFromPreview` theo `household_id` trên `Header.tsx`.
 - Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.
+
+### v2.0
+
+#### Nội dung cũ
+- Thiết kế Frontend `v1.2` cho `ADMIN` và `ACCOUNTANT` truy cập `/residents`, `ExcelImportModal` mới chỉ import 1 bước, thiếu trường `permanent_address`/`no_cccd_reason`/`created_accounts`, thanh Omnibox mở cả cho `ADMIN`/`TREASURER` và thiếu `FEE_TYPE`, còn chứa tên biến state nội bộ và thuật ngữ `Hộ gia đình`.
+
+#### Nội dung mới
+- Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): đặt `RoleRoute(['BQT'])` cho `/residents`, nâng cấp `ExcelImportModal` sang quy trình 2 bước (`previewImportExcel` $\rightarrow$ `importExcel` hiển thị `created_accounts`), bổ sung `permanent_address` & `no_cccd_reason`, thu hẹp Omnibox về `BQT` & `ACCOUNTANT` có thêm `FEE_TYPE` và ẩn PII cho `ACCOUNTANT` (`NFR-011`), hiển thị `"Không tìm thấy kết quả"`, chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code.

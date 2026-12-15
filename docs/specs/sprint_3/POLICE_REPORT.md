@@ -1,7 +1,7 @@
 # Đặc tả cụm Báo cáo Công an
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
@@ -9,80 +9,76 @@ v1.2
 Backend Developer, Frontend Developer
 
 ### Phạm vi tính năng
-Cụm tính năng Báo cáo Công an (`US-11`) thuộc Sprint 3 (`16/11/2026 - 27/11/2026` theo kế hoạch `Plan.pdf`; xây dựng trên Git trong hai đợt `07/12/2026` và `12/12/2026`), phục vụ tra cứu tập trung dữ liệu biến động cư trú và tạm trú/tạm vắng phục vụ lập hồ sơ báo cáo Công an khu vực.
+Cụm tính năng Báo cáo Công an (`US-11`) thuộc Sprint 3 theo kế hoạch [Plan.pdf](../../Plan.pdf), phục vụ `BQT` lập báo cáo tổng hợp tình hình nhân khẩu thường trú, tạm trú, tạm vắng, biến động tăng/giảm theo khoảng thời gian (`from`..`to`) và xuất tệp Excel/PDF đúng mẫu quy định (`DOC-03`) để cung cấp cho tổ dân phố và Công an khu vực.
 
-- `US-11` (Phạm vi thực tế đã triển khai đến `HEAD`): Cung cấp API truy xuất dòng thời gian biến động cư trú theo từng nhân khẩu (`GET /api/v1/residents/{resident_id}/events`, được gắn `x-user-stories: ["US-11"]` trong `docs/openapi.yaml`), kết hợp các API danh sách tạm trú/tạm vắng/cảnh báo hết hạn (`temporary_stays.py`), và trang in trình duyệt biểu mẫu `Hồ sơ biến động cư trú` trong `ResidentsPage.tsx` (`window.print()`, `.print-portal-root`).
-- **Ghi chú đối chiếu hợp đồng (`AC-11.1`)**: Tại thời điểm `HEAD`, hệ thống chưa tách endpoint máy chủ xuất gộp biểu mẫu tổng hợp `DOC-03` dạng tệp nhị phân Excel/PDF toàn chung cư (như `/reports/police` hay `/reports/demographics`); việc kết xuất hồ sơ biến động được thực hiện qua API lịch sử `GET /residents/{resident_id}/events` kèm chế độ in trình duyệt trên `ResidentsPage` và lọc danh sách trên `TemporaryStaysPage`.
+- `US-11`: Truy vấn số liệu tổng hợp và danh sách chi tiết nhân khẩu thường trú, tạm trú, tạm vắng, biến động tăng/giảm trong kỳ báo cáo qua `GET /api/v1/reports/residency` và xuất tệp `.xlsx`/`.pdf` mẫu `DOC-03` (`AC-11.1`, `AC-11.2`), kết hợp đối chiếu dòng thời gian chi tiết của hộ (`GET /households/{id}/events`) và nhân khẩu (`GET /residents/{id}/events`).
 
 ### Kiến trúc áp dụng
-- **Timeline Query Endpoint**: `list_residency_events` tại `backend/app/routers/residents.py` truy vấn bảng `residency_events` của nhân khẩu chưa xóa mềm, sắp xếp giảm dần theo `effective_date DESC, id DESC`, giới hạn cho vai trò `ADMIN` và `ACCOUNTANT`.
-- **Cross-Module Operational Views**: Kết hợp danh mục nhân khẩu (`ResidentsPage`), danh sách biến động cá nhân (`GET /residents/{id}/events`), danh sách tạm trú (`GET /temporary-stays`), tạm vắng (`GET /temporary-absences`) và cảnh báo sắp hết hạn (`GET /temporary-stays/expiring`).
-- **Browser Print Portal (`createPortal`)**: `ResidentsPage.tsx` tái sử dụng `.print-portal-root` và `@media print` trong `index.css` để xuất bảng lịch sử biến động sạch qua trình duyệt (`In lịch sử biến động`).
+- **Period-Based Residency Reporting (`DOC-03`)**: Endpoint `GET /api/v1/reports/residency` tính toán thống kê theo kỳ (`from`..`to` bắt buộc) gồm `permanent_count`, `temporary_stay_count`, `temporary_absence_count`, `increase_count`, `decrease_count` khớp chính xác với danh sách `items` (`ResidencyReportRow`) và hỗ trợ xuất `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`.xlsx`) hoặc `application/pdf` (`.pdf`) chuẩn mẫu `DOC-03` (`AC-11.1`, `AC-11.2`).
+- **Role-Restricted Compliance (`Ma trận R7`, `NFR-011`)**: Toàn bộ nghiệp vụ báo cáo nhân khẩu Công an (`GET /reports/residency`) và tra cứu lịch sử biến động (`GET /residents/{id}/events`, `GET /households/{id}/events`) giới hạn chỉ **`BQT`**. Các vai trò `ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT` bị từ chối `403 FORBIDDEN` kèm ghi nhận nhật ký bảo mật để không lộ CCCD và dữ liệu cư trú nhạy cảm.
+- **Timeline Query & Print Support**: Kết hợp truy xuất lịch sử chi tiết từng hộ/nhân khẩu để đối soát khi giải trình từng trường hợp cụ thể.
 
 ### Công nghệ áp dụng
-- **Backend**: Python 3.14.2, FastAPI 0.162.0, SQLAlchemy 2.1.6 (`select`, `ResidencyEvent`), Pydantic 2.14.2 (`ResidencyEvent` schema).
-- **Database**: PostgreSQL 16 (bảng `residency_events`, `residents`, `temporary_residences`, `temporary_absences`).
-- **Frontend**: React 19.3.1, TypeScript ~7.0.2, `ResidentsPage.tsx` (`eventsPrintSheet`, `createPortal`, `window.print()`), `TemporaryStaysPage.tsx`.
+- **Backend**: FastAPI, SQLAlchemy ORM (`select`, `ResidencyEvent`, `TemporaryResidence`, `TemporaryAbsence`, `Resident`), Pydantic (`ResidencyReport`, `ResidencyReportRow`, `ResidencyEventPage`), bộ kết xuất `.xlsx`/`.pdf` tiếng Việt có dấu chuẩn mẫu `DOC-03`.
+- **Database**: PostgreSQL 15+ (bảng `residents`, `households`, `apartments`, `residency_events`, `temporary_residences`, `temporary_absences`).
+- **Frontend**: React, TypeScript, màn hình Báo cáo nhân khẩu (`DOC-03`) chọn khoảng thời gian `from..to`, hiển thị số liệu tổng hợp khớp danh sách chi tiết và tải Excel/PDF.
 
 ### Danh sách User Story
 
 #### US-11
 
 ##### Mô tả nhu cầu
-Ban Quản Trị (`ADMIN`) và Kế toán (`ACCOUNTANT`) cần tra cứu đầy đủ lịch sử biến động nhân khẩu và tình hình tạm trú, tạm vắng để lập và in hồ sơ báo cáo định kỳ nộp Công an khu vực.
+Ban Quản Trị (`BQT`) cần lập báo cáo nhân khẩu thường trú, tạm trú và tạm vắng theo khoảng thời gian để cung cấp danh sách chính xác theo quy định cho tổ dân phố và Công an khu vực.
 
 ##### Tiêu chí nghiệm thu
-- `AC-11.1` (Mức đáp ứng thực tế trong Sprint 3):
-  - `GET /api/v1/residents/{resident_id}/events` trả về đúng trình tự thời gian mọi biến động của nhân khẩu chưa xóa mềm (`CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI`, `TAM_VANG`, `TRO_VE`); từ chối nhân khẩu đã xóa mềm hoặc không tồn tại bằng `404 NOT_FOUND`.
-  - Giao diện `ResidentsPage` hỗ trợ xem bảng lịch sử biến động và in phiếu `Hồ sơ biến động cư trú` qua `In lịch sử biến động` (`window.print()`); màn hình `TemporaryStaysPage` tổng hợp đầy đủ danh sách tạm trú/tạm vắng theo trạng thái.
-  - Phần xuất tệp Excel/PDF gộp toàn khu theo mẫu `DOC-03` ở backend hiện chưa có endpoint riêng trong `openapi.yaml` và được ghi nhận để chuyển tiếp hoàn thiện nếu mở rộng báo cáo Sprint 4.
+- `AC-11.1`: `BQT` mở mục Báo cáo nhân khẩu, chọn kỳ báo cáo `from..to` và nhấn `Tạo báo cáo` $\rightarrow$ `GET /api/v1/reports/residency` hiển thị `permanent_count`, `temporary_stay_count`, `temporary_absence_count`, `increase_count`, `decrease_count` khớp chính xác với danh sách chi tiết `items` (`ResidencyReportRow`); không gộp nhân khẩu đã xóa mềm (`is_deleted = true`).
+- `AC-11.2`: Sau khi tạo báo cáo, `BQT` nhấn `Xuất Excel` (hoặc `Xuất PDF`) $\rightarrow$ gọi `GET /api/v1/reports/residency?from=...&to=...&format=xlsx|pdf`, tệp tải về chứa danh sách chi tiết đầy đủ các trường bắt buộc (họ tên, ngày sinh, giới tính, CCCD, địa chỉ thường trú, mã căn hộ, hộ, quan hệ với chủ hộ, trạng thái cư trú, biến động) đúng mẫu pháp luật về cư trú (`DOC-03`).
 
 ### Đặc tả Use Case
 
 #### UC-11
 
 ##### Tác nhân
-Ban Quản Trị (`ADMIN`), Kế toán (`ACCOUNTANT`).
+Ban Quản Trị (`BQT`).
 
 ##### Luồng xử lý chính
-1. Nhân sự mở màn hình `/residents`, chọn hộ gia đình và bấm biểu tượng lịch sử trên một nhân khẩu chưa bị xóa mềm.
-2. Giao diện gọi song song `GET /api/v1/residents/{id}/events` và `GET /api/v1/residents/{id}`.
-3. Backend xác nhận nhân khẩu tồn tại với `is_deleted = False`, truy vấn toàn bộ `ResidencyEvent` của nhân khẩu theo thứ tự mới nhất trước và trả về danh sách.
-4. Giao diện hiển thị bảng `eventsPrintSheet` kèm nút `In lịch sử biến động`; khi bấm in, `createPortal` đưa phiếu vào `.print-portal-root` và gọi `window.print()` để xuất bản in sạch hoặc lưu PDF từ trình duyệt.
-5. Song song đó, `ADMIN` có thể mở `/temporary-stays` để lọc và rà soát toàn bộ khách tạm trú (`GET /temporary-stays`), cư dân tạm vắng (`GET /temporary-absences`) và các trường hợp sắp hết hạn (`GET /temporary-stays/expiring`).
+1. `BQT` mở màn hình `Báo cáo Công an / Nhân khẩu`, chọn khoảng ngày báo cáo `from` và `to`, nhấn `Tạo báo cáo`.
+2. Giao diện gọi `GET /api/v1/reports/residency?from=...&to=...`.
+3. Backend xác thực vai trò `BQT` và tính hợp lệ `from <= to`, tổng hợp nhân khẩu thường trú hiện hữu, tạm trú hiệu lực trong kỳ, tạm vắng hiệu lực trong kỳ và biến động tăng/giảm từ `residency_events`, trả về `ResidencyReport` (`200 OK`) với các số đếm tổng khớp danh sách `items`.
+4. `BQT` kiểm tra bảng đối chiếu trên màn hình và bấm `Xuất Excel` / `Xuất PDF` để tải tệp mẫu `DOC-03` (`format=xlsx` hoặc `format=pdf`), hoặc mở chi tiết biến động của hộ/nhân khẩu để đối soát thêm.
 
 ##### Ngoại lệ
-- Nhân khẩu không tồn tại hoặc đã xóa mềm (`is_deleted = True`) $\rightarrow$ `404 NOT_FOUND`.
-- Tài khoản thuộc vai trò `TREASURER` hoặc `RESIDENT` gọi `GET /residents/{id}/events` $\rightarrow$ `403 FORBIDDEN`.
+- Thiếu `from`/`to` hoặc `from > to` $\rightarrow$ `400 VALIDATION_ERROR`.
+- Tài khoản không phải `BQT` (`ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) $\rightarrow$ `403 FORBIDDEN`.
 
 ### Sơ đồ hoạt động
 
 ```mermaid
 flowchart TD
-    A[ADMIN / ACCOUNTANT chon nhan khau tai ResidentsPage] --> B[Goi GET residents id events]
-    B --> C{Nhan khau ton tai va chua xoa mem}
-    C -- Khong --> D[Tra 404 NOT_FOUND]
-    C -- Co --> E[Truy van residency_events DESC va tra JSON]
-    E --> F[Render bang eventsPrintSheet trong Modal + Portal]
-    F --> G[Bam In lich su bien dong -> window.print]
+    A[BQT chon khoang ngay from..to tai Bao cao Nhan khau] --> B[Goi GET /api/v1/reports/residency]
+    B --> C{Khoang ngay from <= to hop le?}
+    C -- Khong --> D[Tra 400 VALIDATION_ERROR]
+    C -- Co --> E[Tong hop thuong tru, tam tru, tam vang, tang/giam khop items]
+    E --> F[Hien thi bang tong hop & danh sach chi tiet]
+    F --> G[BQT bam Xuat Excel / PDF DOC-03 -> format=xlsx/pdf]
 ```
 
 ### Dữ liệu xử lý
+- **`residents`**: `id`, `household_id`, `full_name`, `date_of_birth`, `gender`, `cccd`, `relationship_to_head`, `residence_status`, `permanent_address`, `is_deleted`.
 - **`residency_events`**: `id`, `resident_id`, `temporary_residence_id`, `event_type`, `effective_date`, `reason`, `created_by`, `created_at`.
-- Nguồn bổ trợ đối chiếu tạm trú/tạm vắng: `temporary_residences` và `temporary_absences`.
+- **`temporary_residences` & `temporary_absences`**: dữ liệu tạm trú, tạm vắng phát sinh hoặc đang hiệu lực trong khoảng `from..to`.
 
 ### Hợp đồng API
-Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_CONTRACT.md):
-- `GET /api/v1/residents/{resident_id}/events` (`operationId: listResidencyEvents`): Vai trò `ADMIN`, `ACCOUNTANT`; trả `200 OK` (`List[ResidencyEvent]`) hoặc `404 NOT_FOUND`.
-- Các API bổ trợ tra cứu danh sách báo cáo: `GET /api/v1/temporary-stays`, `GET /api/v1/temporary-stays/expiring`, `GET /api/v1/temporary-absences` (`ADMIN`).
-- **Trạng thái hợp đồng xuất tệp**: Chưa tồn tại endpoint backend riêng xuất file `.xlsx`/`.pdf` tổng hợp `DOC-03` trong `docs/openapi.yaml` hay `routers/reports.py` ở bản hiện hành.
+Tuân thủ [openapi.yaml](../../openapi.yaml):
+- `GET /api/v1/reports/residency` (`operationId: getResidencyReport`): Vai trò **`BQT`** (`from*`, `to*`, `format` tùy chọn JSON/`xlsx`/`pdf`); trả `200 OK` (`ResidencyReport` hoặc tệp Excel/PDF mẫu `DOC-03`).
+- API đối chiếu chi tiết biến động bổ trợ (`BQT`): `GET /api/v1/households/{id}/events`, `GET /api/v1/residents/{id}/events`.
 
 ### Thiết kế giao diện
-- **Khối Biến động nhân khẩu trên `ResidentsPage.tsx`**: Hiển thị tiêu đề `Chung cư BlueMoon • Hồ sơ biến động cư trú`, tên nhân khẩu, mã hộ, mã căn, CCCD, bảng 3 cột (`Ngày hiệu lực`, `Loại biến động`, `Lý do / Ghi chú`) và nút `In lịch sử biến động` (bị vô hiệu khi đang tải `loadingEvents`).
+- **Màn hình Báo cáo nhân khẩu / Công an (`DOC-03`)**: Bộ chọn ngày bắt đầu (`from`), ngày kết thúc (`to`), nút `Tạo báo cáo`, các thẻ thống kê (`Thường trú`, `Tạm trú`, `Tạm vắng`, `Biến động tăng`, `Biến động giảm`), bảng danh sách chi tiết khớp tổng số và hai nút xuất tệp `Xuất Excel` / `Xuất PDF` mẫu `DOC-03`.
+- **Đối chiếu hồ sơ biến động cá nhân & hộ**: Xem nhanh lịch sử biến động trên hồ sơ hộ/nhân khẩu kèm chế độ in trình duyệt.
 
 ### Tiêu chuẩn hoàn thành
-- Các kịch bản kiểm thử `GET /residents/{id}/events` trong `test_us07_11_residency_stays.py` (`26` ca chung cụm cư trú) đạt 100% `passed`.
-- Đặc tả phản ánh chính xác ranh giới giữa tính năng đã triển khai (`listResidencyEvents` + in phiếu trình duyệt) và hạng mục chưa có endpoint xuất tệp `DOC-03` tổng hợp trên server.
+- Đạt 100% `AC-11.1`, `AC-11.2` và `Ma trận R7` qua unit tests và integration tests PostgreSQL 15+ (số tổng khớp danh sách chi tiết, xuất đúng tệp Excel/PDF mẫu `DOC-03` tiếng Việt có dấu, chặn `ADMIN`/`ACCOUNTANT` bằng `403 FORBIDDEN`).
 
 ## Danh sách chỉnh sửa
 
@@ -112,3 +108,12 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) và [API_CONTRACT.md](../../API_C
 - Hoàn thiện và đóng băng tài liệu Đặc tả cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3.
 - Giữ nguyên ghi chú phạm vi cụ thể: triển khai Sprint 3 đáp ứng `US-11` thông qua `list_residency_events` (`GET /api/v1/residents/{resident_id}/events`), các API danh sách `temporary_stays.py` và cơ chế in trình duyệt `eventsPrintSheet` trên `ResidentsPage.tsx`; chưa có endpoint máy chủ xuất tệp Excel/PDF tổng hợp `DOC-03` trong `docs/openapi.yaml` hay `routers/reports.py`.
 - Xác nhận đồng bộ nhất quán giữa đặc tả, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.
+
+### v2.0
+
+#### Nội dung cũ
+- Giao `ADMIN` và `ACCOUNTANT` xem `GET /residents/{id}/events`, khẳng định chưa có endpoint tổng hợp kỳ và xuất Excel/PDF mẫu `DOC-03` trên server, đồng thời gắn mốc git/tên file test/phiên bản thư viện.
+
+#### Nội dung mới
+- Bổ sung đặc tả đầy đủ endpoint chuẩn `GET /api/v1/reports/residency` (`from`, `to`, `format=json|xlsx|pdf`, trả `ResidencyReport` và tệp Excel/PDF mẫu `DOC-03`) đáp ứng `AC-11.1` và `AC-11.2`.
+- Khóa chặt phân quyền chỉ **`BQT`** cho cả `/reports/residency` lẫn `/residents/{id}/events` và `/households/{id}/events` (chặn `ADMIN` và `ACCOUNTANT` bằng `403 FORBIDDEN` theo `NFR-011` và `Ma trận R7`), gỡ chi tiết code-first/thuật ngữ cũ.

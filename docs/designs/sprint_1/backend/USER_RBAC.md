@@ -1,24 +1,24 @@
 # Thiết kế Backend cụm Tài khoản Phân quyền
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [USER_RBAC.md](../../../specs/sprint_1/USER_RBAC.md) (`v1.5`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [USER_RBAC.md](../../../specs/sprint_1/USER_RBAC.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Tài khoản Phân quyền gồm 3 router nghiệp vụ gắn trên `FastAPI` kết nối trực tiếp vào `core/security.py`, `core/rbac_middleware.py` và `models/user.py`:
+Cụm Tài khoản Phân quyền gồm 3 router gắn trên `/api/v1` kết nối qua lớp `core/security.py`, `core/rbac_middleware.py` và `models/user.py`:
 
 ```text
 backend/app/
 ├── models/
-│   └── user.py                 # Role, User, AuditLog
+│   └── user.py                 # Role (5 vai trò), User, AuditLog
 ├── schemas/
-│   ├── auth.py                 # TokenPayload, RoleResponse, UserResponse, LoginRequest, LoginResponse, ChangePasswordRequest
+│   ├── auth.py                 # TokenPayload, Role, User, LoginRequest, LoginResponse, ChangePasswordRequest
 │   └── user.py                 # UserCreate, UserUpdate, UserWithTempPassword, TempPassword, UserPage, UserRoleUpdate
 └── routers/
     ├── auth.py                 # /api/v1/auth/{login, logout, me, change-password}
@@ -57,21 +57,20 @@ classDiagram
     class AuthRouter {
         +login(req, db) LoginResponse
         +logout(request, current_user) Response
-        +get_me(current_user) UserResponse
+        +get_me(current_user) User
         +change_password(req, current_user, db) Response
     }
     class RolesRouter {
-        +list_roles(db, current_user) List~RoleResponse~
+        +list_roles(db, current_user) List~Role~
     }
     class UsersRouter {
-        +generate_secure_temporary_password(length) str
         +list_users(page, page_size, q, role, is_active, db, current_user) UserPage
-        +create_user(req, current_user, db) UserWithTempPassword
-        +get_user(userId, db, current_user) UserResponse
-        +update_user(userId, req, request, db, current_user) UserResponse
-        +set_user_role(userId, req, request, db, current_user) UserResponse
-        +lock_user(userId, request, db, current_user) UserResponse
-        +unlock_user(userId, request, db, current_user) UserResponse
+        +create_user(req, request, db, current_user) UserWithTempPassword
+        +get_user(userId, db, current_user) User
+        +update_user(userId, req, request, db, current_user) User
+        +set_user_role(userId, req, request, db, current_user) User
+        +lock_user(userId, request, db, current_user) User
+        +unlock_user(userId, request, db, current_user) User
         +reset_user_password(userId, request, db, current_user) TempPassword
     }
     User "*" --> "1" Role : role_id
@@ -81,78 +80,56 @@ classDiagram
     UsersRouter --> Role
 ```
 
-#### Role
-
+#### Role & User
 ##### Thuộc tính
-- `id` (`SmallInteger`, khóa chính tự tăng), `code` (`String(50)`, unique, index), `name` (`String(100)`), `description` (`Text`, nullable).
-
+- `Role`: `id` (`SmallInteger`), `code` (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), `name`, `description`.
+- `User`: `id`, `username` (unique case-insensitive `ux_users_username`), `password_hash`, `full_name`, `email`, `phone`, `role_id` (FK `roles.id`), `household_id` (unique non-null `ux_users_household`), `is_active`, `must_change_password`, `failed_login_count`, `locked_until`, `last_login_at`, `password_changed_at`.
 ##### Phương thức
-- Quan hệ `users` tới `User` với `back_populates="role"`.
-
-#### User
-
-##### Thuộc tính
-- `id`, `username` (`String(100)`, unique không phân biệt hoa thường trên PostgreSQL qua `ux_users_username`), `password_hash`, `full_name`, `email`, `phone`.
-- `role_id` (FK `roles.id`), `household_id` (unique non-null qua `ux_users_household`), `is_active`, `must_change_password`, `failed_login_count`, `locked_until`, `last_login_at`, `password_changed_at`, `created_at`, `updated_at`.
-
-##### Phương thức
-- Nạp quan hệ `role` (`lazy="joined"`) phục vụ đánh giá phân quyền trên từng request trong `get_current_user` và tuần tự hóa `UserResponse`.
+- Nạp kèm `Role` (`lazy="joined"`) phục vụ kiểm tra RBAC tức thì theo từng request trong `get_current_user` và tuần tự hóa trả về `User`.
 
 #### AuthRouter
-
 ##### Thuộc tính
-- Router gắn tiền tố `/api/v1/auth` tại `main.py` (không dùng alias ngoài `/api/v1/auth`).
-
+- Prefix `/api/v1/auth` (`public` với `/login`; `Depends(get_current_user)` cho `/logout`, `/me`, `/change-password`).
 ##### Phương thức
-- `login`: `POST /api/v1/auth/login` xác minh tên đăng nhập/mật khẩu, tăng `failed_login_count`, khóa `ACCOUNT_LOCKOUT_MINUTES = 15` phút nếu đạt `5` lần, thống nhất thông báo lỗi `401 INVALID_CREDENTIALS` chống dò quét username, phát hành JWT `HS256`.
-- `logout`: `POST /api/v1/auth/logout` (`logout(request, current_user)`) tách Bearer token từ `request.headers`, thu hồi qua `revoke_token` và trả `204`.
-- `get_me`: `GET /api/v1/auth/me` trả hồ sơ `UserResponse` hiện tại.
-- `change_password`: `POST /api/v1/auth/change-password` (`change_password(req, current_user, db)`) kiểm tra `old_password`, `validate_password_strength(new_password)`, cập nhật `password_hash`, `must_change_password = False` và `password_changed_at`.
+- `login`: xác minh mật khẩu `bcrypt`, tăng `failed_login_count` hoặc khóa 15 phút khi đạt 5 lần (`423 ACCOUNT_LOCKED`), trả thống nhất `401 INVALID_CREDENTIALS` nếu sai (không tiết lộ tên đăng nhập hay mật khẩu sai), từ chối `403 ADMIN_LOCKED` nếu `is_active = False`, phát hành JWT `HS256` kèm `iat`/`exp` (không thêm cột ngoài schema `01_schema.sql`; hỗ trợ thu hồi theo token hoặc `revoked_before[user_id]`).
+- `logout`: thu hồi token hiện tại vào revocation store (`core/security.py`), trả `204`.
+- `get_me`: trả `User` hiện tại.
+- `change_password`: kiểm tra `old_password` (`400 WRONG_OLD_PASSWORD`), từ chối trùng mật khẩu cũ (`400 SAME_AS_OLD_PASSWORD`), kiểm tra `validate_password_strength` tối thiểu `8` ký tự gồm chữ và số (`^(?=.*[A-Za-z])(?=.*\d).{8,}$`), cập nhật hash, đặt `must_change_password = False` và `password_changed_at = now()`.
 
-#### RolesRouter
-
+#### RolesRouter & UsersRouter
 ##### Thuộc tính
-- Router gắn tiền tố `/api/v1/roles` (`ADMIN`).
-
+- Prefix `/api/v1/roles` và `/api/v1/users`, giới hạn `require_roles("ADMIN")`.
+- Hằng số nghiệp vụ `STAFF_ROLE_CODES = {"ADMIN", "BQT", "ACCOUNTANT", "TREASURER"}`.
 ##### Phương thức
-- `list_roles`: `GET /api/v1/roles` trả danh sách `RoleResponse` sắp xếp theo `id`.
-
-#### UsersRouter
-
-##### Thuộc tính
-- Router gắn tiền tố `/api/v1/users` (`ADMIN`).
-
-##### Phương thức
-- `generate_secure_temporary_password(length)`: sinh mật khẩu tạm ngẫu nhiên đáp ứng độ mạnh mật khẩu (`12` ký tự mặc định; ghi chú: hàm này hiện cũng đang tồn tại song song trong `core/security.py`).
-- `list_users`: truy vấn phân trang (`page`, `page_size`) có bộ lọc `q`, `role`, `is_active` phía server.
-- `create_user`: (`create_user(req, current_user, db)`) kiểm tra trùng `username` (kể cả qua bắt `IntegrityError`), chặn gắn `role.code == "RESIDENT"`, đặt `must_change_password = True` và trả `UserWithTempPassword` (chứa `temporary_password` kèm alias tương thích `temp_password`; thao tác tạo mới không ghi `AuditLog`).
-- `get_user`, `update_user`: thao tác theo `{userId:int}` (trả `404 USER_NOT_FOUND`); `update_user` nhận thêm `is_active` trong `UserUpdate` (mở rộng so với `docs/openapi.yaml`), chặn tự khóa `409 CANNOT_LOCK_SELF` khi `is_active = False` và ghi `AuditLog (LOCK_USER / UNLOCK_USER)`.
-- `set_user_role`: chặn `409 CANNOT_CHANGE_OWN_ROLE`, trả `404 NOT_FOUND` nếu thiếu user đích, chặn trộn vai trò nhân sự với `RESIDENT`, ghi `AuditLog (CHANGE_ROLE)`.
-- `lock_user`, `unlock_user`, `reset_user_password`: khóa/mở khóa và cấp lại mật khẩu tạm `TempPassword` (gồm `temporary_password` và alias `temp_password`), bắt buộc `must_change_password = True`, ghi `AuditLog` (`LOCK_USER`, `UNLOCK_USER`, `RESET_PASSWORD`).
+- `list_roles`: trả đủ 5 vai trò chuẩn từ bảng `roles` sắp xếp theo `id`.
+- `list_users`: phân trang `UserPage` có lọc `q`, `role`, `is_active`.
+- `create_user`: kiểm tra `role_id` tồn tại trên bảng `roles` (`400 VALIDATION_ERROR`) và thuộc `STAFF_ROLE_CODES` (nếu `RESIDENT` $\rightarrow$ `409 ROLE_TYPE_MISMATCH`), kiểm tra trùng `username` (`409 DUPLICATE_USERNAME`) và `email` (`409 DUPLICATE_EMAIL`), sinh mật khẩu tạm bằng `core/security.generate_secure_temporary_password`, đặt `must_change_password = True`, ghi `AuditLog (CREATE_USER)` (tuyệt đối không lưu `temporary_password` hay `password_hash` vào `audit_logs` theo `AC-44.1`) và trả `UserWithTempPassword` (`User` + `temporary_password`).
+- `get_user`, `update_user`: trả `404 NOT_FOUND` nếu không tồn tại; `update_user` kiểm tra `CANNOT_LOCK_SELF` và thu hồi ngay các phiên đang hoạt động nếu `is_active = False` (`AC-30.2`), kiểm tra `DUPLICATE_EMAIL`, ghi `AuditLog` (`UPDATE_USER` / `LOCK_USER` / `UNLOCK_USER`).
+- `set_user_role`: chặn `409 CANNOT_CHANGE_OWN_ROLE`, chặn trộn nhóm `STAFF_ROLE_CODES` với `RESIDENT` (`409 ROLE_TYPE_MISMATCH`), cập nhật `role_id` và ghi `AuditLog (CHANGE_ROLE)`; không thu hồi JWT hợp lệ để tránh ngắt phiên, hiệu lực phân quyền mới áp dụng ngay ở thao tác kế tiếp qua việc `get_current_user` đọc lại `User` + `Role` trực tiếp từ CSDL (`AC-30.4`).
+- `lock_user`, `unlock_user`, `reset_user_password`: trả `404 NOT_FOUND` khi thiếu user; `lock_user` chặn `409 CANNOT_LOCK_SELF`, đặt `is_active = False` và thu hồi ngay các phiên đang hoạt động của user đó (`AC-30.2`); `unlock_user` và `reset_user_password` đặt lại `failed_login_count = 0`, `locked_until = None`; `reset_user_password` cấp `TempPassword` (`temporary_password`) kèm `must_change_password = True`; toàn bộ ghi `AuditLog` (`LOCK_USER`, `UNLOCK_USER`, `RESET_PASSWORD`).
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant C as Admin Client
+    participant C as ADMIN Client
     participant U as UsersRouter
-    participant A as AuthRouter
     participant M as RBACMiddleware
     participant DB as PostgreSQL
 
     C->>U: PUT /api/v1/users/{userId}/role (role_id)
     U->>M: require_roles("ADMIN")
-    U->>U: Kiem tra userId != current_user.id (else 409 CANNOT_CHANGE_OWN_ROLE)
-    U->>DB: Truy van User va Role dich, chan tron nhom RESIDENT
-    U->>DB: UPDATE users SET role_id = new_role_id
-    U->>DB: INSERT audit_logs (action=CHANGE_ROLE)
+    U->>U: Kiem tra userId != current_user.id (409 CANNOT_CHANGE_OWN_ROLE)
+    U->>DB: Truy van User + Role dich
+    U->>U: Kiem tra khong tron STAFF_ROLE_CODES voi RESIDENT (409 ROLE_TYPE_MISMATCH)
+    U->>DB: UPDATE users SET role_id = new_role_id + INSERT audit_logs (CHANGE_ROLE)
     U->>DB: COMMIT
-    U-->>C: 200 OK UserResponse
+    U-->>C: 200 OK User
 
-    Note over C,DB: Request tiep theo cua user bi doi quyen
-    C->>A: GET /api/v1/... (Bearer JWT cu)
-    A->>M: get_current_user() -> doc lai user.role.code tu DB
-    M-->>C: Ap dung quyen moi tuc thi (403 FORBIDDEN neu khong du quyen)
+    Note over C,DB: Request ke tiep tu user vua bi doi vai tro hoac bi lock
+    C->>M: Request kem Bearer JWT cu
+    M->>DB: Kiem tra revocation + doc lai User (is_active, role.code)
+    M-->>C: Doi role -> 200/403 FORBIDDEN ngay lap tuc; Bi lock -> 401 UNAUTHENTICATED (login lai -> 403 ADMIN_LOCKED)
 ```
 
 ### Thiết kế cơ sở dữ liệu
@@ -162,23 +139,23 @@ sequenceDiagram
 ```mermaid
 erDiagram
     roles ||--o{ users : "phan quyen"
-    households ||--o| users : "cap tai khoan"
+    households ||--o| users : "tai khoan cu dan"
     users ||--o{ audit_logs : "ghi vet"
     roles {
         smallint id PK
-        varchar code UK
-        varchar name
+        text code UK
+        text name
         text description
     }
     users {
         bigint id PK
-        varchar username UK
-        varchar password_hash
-        varchar full_name
-        varchar email
-        varchar phone
+        text username UK
+        text password_hash
+        text full_name
+        text email
+        text phone
         smallint role_id FK
-        bigint household_id
+        bigint household_id FK
         boolean is_active
         boolean must_change_password
         smallint failed_login_count
@@ -186,59 +163,23 @@ erDiagram
         timestamptz last_login_at
         timestamptz password_changed_at
     }
-    audit_logs {
-        bigint id PK
-        bigint user_id FK
-        varchar action
-        varchar entity_type
-        varchar entity_id
-        jsonb old_value
-        jsonb new_value
-        inet ip_address
-    }
 ```
 
 #### Danh sách bảng
-- **`roles`**: lưu danh mục vai trò cố định (`ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`).
-- **`users`**: ràng buộc `ux_users_username` trên `lower(username)`, `ux_users_household` trên `household_id IS NOT NULL`, `role_id` tham chiếu `roles.id`.
-- **`audit_logs`**: ghi nhận `ACCESS_DENIED`, `LOCK_USER`, `UNLOCK_USER`, `RESET_PASSWORD`, `CHANGE_ROLE` (cùng khóa ngoại `user_id`).
+- **`roles`**: lưu 5 vai trò cố định (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`).
+- **`users`**: khóa duy nhất `ux_users_username` trên `lower(username)`, `ux_users_household` trên `household_id WHERE household_id IS NOT NULL`, `role_id` tham chiếu `roles.id`.
+- **`audit_logs`**: lưu vết `CREATE_USER`, `UPDATE_USER`, `LOCK_USER`, `UNLOCK_USER`, `RESET_PASSWORD`, `CHANGE_ROLE`, `ACCESS_DENIED`.
 
 ## Danh sách chỉnh sửa
 
-### v1.0
-
+### v1.0..v1.3
 #### Nội dung cũ
-- Chưa có thiết kế chi tiết cho `routers/auth.py`, `routers/roles.py`, `routers/users.py` và các Pydantic schema đi kèm (`US-28`, `US-29`, `US-30`, `US-31`).
-
+Thiết kế ban đầu cho cụm Auth/Users/Roles theo 4 vai trò (`ADMIN` kiêm `BQT`), mã lỗi `USER_NOT_FOUND`, bỏ trống `AuditLog` khi tạo user, và chưa đồng bộ `UserUpdate.is_active` với `openapi.yaml`.
 #### Nội dung mới
-- Thiết kế kiến trúc 3 router `AuthRouter` (`routers/auth.py`), `RolesRouter` (`routers/roles.py`), `UsersRouter` (`routers/users.py`), mô hình ORM `Role`, `User` (`models/user.py`) cùng các Pydantic schema (`schemas/auth.py`, `schemas/user.py`) đáp ứng `US-28`, `US-29`, `US-30`, `US-31`.
-- Thiết lập cơ chế xác thực JWT (`HS256`), khóa tạm sau 5 lần đăng nhập sai, đổi mật khẩu với `validate_password_strength`, sinh mật khẩu tạm thời (`generate_secure_temporary_password`), quản trị nhân sự (`ADMIN`) và điều chỉnh vai trò có ghi nhận `AuditLog`.
+Hoàn thiện guard `must_change_password`, path converter `{userId:int}`, chống dò quét username ở `/login`, blacklist thu hồi token ở `/logout` và kiểm tra tự khóa qua `PATCH`.
 
-### v1.1
-
+### v2.0
 #### Nội dung cũ
-- `require_roles` chưa chặn tài khoản đang có `must_change_password = True`.
-- Các route `/api/v1/users/{userId}` chưa có path converter `:int`.
-
+Mô hình thiết kế còn gộp `ADMIN`/`BQT`, còn note lệch giữa code và `openapi.yaml` (`USER_NOT_FOUND`, thiếu `ROLE_TYPE_MISMATCH`/`DUPLICATE_EMAIL`, alias `temp_password`, chưa thu hồi phiên tức thì khi khóa tài khoản).
 #### Nội dung mới
-- Xử lý `BUG_BE_US_31_PASSWORD_GUARD_01`: cập nhật `require_roles` trong `core/rbac_middleware.py` để kiểm tra `must_change_password = True` và trả HTTP `403 PASSWORD_CHANGE_REQUIRED`.
-- Xử lý `BUG_BE_US_30_INT_PATH_02`: bổ sung path converter `{userId:int}` cho các route quản lý người dùng trong `routers/users.py`.
-
-### v1.2
-
-#### Nội dung cũ
-- Hàm `auth.login` trả chi tiết số lần thử còn lại (`"Bạn còn X lần thử"`) làm lộ sự tồn tại của `username`.
-
-#### Nội dung mới
-- Xử lý `BUG_BE_US_28_ENUMERATION_02`: thống nhất một thông điệp lỗi `401 INVALID_CREDENTIALS` trong `routers/auth.py` để chống dò quét danh sách tài khoản.
-
-### v1.3
-
-#### Nội dung cũ
-- `POST /api/v1/auth/logout` chưa thu hồi token JWT trên server.
-- `PATCH /api/v1/users/{userId:int}` chưa kiểm tra `CANNOT_LOCK_SELF` khi truyền `is_active = False` và `create_user` chưa bắt `IntegrityError` khi trùng username đồng thời.
-
-#### Nội dung mới
-- Xử lý `BUG_BE_US_28_TOKEN_REVOKE_01`: tích hợp gọi `revoke_token` trong `AuthRouter.logout` (`routers/auth.py`) để vô hiệu hóa JWT sau khi đăng xuất.
-- Xử lý `BUG_BE_US_30_SELF_LOCK_PATCH_03`: bổ sung kiểm tra `409 CANNOT_LOCK_SELF` và ghi `AuditLog` vào `update_user` khi thay đổi `is_active`, đồng thời bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_USERNAME` trong `create_user`.
-- Rà soát thiết kế chuẩn xác trước nghiệm thu Sprint 1: đồng bộ chữ ký phương thức các router và cấu trúc schema `UserWithTempPassword`/`TempPassword` (gồm `temporary_password` và alias `temp_password`) khớp với đặc tả `USER_RBAC.md` (`v1.5`), `docs/openapi.yaml`, lược đồ CSDL và kết quả kiểm thử liên thông.
+Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): mở rộng **5 vai trò RBAC** với `STAFF_ROLE_CODES = {ADMIN, BQT, ACCOUNTANT, TREASURER}`, chuẩn hóa `403 ADMIN_LOCKED`, `400 SAME_AS_OLD_PASSWORD`, quy tắc mật khẩu `>= 8` ký tự gồm chữ và số, `NOT_FOUND`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, ghi `AuditLog (CREATE_USER)` không lộ mật khẩu tạm, đặt lại khóa tạm khi mở khóa/reset, thu hồi phiên khi `lock`/`PATCH is_active=false` (giữ phiên khi `CHANGE_ROLE` vì đọc DB từng request), và thống nhất `core/security.generate_secure_temporary_password` + `temporary_password`.

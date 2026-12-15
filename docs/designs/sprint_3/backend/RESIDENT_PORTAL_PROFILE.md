@@ -1,17 +1,17 @@
 # Thiết kế Backend cụm Cổng Cư dân Hồ sơ
 
 ## Phiên bản hiện tại
-v1.2
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [RESIDENT_PORTAL_PROFILE.md](../../../specs/sprint_3/RESIDENT_PORTAL_PROFILE.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [RESIDENT_PORTAL_PROFILE.md](../../../specs/sprint_3/RESIDENT_PORTAL_PROFILE.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Cổng Cư dân và Hồ sơ nằm tại `models/portal.py`, `schemas/portal.py` và `routers/portal.py` (đồng thời `portal.py` mount hai endpoint phục vụ `US-20` và `US-40` dành cho `RESIDENT`):
+Cụm Cổng Cư dân và Hồ sơ nằm tại `models/portal.py`, `schemas/portal.py` và `routers/portal.py` (kết hợp upload minh chứng và phục vụ các endpoint tài chính/đóng góp liên thông cho `RESIDENT`):
 
 ```text
 backend/app/
@@ -19,9 +19,9 @@ backend/app/
 ├── models/
 │   └── portal.py                 # ProfileChangeRequest (household_code, apartment_code properties)
 ├── schemas/
-│   └── portal.py                 # ChangeRequestType/Status, PortalHousehold, ChangeRequestCreate/Reject/Page
+│   └── portal.py                 # ChangeRequestType/Status, PortalHousehold, ChangeRequestCreate/Reject/Page, EvidenceUploadResult
 └── routers/
-    └── portal.py                 # /portal/household, /portal/change-requests, /change-requests/{id}/{approve,reject}
+    └── portal.py                 # /portal/household, /portal/change-requests*, /change-requests/{id}/{approve,reject}
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -48,6 +48,7 @@ classDiagram
         -_require_resident_household(db, current_user) Household
         -_validate_and_normalize_proposed_data(request_type, proposed_data, resident) Dict
         +get_portal_household(db, current_user) PortalHousehold
+        +upload_change_request_evidence(file, current_user) EvidenceUploadResult
         +list_portal_change_requests(...) ChangeRequestPage
         +create_change_request(...) ChangeRequest
         +list_change_requests(...) ChangeRequestPage
@@ -63,39 +64,41 @@ classDiagram
 - `id`, `household_id`, `resident_id`, `requested_by`, `request_type` (`UPDATE_RESIDENT` | `ADD_RESIDENT` | `UPDATE_HOUSEHOLD`), `proposed_data` (`JSON`), `evidence_files` (`JSON`), `status` (`PENDING` | `APPROVED` | `REJECTED`), `reject_reason`, `reviewed_by`, `reviewed_at`, `created_at`.
 
 ##### Phương thức
-- `household_code` và `apartment_code` tính động qua các quan hệ `household`/`occupancies`; schema `ChangeRequest` chuẩn hóa `evidence_files` bằng `normalize_evidence_files`.
+- `household_code` và `apartment_code` tính động qua quan hệ `household`/`occupancies`; schema `PortalHousehold` đóng gói đồng bộ `household`, `residents`, `temporary_stays`, `temporary_absences`, `residency_events` và `vehicles` (`AC-33.1`).
 
 #### PortalRouter
 
 ##### Thuộc tính
-- Tách hai nhóm tag trên `router`: `Portal` (`require_roles("RESIDENT")`) và `Change requests` (`require_roles("ADMIN")`).
-- Bộ whitelist trường hợp lệ `_RESIDENT_ALLOWED_FIELDS` và `_HOUSEHOLD_ALLOWED_FIELDS`.
+- Tách hai nhóm tag và phân quyền trên `router`: `Portal` (`require_roles("RESIDENT")`) và `Change requests` (`require_roles("BQT")` — chặn `ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT` bằng `403 FORBIDDEN`).
+- Bộ whitelist trường hợp lệ `_RESIDENT_ALLOWED_FIELDS` và `_HOUSEHOLD_ALLOWED_FIELDS`, loại trừ tuyệt đối các trường tính phí (`area_m2`, `code`, `apartment_code`, `household_code`, `apartment_id` theo `AC-34.4`).
 
 ##### Phương thức
-- `_require_resident_household`: bắt buộc user gắn `household_id` tồn tại và hộ hợp lệ.
+- `_require_resident_household`: bắt buộc user gắn `household_id` tồn tại và hộ hợp lệ; khi `RESIDENT` gửi `resident_id` hoặc tham chiếu tài nguyên thuộc hộ khác $\rightarrow$ ghi `AuditLog (ACCESS_DENIED)` và trả **`403 FORBIDDEN`** (`AC-33.2`, `AC-44.2`).
 - `_is_head_relationship`: chuẩn hóa dấu Unicode (`NFD` -> ASCII) chặn đặt/gỡ nhãn `'CHỦ HỘ'` trái luồng Đổi chủ hộ.
-- `_validate_and_normalize_proposed_data`: kiểm chuẩn trường được phép, ngày sinh, giới tính, `CCCD` (`9..12` chữ số, bắt buộc nếu `>= 14` tuổi), email.
-- `approve_change_request`: khóa dòng `ProfileChangeRequest` qua `.with_for_update()`, kiểm tra `status == 'PENDING'`, kiểm tra `household.status == 'ACTIVE'` và `resident.residence_status IN ('THUONG_TRU', 'TAM_VANG')`, áp dụng cập nhật + kiểm tra trùng CCCD + ghi `AuditLog`.
+- `upload_change_request_evidence` (`POST /portal/change-requests/evidence`): tiếp nhận `multipart/form-data`, kiểm tra định dạng/kích thước tệp minh chứng và trả `EvidenceUploadResult` (`file_url`, `file_name`, `201 Created`).
+- `create_change_request`: kiểm chuẩn whitelist, không kiểm tra trùng `CCCD` chéo sang hộ khác ở bước gửi đơn để tránh lộ dữ liệu cá nhân (`NFR-011`, `AC-34.5`).
+- `approve_change_request`: khóa dòng `ProfileChangeRequest` qua `.with_for_update()`, kiểm tra `status == 'PENDING'`, kiểm tra `household.status == 'ACTIVE'` và `resident.residence_status IN ('THUONG_TRU', 'TAM_VANG')`, kiểm tra trùng `CCCD` với nhân khẩu đang cư trú ở hộ khác (`409 DUPLICATE_CCCD`, `AC-34.5`), áp dụng cập nhật + ghi `AuditLog (APPROVE_CHANGE_REQUEST)`.
 - `reject_change_request`: khóa dòng `ProfileChangeRequest` qua `.with_for_update()`, kiểm tra tồn tại (`404 NOT_FOUND`) và `status == 'PENDING'` (`409 REQUEST_ALREADY_PROCESSED`), lưu `status = 'REJECTED'`, `reject_reason`, `reviewed_by`, `reviewed_at` và ghi `AuditLog (REJECT_CHANGE_REQUEST)`.
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
-    participant A as Admin
+    participant B as BQT
     participant P as PortalRouter
     participant DB as PostgreSQL
 
-    A->>P: PUT /api/v1/change-requests/{id}/approve
+    B->>P: PUT /api/v1/change-requests/{id}/approve
+    P->>P: Kiem tra role=BQT (chan ADMIN -> 403)
     P->>DB: SELECT ProfileChangeRequest FOR UPDATE
     alt Khong ton tai hoac khac PENDING
-        P-->>A: 404 NOT_FOUND hoac 409 REQUEST_ALREADY_PROCESSED
+        P-->>B: 404 NOT_FOUND hoac 409 REQUEST_ALREADY_PROCESSED
     else PENDING
-        P->>DB: Check Household ACTIVE & Resident THUONG_TRU/TAM_VANG & CCCD unique
+        P->>DB: Check Household ACTIVE & Resident THUONG_TRU/TAM_VANG & CCCD unique (AC-34.5)
         P->>DB: UPDATE Resident / Household + UPDATE change_req APPROVED
         P->>DB: INSERT AuditLog (APPROVE_CHANGE_REQUEST)
         P->>DB: COMMIT
-        P-->>A: 200 OK (ChangeRequest)
+        P-->>B: 200 OK (ChangeRequest)
     end
 ```
 
@@ -154,3 +157,12 @@ erDiagram
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` với các route liên thông (`US-20`, `US-40`) và `US-35` ở Sprint 4.
 - Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `RESIDENT_PORTAL_PROFILE.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`.
+
+### v2.0
+
+#### Nội dung cũ
+- `Change requests` phân quyền `require_roles("ADMIN")`, `PortalHousehold` thiếu dữ liệu tạm trú/tạm vắng/biến động, chưa thiết kế `POST /portal/change-requests/evidence` và liệt kê dead link `API_CONTRACT.md`.
+
+#### Nội dung mới
+- Chuyển phân quyền `/change-requests*` sang `require_roles("BQT")`, mở rộng `PortalHousehold` đầy đủ 5 danh sách con theo `AC-33.1`, bổ sung `upload_change_request_evidence`, quy định `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` cho IDOR (`AC-33.2`), bảo vệ trường tính phí (`AC-34.4`) và kiểm tra `409 DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`).
+- Gỡ bỏ tham chiếu dead link `API_CONTRACT.md` và cập nhật sơ đồ trình tự theo vai trò `BQT`.

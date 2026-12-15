@@ -1,13 +1,13 @@
 # Thiết kế Backend cụm Thu ngân Biên lai Công nợ
 
 ## Phiên bản hiện tại
-v1.3
+`v2.0`
 
 ## Nội dung
 
 ### Đặc tả nguồn
-- Đặc tả tính năng: [CASHIER_RECEIPTS_DEBTS.md](../../../specs/sprint_3/CASHIER_RECEIPTS_DEBTS.md) (`v1.3`)
-- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml) và [API_CONTRACT.md](../../../API_CONTRACT.md)
+- Đặc tả tính năng: [CASHIER_RECEIPTS_DEBTS.md](../../../specs/sprint_3/CASHIER_RECEIPTS_DEBTS.md) (`v2.0`)
+- Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
@@ -28,7 +28,7 @@ backend/app/
 └── routers/
     ├── cashier.py                    # /cashier/search, /households/{id}/credit, /payments*, /payments/{id}/receipt
     ├── reports.py                    # GET /api/v1/reports/debt?format=json|xlsx|pdf
-    └── portal.py                     # GET /api/v1/portal/payments/{id}/receipt (chống IDOR trả 404)
+    └── portal.py                     # GET /api/v1/portal/payments/{id}/receipt (IDOR -> 403 + ACCESS_DENIED; cancelled -> 409)
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -56,7 +56,7 @@ classDiagram
         +compute_item_credit_breakdowns(db, household_ids) Dict
     }
     class CashierRouter {
-        +cashier_search(q, db) List
+        +cashier_search(q, db) List~CashierHousehold~
         +get_household_credit(id, db) HouseholdCredit
         +list_payments(...) PaymentPage
         +create_payment(payload, request, response, idempotency_key, db, current_user) Payment
@@ -69,7 +69,7 @@ classDiagram
         +render_payment_receipt_pdf(payment, print_count_override) bytes
     }
     class DebtReportService {
-        +build_debt_report(db, billing_period_id) Tuple
+        +build_debt_report(db, billing_period_id, fee_type_id, overdue_only, status) DebtReport
         +export_debt_report_xlsx(report, period_name) bytes
         +export_debt_report_pdf(report, period_name) bytes
     }
@@ -83,7 +83,7 @@ classDiagram
 #### DocumentCounter
 
 ##### Thuộc tính
-- `counter_code` (`PK`, ví dụ `'RECEIPT'`), `last_no` (`BIGINT` trên `01_schema.sql`, `BigInteger().with_variant(Integer, "sqlite")` trên ORM).
+- `counter_code` (`PK`, `'RECEIPT'` cho `BL...`, `'UTILITY_RECEIPT'` cho `TH...`, `'DONATION'` cho `QT...`), `last_no` (`BIGINT` trên `01_schema.sql`).
 
 ##### Phương thức
 - `generate_next_document_no(db, counter_code, prefix, width=8)`: khóa dòng bằng `.with_for_update()` trong transaction hiện tại, tăng `last_no += 1`, sinh chuỗi `{prefix}{last_no:08d}`; rollback sẽ hoàn lại số không gây hổng số biên lai.
@@ -94,7 +94,7 @@ classDiagram
 - `id`, `receipt_no` (`UK`), `household_id`, `paid_at`, `amount`, `allocated_amount`, `credit_amount`, `method` (`CASH` | `BANK_TRANSFER`), `reference_no`, `collected_by`, `status` (`VALID` | `CANCELLED`), `cancel_reason`, `cancelled_by`, `cancelled_at`, `print_count`, `idempotency_key` (`UK`).
 
 ##### Phương thức
-- Ánh xạ các thuộc tính tiện ích `household_code`, `apartment_code`, `head_name`, `collector_name` cùng danh sách con `allocations: List[PaymentAllocation]`.
+- Ánh xạ các thuộc tính `household_code`, `apartment_code`, `head_name`, `collector_name` cùng danh sách `allocations: List[PaymentAllocation]`; `PaymentCreate` chứa cờ `confirm_overpayment: bool = False`.
 
 #### CreditAllocationService
 
@@ -102,35 +102,39 @@ classDiagram
 - Trả ánh xạ `Dict[int, ItemCreditBreakdown]` chứa `net_amount`, `cash_paid_amount`, `credit_covered_amount`, `effective_paid_amount`, `effective_outstanding`.
 
 ##### Phương thức
-- `compute_item_credit_breakdowns(db, household_ids)`: tái hiện phân bổ số dư có `Invoice.credit_applied` theo thứ tự FIFO thời gian (`period_month ASC, Invoice.id ASC, InvoiceItem.id ASC`) qua từng kỳ hóa đơn của hộ.
+- `compute_item_credit_breakdowns(db, household_ids)`: tái hiện phân bổ Số dư có `Invoice.credit_applied` theo thứ tự FIFO thời gian (`period_month ASC, Invoice.id ASC, InvoiceItem.id ASC`) qua từng kỳ hóa đơn của hộ.
 
 #### CashierRouter
 
 ##### Thuộc tính
-- `_CASHIER_SEARCH_LIMIT = 20`, `_VN_TZ = timezone(timedelta(hours=7))`, `_IDEMPOTENCY_MIN_LEN = 8`, `_IDEMPOTENCY_MAX_LEN = 100`.
+- Kiểm soát phân quyền từng nhóm endpoint (`ADMIN` bị chặn `403` trên toàn cụm):
+  - `/cashier/search`, `POST /payments`, `/payments/{id}/receipt`: `require_roles("TREASURER", "ACCOUNTANT")`.
+  - `/households/{id}/credit`: `require_roles("BQT", "ACCOUNTANT", "TREASURER")`.
+  - `GET /payments`, `GET /payments/{id}`: `require_roles("ACCOUNTANT", "TREASURER")`.
+  - `POST /payments/{id}/cancel`: `require_roles("ACCOUNTANT")`.
 
 ##### Phương thức
-- `cashier_search(q, db)`: tìm tối đa `20` hộ khớp mã hộ/căn hộ/chủ hộ (sắp xếp ưu tiên hộ `ACTIVE` trước), trừ sẵn `credit_applied` bằng `compute_item_credit_breakdowns`.
-- `create_payment(...)`: bắt buộc `Idempotency-Key`, kiểm tra replay trước và sau khi khóa dòng `.with_for_update(of=InvoiceItem)`, sinh `BL...`, gạch nợ `MANUAL` hoặc `AUTO` FIFO, cập nhật `Invoice` (`_recompute_invoice_status`), ghi `OVERPAYMENT` và `AuditLog (CREATE_PAYMENT)`.
-- `cancel_payment(...)`: khóa `Payment`, `InvoiceItem`, `Household`; kiểm tra `PERIOD_CLOSED` và `available_credit >= credit_amount` (`CREDIT_ALREADY_APPLIED`), hoàn trừ `InvoiceItem`/`Invoice`, ghi `REVERSAL` và `AuditLog (CANCEL_RECEIPT)`.
-- `get_payment_receipt(...)`: khóa dòng `Payment` qua `.with_for_update()`, tăng `next_print_count = print_count + 1`, gọi `build_receipt_pdf_response(..., print_count_override=next_print_count)` rồi mới `commit()`.
+- `cashier_search(q, db)`: tìm tối đa `20` hộ khớp mã hộ/căn hộ/chủ hộ (sắp xếp ưu tiên `ACTIVE` trước), trừ `credit_applied` bằng `compute_item_credit_breakdowns`, tính `due_date`, `days_overdue`, `status` (`UNPAID`, `PARTIAL`, `OVERDUE`) và đính kèm `total_utility_debt`/`unpaid_utility_bills` tách biệt.
+- `create_payment(...)`: kiểm tra kênh thu (`ACCOUNTANT` chỉ nhập `BANK_TRANSFER` kèm `note`, gửi `CASH` $\rightarrow$ `403 FORBIDDEN`), bắt buộc `Idempotency-Key` + kiểm tra kép sau `.with_for_update(of=InvoiceItem)`, kiểm tra thanh toán vượt phải nộp (`amount > tổng nợ && not confirm_overpayment` $\rightarrow$ `409 OVERPAYMENT_CONFIRMATION_REQUIRED`), sinh `BL...`, gạch nợ `MANUAL` hoặc `AUTO` FIFO, cập nhật `Invoice`, ghi `OVERPAYMENT` và `AuditLog (CREATE_PAYMENT)`.
+- `cancel_payment(...)`: khóa `Payment`, `InvoiceItem`, `Household`; kiểm tra `ALREADY_CANCELLED` và `available_credit >= credit_amount` (`CREDIT_ALREADY_APPLIED`), hoàn trừ `InvoiceItem`/`Invoice`, ghi `REVERSAL` và `AuditLog (CANCEL_RECEIPT)`.
+- `get_payment_receipt(...)` & `get_portal_payment_receipt(...)` (`portal.py`): khóa dòng `Payment` qua `.with_for_update()`, từ chối `409 PAYMENT_CANCELLED` nếu biên lai đã hủy (riêng Portal kiểm tra hộ sở hữu, khác hộ trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)`), tăng `next_print_count = print_count + 1`, dựng PDF rồi `commit()`.
 
 #### ReceiptPdfService
 
 ##### Thuộc tính
-- Hằng font tiếng Việt `_FONT_CANDIDATES` được bảo vệ bởi `_FONT_LOCK`.
+- Hằng font tiếng Việt bảo đảm dấu chuẩn Unicode khổ `A4`.
 
 ##### Phương thức
 - `amount_to_vietnamese_words(amount)`: đọc số tiền bằng chữ tiếng Việt chuẩn tài chính.
-- `render_payment_receipt_pdf(payment, print_count_override)`: dựng PDF khổ `A4` mẫu `DOC-02` bằng `reportlab`, đặt nhãn tổng cộng tại cột `0` trong ô `SPAN`, vẽ watermark `BẢN SAO` xoay góc khi `print_count >= 2` (và trạng thái hủy nếu `CANCELLED`).
+- `render_payment_receipt_pdf(payment, print_count_override)`: dựng PDF khổ `A4` mẫu `DOC-02` bằng `reportlab`, đặt nhãn tổng cộng tại cột `0` trong ô `SPAN`, vẽ watermark `BẢN SAO` xoay góc khi `print_count >= 2`.
 
 #### DebtReportService
 
 ##### Thuộc tính
-- `_VN_TZ`, `_ACTIVE_RESIDENT_STATUSES`.
+- `ReportsRouter` bảo vệ `GET /api/v1/reports/debt` với `require_roles("BQT", "ACCOUNTANT")` (`ADMIN` và `TREASURER` bị chặn `403`).
 
 ##### Phương thức
-- `build_debt_report(db, billing_period_id)`: dùng `compute_item_credit_breakdowns` tổng hợp hộ còn `effective_outstanding > 0`, xếp giảm dần theo `total_debt`.
+- `build_debt_report(db, billing_period_id, fee_type_id, overdue_only, status)`: dùng `compute_item_credit_breakdowns` tổng hợp hộ còn `effective_outstanding > 0`, hỗ trợ lọc theo kỳ thu, khoản thu, trạng thái (`UNPAID`, `PARTIAL`, `OVERDUE`) và `overdue_only`, tính `due_date`, `days_overdue`, `is_overdue`, xếp giảm dần theo `total_debt`.
 - `export_debt_report_xlsx(...)` & `export_debt_report_pdf(...)`: xuất tệp `.xlsx` (`openpyxl`) và `.pdf` (`reportlab`) đặt nhãn `TỔNG CỘNG` tại cột `0` vùng `SPAN`.
 
 ### Sơ đồ trình tự
@@ -144,12 +148,16 @@ sequenceDiagram
 
     C->>R: GET /api/v1/payments/{id}/receipt
     R->>DB: SELECT Payment FOR UPDATE
-    R->>R: next_print_count = print_count + 1
-    R->>DB: UPDATE print_count + FLUSH (giu khoa den khi xong PDF)
-    R->>P: render_payment_receipt_pdf(payment, next_print_count)
-    P-->>R: PDF bytes (co BAN SAO neu count >= 2)
-    R->>DB: COMMIT
-    R-->>C: 200 application/pdf + X-Receipt-Print-Count
+    alt Bien lai da CANCELLED
+        R-->>C: 409 PAYMENT_CANCELLED
+    else VALID
+        R->>R: next_print_count = print_count + 1
+        R->>DB: UPDATE print_count + FLUSH (giu khoa den khi xong PDF)
+        R->>P: render_payment_receipt_pdf(payment, next_print_count)
+        P-->>R: PDF bytes (co BAN SAO neu count >= 2)
+        R->>DB: COMMIT
+        R-->>C: 200 application/pdf + X-Receipt-Print-Count
+    end
 ```
 
 ### Thiết kế cơ sở dữ liệu
@@ -229,3 +237,12 @@ erDiagram
 #### Nội dung mới
 - Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3.
 - Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `CASHIER_RECEIPTS_DEBTS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`).
+
+### v2.0
+
+#### Nội dung cũ
+- Phân quyền cụm chưa chặn `ADMIN`, chưa giới hạn kênh `BANK_TRANSFER` cho `ACCOUNTANT`, chưa tách quyền `BQT` trên `/reports/debt` và `/households/{id}/credit`, thiếu kiểm tra `confirm_overpayment`, `PAYMENT_CANCELLED`, bộ lọc `fee_type_id`/`overdue_only`/`status` trên `DebtReportService`, trả `404` cho IDOR Portal và dẫn dead link `API_CONTRACT.md`.
+
+#### Nội dung mới
+- Bổ sung phân quyền SoD chuẩn từng router (`ADMIN` $\rightarrow$ `403`, `ACCOUNTANT` chỉ `BANK_TRANSFER` và giữ quyền `cancel_payment`, `BQT` xem Số dư có & `/reports/debt`), xử lý `409 OVERPAYMENT_CONFIRMATION_REQUIRED`, `409 PAYMENT_CANCELLED`, `403 FORBIDDEN` + `AuditLog` cho IDOR Portal (`AC-33.2`).
+- Cập nhật `DebtReportService` hỗ trợ lọc `fee_type_id`, `overdue_only`, `status` và tính `due_date`, `days_overdue`, `is_overdue`, gắn thông tin thu hộ tách biệt trong `cashier_search`, gỡ dead link `API_CONTRACT.md`.
