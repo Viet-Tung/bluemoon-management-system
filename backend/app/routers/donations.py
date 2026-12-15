@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.rbac_middleware import AppAPIException, require_roles, sanitize_ip_address
@@ -23,6 +23,8 @@ from app.schemas.donation import (
     DonationPage,
     DonationStatus,
 )
+from app.schemas.payment import PaymentMethod
+from app.services.receipt_pdf import render_donation_receipt_pdf
 
 router = APIRouter(tags=["Donations"])
 
@@ -420,20 +422,108 @@ def list_donations(
 # =====================================================================
 # US-41: POST /donations — Ghi nhận đóng góp tự nguyện (tách biệt công nợ AC-40.1)
 # =====================================================================
+def _resolve_idempotent_donation(
+    db: Session,
+    idempotency_key: Optional[str],
+    payload: DonationCreate,
+    response: Response,
+) -> Optional[DonationSchema]:
+    """Kiểm tra Idempotency-Key cho phiếu đóng góp tự nguyện dựa trên AuditLog CREATE_DONATION."""
+    if not idempotency_key:
+        return None
+    logs = db.scalars(
+        select(AuditLog)
+        .where(
+            AuditLog.entity_type == "DONATION",
+            AuditLog.action == "CREATE_DONATION",
+        )
+        .order_by(AuditLog.id.desc())
+        .limit(500)
+    ).all()
+    matched_log = next(
+        (
+            lg for lg in logs
+            if isinstance(lg.new_value, dict) and lg.new_value.get("idempotency_key") == idempotency_key
+        ),
+        None,
+    )
+    if matched_log is None:
+        return None
+
+    nv = matched_log.new_value or {}
+    same_payload = (
+        nv.get("campaign_id") == payload.campaign_id
+        and nv.get("household_id") == payload.household_id
+        and nv.get("amount") == payload.amount
+        and nv.get("method") == payload.method.value
+        and (nv.get("note") or None) == (payload.note or None)
+        and (nv.get("reference_no") or None) == (payload.reference_no or None)
+    )
+    if same_payload:
+        existing_donation = _load_donation_with_relations(db, int(matched_log.entity_id))
+        if existing_donation is not None:
+            response.status_code = status.HTTP_200_OK
+            return DonationSchema.model_validate(existing_donation)
+
+    raise AppAPIException(
+        status_code=status.HTTP_409_CONFLICT,
+        code="IDEMPOTENCY_KEY_REUSED",
+        message="Idempotency-Key đã được sử dụng cho một phiếu đóng góp tự nguyện khác.",
+        details=[{"field": "Idempotency-Key", "message": "Trùng Idempotency-Key nhưng khác nội dung."}],
+    )
+
+
 @router.post(
     "/donations",
     response_model=DonationSchema,
     status_code=status.HTTP_201_CREATED,
     summary="Ghi nhận đóng góp tự nguyện",
-    description="Người thu lấy từ token. Tự sinh mã phiếu xác nhận `QT00000001`. Khoản đóng góp tách biệt hoàn toàn khỏi công nợ bắt buộc và số dư có (US-41, AC-40.1). Phân quyền: ADMIN, ACCOUNTANT, TREASURER.",
+    description=(
+        "Người thu lấy từ token. Tự sinh mã phiếu xác nhận `QT00000001`. "
+        "TREASURER thu CASH/BANK_TRANSFER; ACCOUNTANT chỉ nhập BANK_TRANSFER kèm ghi chú (D-03, AC-41.1). "
+        "Phân quyền: TREASURER, ACCOUNTANT."
+    ),
     operation_id="createDonation",
 )
 def create_donation(
     payload: DonationCreate,
     request: Request,
+    response: Response,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("TREASURER", "ACCOUNTANT")),
 ) -> DonationSchema:
+    normalized_idem_key: Optional[str] = None
+    if idempotency_key is not None:
+        cleaned_key = idempotency_key.strip()
+        if not cleaned_key or len(cleaned_key) < 8 or len(cleaned_key) > 100:
+            raise AppAPIException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_ERROR",
+                message="Header Idempotency-Key phải có độ dài từ 8 đến 100 ký tự.",
+                details=[{"field": "Idempotency-Key", "message": "Độ dài hợp lệ từ 8 đến 100 ký tự."}],
+            )
+        normalized_idem_key = cleaned_key
+
+    if current_user.role.code == "ACCOUNTANT" and payload.method != PaymentMethod.BANK_TRANSFER:
+        raise AppAPIException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="FORBIDDEN",
+            message="Kế toán chỉ được nhập giao dịch chuyển khoản ngân hàng (BANK_TRANSFER) cho quỹ đóng góp.",
+        )
+
+    if (payload.method == PaymentMethod.BANK_TRANSFER or current_user.role.code == "ACCOUNTANT") and not payload.note:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Bắt buộc nhập ghi chú khi đóng góp chuyển khoản hoặc do Kế toán ghi nhận (D-03, AC-41.1).",
+            details=[{"field": "note", "message": "Thiếu ghi chú giao dịch."}],
+        )
+
+    replayed = _resolve_idempotent_donation(db, normalized_idem_key, payload, response)
+    if replayed is not None:
+        return replayed
+
     campaign = db.scalar(
         select(DonationCampaign)
         .where(DonationCampaign.id == payload.campaign_id)
@@ -455,14 +545,6 @@ def create_donation(
             details=[{"field": "campaign_id", "message": f"Đợt vận động '{campaign.code}' đang ở trạng thái CLOSED."}],
         )
 
-    if campaign.status == DonationCampaignStatus.DRAFT.value:
-        raise AppAPIException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code="VALIDATION_ERROR",
-            message="Đợt vận động đang ở trạng thái nháp, chưa mở tiếp nhận đóng góp.",
-            details=[{"field": "campaign_id", "message": f"Đợt vận động '{campaign.code}' đang ở trạng thái DRAFT."}],
-        )
-
     household = db.get(Household, payload.household_id)
     if not household:
         raise AppAPIException(
@@ -470,6 +552,12 @@ def create_donation(
             code="NOT_FOUND",
             message="Không tìm thấy hộ gia đình.",
             details=[{"field": "household_id", "message": f"Hộ gia đình với ID {payload.household_id} không tồn tại."}],
+        )
+    if household.status != "ACTIVE":
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="HOUSEHOLD_INACTIVE",
+            message=f"Hộ gia đình '{household.household_code}' đã ngừng hoạt động (INACTIVE), không thể ghi nhận đóng góp.",
         )
 
     now = datetime.now(timezone.utc)
@@ -480,11 +568,13 @@ def create_donation(
         household_id=household.id,
         voucher_no=voucher_no,
         amount=Decimal(payload.amount),
-        donated_at=now,
+        donated_at=payload.donated_at or now,
         method=payload.method.value,
+        reference_no=payload.reference_no,
         collected_by=current_user.id,
         status=DonationStatus.VALID.value,
         note=payload.note,
+        print_count=0,
         created_at=now,
     )
     db.add(donation)
@@ -505,7 +595,9 @@ def create_donation(
                 "household_id": household.id,
                 "amount": payload.amount,
                 "method": payload.method.value,
+                "reference_no": payload.reference_no,
                 "note": payload.note,
+                "idempotency_key": normalized_idem_key,
             },
             reason=payload.note or f"Ghi nhận đóng góp tự nguyện đợt '{campaign.code}' cho hộ #{household.id}.",
         )
@@ -530,7 +622,7 @@ def create_donation(
     response_model=DonationSchema,
     status_code=status.HTTP_200_OK,
     summary="Hủy phiếu đóng góp",
-    description="Hủy phiếu đóng góp ghi nhận sai (giữ nguyên số phiếu, không xóa vật lý) và ghi Audit Log (US-41). Phân quyền: ADMIN, ACCOUNTANT, TREASURER.",
+    description="Hủy phiếu đóng góp ghi nhận sai (giữ nguyên số phiếu, không xóa vật lý) và ghi Audit Log (US-41). Phân quyền: ACCOUNTANT.",
     operation_id="cancelDonation",
 )
 def cancel_donation(
@@ -569,8 +661,11 @@ def cancel_donation(
         "status": donation.status,
     }
 
+    now = datetime.now(timezone.utc)
     donation.status = DonationStatus.CANCELLED.value
     donation.cancel_reason = payload.cancel_reason
+    donation.cancelled_by = current_user.id
+    donation.cancelled_at = now
 
     _write_audit_log(
         db=db,
@@ -584,6 +679,8 @@ def cancel_donation(
             "voucher_no": donation.voucher_no,
             "status": donation.status,
             "cancel_reason": donation.cancel_reason,
+            "cancelled_by": current_user.id,
+            "cancelled_at": now.isoformat(),
         },
         reason=payload.cancel_reason,
     )
@@ -591,3 +688,53 @@ def cancel_donation(
 
     loaded = _load_donation_with_relations(db, donation.id)
     return DonationSchema.model_validate(loaded or donation)
+
+
+# =====================================================================
+# US-41: GET /donations/{id}/receipt — In phiếu xác nhận đóng góp PDF (DOC-02)
+# =====================================================================
+@router.get(
+    "/donations/{id}/receipt",
+    status_code=status.HTTP_200_OK,
+    summary="In phiếu xác nhận đóng góp quỹ tự nguyện (PDF)",
+    description="Xuất file PDF phiếu xác nhận đóng góp tự nguyện theo DOC-02; từ lần in thứ 2 đóng dấu BẢN SAO. Phân quyền: TREASURER, ACCOUNTANT.",
+    operation_id="getDonationReceipt",
+)
+def get_donation_receipt(
+    id: int,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_roles("TREASURER", "ACCOUNTANT")),
+) -> Response:
+    locked_donation = db.scalar(
+        select(Donation).where(Donation.id == id).with_for_update()
+    )
+    if not locked_donation:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message="Không tìm thấy phiếu đóng góp.",
+        )
+
+    if locked_donation.status == DonationStatus.CANCELLED.value:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DONATION_CANCELLED",
+            message=f"Phiếu đóng góp {locked_donation.voucher_no} đã bị hủy, không thể in biên nhận.",
+        )
+
+    next_print = int(locked_donation.print_count or 0) + 1
+    locked_donation.print_count = next_print
+    db.flush()
+
+    loaded = _load_donation_with_relations(db, locked_donation.id)
+    pdf_bytes = render_donation_receipt_pdf(loaded or locked_donation, print_count_override=next_print)
+    db.commit()
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="phieu-dong-gop-{locked_donation.voucher_no}.pdf"',
+            "X-Receipt-Print-Count": str(next_print),
+        },
+    )

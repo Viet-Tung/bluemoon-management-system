@@ -1,12 +1,13 @@
 import calendar
+import io
 import math
 from collections import Counter
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-# [SỬA] Xóa import thừa `Any`
 from typing import Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, Query, Request, status
+import openpyxl
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -18,13 +19,13 @@ from app.models.fee import FeeExemption, FeeRate, FeeType
 from app.models.property import ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
-# [SỬA] Xóa import thừa `Invoice as InvoiceSchema`
 from app.schemas.billing import (
     BillingPeriod as BillingPeriodSchema,
     BillingPeriodCreate,
     BillingPeriodPage,
     BillingPeriodStatus,
     GenerateResult,
+    Invoice as InvoiceSchema,
     InvoiceDetail,
     InvoicePage,
     InvoiceStatus,
@@ -33,6 +34,8 @@ from app.schemas.billing import (
     UtilityReadingPage,
     UtilityReadingUpdate,
 )
+from app.services.credit_allocation import resolve_invoice_status_and_overdue
+from app.services.receipt_pdf import render_invoice_notice_pdf
 
 router = APIRouter(tags=["Billing"])
 
@@ -123,6 +126,7 @@ def create_billing_period(
     period = BillingPeriod(
         period_month=req.period_month,
         name=req.name,
+        cycle=req.cycle.value,
         due_date=req.due_date,
         status=BillingPeriodStatus.DRAFT.value,
         created_by=current_user.id,
@@ -154,7 +158,8 @@ def create_billing_period(
             "id": period.id,
             "period_month": str(period.period_month),
             "name": period.name,
-            "due_date": str(period.due_date) if period.due_date else None,
+            "cycle": period.cycle,
+            "due_date": str(period.due_date),
             "status": period.status,
         },
         reason=f"Tạo kỳ thu phí mới '{period.name}' cho tháng {period.period_month.strftime('%m/%Y')}.",
@@ -276,10 +281,17 @@ def generate_invoices(
         select(Household).where(Household.status == "ACTIVE").order_by(Household.id)
     ).scalars().all()
 
-    # 6. Chuẩn bị danh mục khoản thu ACTIVE phù hợp chu kỳ của kỳ thu
+    # 6. Chuẩn bị danh mục khoản thu BẮT BUỘC ACTIVE phù hợp chu kỳ (loại trừ quỹ tự nguyện và thu hộ tiện ích)
     fee_types = [
         ft
-        for ft in db.execute(select(FeeType).where(FeeType.status == "ACTIVE")).scalars().all()
+        for ft in db.execute(
+            select(FeeType).where(
+                FeeType.status == "ACTIVE",
+                FeeType.is_mandatory.is_(True),
+                FeeType.is_pass_through.is_(False),
+                FeeType.calc_method != "METERED",
+            )
+        ).scalars().all()
         if _is_fee_applicable_for_period(ft.cycle, period.period_month)
     ]
 
@@ -357,19 +369,7 @@ def generate_invoices(
             exemptions_by_household[ex.household_id] = {}
         exemptions_by_household[ex.household_id][ex.fee_type_id] = ex
 
-    # 8.4. Chỉ số điện / nước đã nhập trong kỳ thu (US-38)
-    all_utility_readings = db.execute(
-        select(UtilityReading)
-        .where(UtilityReading.billing_period_id == period.id)
-        .options(joinedload(UtilityReading.fee_type))
-    ).scalars().all()
-    utility_by_household: Dict[int, List[UtilityReading]] = {}
-    for ur in all_utility_readings:
-        if ur.household_id not in utility_by_household:
-            utility_by_household[ur.household_id] = []
-        utility_by_household[ur.household_id].append(ur)
-
-    # 8.5. Tính nợ cũ lũy kế từ các kỳ trước (period_month < period.period_month)
+    # 8.4. Tính nợ cũ lũy kế từ các kỳ trước (period_month < period.period_month)
     prev_debt_rows = db.execute(
         select(
             Invoice.household_id,
@@ -395,7 +395,7 @@ def generate_invoices(
         for row in prev_debt_rows
     }
 
-    # 8.6. Số dư có khả dụng (credit_balance) từ sổ cái household_credit_ledger (AC-17.1)
+    # 8.5. Số dư có khả dụng (credit_balance) từ sổ cái household_credit_ledger (AC-17.1)
     credit_rows = db.execute(
         select(
             HouseholdCreditLedger.household_id,
@@ -460,164 +460,88 @@ def generate_invoices(
 
         vehicle_counts = vehicles_by_household.get(hh.id, Counter())
         exemptions_map = exemptions_by_household.get(hh.id, {})
-        utility_readings = utility_by_household.get(hh.id, [])
         added_fee_types: set = set()
-
         invoice_items: List[InvoiceItem] = []
 
-        # =============================================================
-        # A. TÍNH PHÍ GỬI XE THEO TỪNG LOẠI XE (US-37 - AC-37.1)
-        # =============================================================
-        for v_type in ("MOTORBIKE", "CAR", "BICYCLE"):
-            count = vehicle_counts.get(v_type, 0)
-            if count > 0:
-                for ft in parking_fee_types.get(v_type, []):
-                    if ft.id in effective_rates and ft.id not in added_fee_types:
-                        added_fee_types.add(ft.id)
-                        rate = effective_rates[ft.id]
-                        qty = Decimal(str(count))
-                        price = Decimal(str(rate.unit_price))
-                        gross = (qty * price).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-                        discount = _calc_item_discount(gross, exemptions_map.get(ft.id))
-                        net = gross - discount
-                        desc = f"{count} {ft.name} × {int(price):,} đ"
-
-                        item = InvoiceItem(
-                            fee_type_id=ft.id,
-                            quantity=qty,
-                            unit_price=price,
-                            gross_amount=gross,
-                            discount_amount=discount,
-                            net_amount=net,
-                            paid_amount=Decimal("0"),
-                            description=desc,
-                        )
-                        invoice_items.append(item)
-
-        # =============================================================
-        # B. TÍNH CÁC KHOẢN PHÍ THEO DIỆN TÍCH M² (US-17)
-        # =============================================================
-        if has_apartment and apartment_area > Decimal("0"):
-            for area_ft in area_fee_types:
-                if area_ft.id in effective_rates and area_ft.id not in added_fee_types:
-                    added_fee_types.add(area_ft.id)
-                    rate = effective_rates[area_ft.id]
-                    qty = apartment_area
-                    price = Decimal(str(rate.unit_price))
-                    gross = (qty * price).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-                    discount = _calc_item_discount(gross, exemptions_map.get(area_ft.id))
-                    net = gross - discount
-                    desc = f"{apartment_area:g} m² × {int(price):,} đ"
-
-                    item = InvoiceItem(
-                        fee_type_id=area_ft.id,
-                        quantity=qty,
-                        unit_price=price,
-                        gross_amount=gross,
-                        discount_amount=discount,
-                        net_amount=net,
-                        paid_amount=Decimal("0"),
-                        description=desc,
-                    )
-                    invoice_items.append(item)
-
-        # =============================================================
-        # C. TÍNH CÁC KHOẢN PHÍ CỐ ĐỊNH THEO HỘ (PER_HOUSEHOLD)
-        # =============================================================
-        for hh_ft in household_fee_types:
-            if hh_ft.id in effective_rates and hh_ft.id not in added_fee_types:
-                added_fee_types.add(hh_ft.id)
-                rate = effective_rates[hh_ft.id]
-                qty = Decimal("1")
-                price = Decimal(str(rate.unit_price))
-                gross = price.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-                discount = _calc_item_discount(gross, exemptions_map.get(hh_ft.id))
-                net = gross - discount
-                desc = f"1 {hh_ft.unit_label} × {int(price):,} đ"
-
-                item = InvoiceItem(
-                    fee_type_id=hh_ft.id,
-                    quantity=qty,
-                    unit_price=price,
-                    gross_amount=gross,
-                    discount_amount=discount,
-                    net_amount=net,
-                    paid_amount=Decimal("0"),
-                    description=desc,
-                )
-                invoice_items.append(item)
-
-        # =============================================================
-        # C2. TÍNH CÁC KHOẢN PHÍ THEO ĐẦU NGƯỜI (PER_PERSON)
-        # =============================================================
-        member_count = residents_by_household.get(hh.id, 0)
-        if member_count > 0:
-            for person_ft in person_fee_types:
-                if person_ft.id in effective_rates and person_ft.id not in added_fee_types:
-                    added_fee_types.add(person_ft.id)
-                    rate = effective_rates[person_ft.id]
-                    qty = Decimal(str(member_count))
-                    price = Decimal(str(rate.unit_price))
-                    gross = (qty * price).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-                    discount = _calc_item_discount(gross, exemptions_map.get(person_ft.id))
-                    net = gross - discount
-                    desc = f"{member_count} {person_ft.unit_label} × {int(price):,} đ"
-
-                    item = InvoiceItem(
-                        fee_type_id=person_ft.id,
-                        quantity=qty,
-                        unit_price=price,
-                        gross_amount=gross,
-                        discount_amount=discount,
-                        net_amount=net,
-                        paid_amount=Decimal("0"),
-                        description=desc,
-                    )
-                    invoice_items.append(item)
-
-        # =============================================================
-        # D. TÍNH CÁC KHOẢN PHÍ ĐIỆN / NƯỚC THEO CHỈ SỐ TIÊU THỤ (US-38)
-        # =============================================================
-        for reading in utility_readings:
-            ft = reading.fee_type
-            if ft and ft.id not in added_fee_types:
-                added_fee_types.add(ft.id)
-                consumption = (
-                    reading.consumption
-                    if reading.consumption is not None
-                    else (reading.current_index - reading.previous_index)
-                )
-                qty = Decimal(str(consumption))
-                price = Decimal(str(reading.unit_price))
-                gross = (qty * price).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-                discount = _calc_item_discount(gross, exemptions_map.get(ft.id))
-                net = gross - discount
-                unit_label = ft.unit_label if ft.unit_label else ""
-                desc = f"{ft.name}: {reading.current_index:g} - {reading.previous_index:g} = {reading.consumption:g} {unit_label} × {int(price):,} đ"
-
-                item = InvoiceItem(
+        def _append_mandatory_item(ft: FeeType, qty: Decimal, desc: str) -> None:
+            rate = effective_rates.get(ft.id)
+            if not rate or rate.unit_price is None or ft.id in added_fee_types:
+                return
+            added_fee_types.add(ft.id)
+            price = Decimal(str(rate.unit_price))
+            gross = (qty * price).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            ex = exemptions_map.get(ft.id)
+            discount = _calc_item_discount(gross, ex)
+            net = gross - discount
+            invoice_items.append(
+                InvoiceItem(
                     fee_type_id=ft.id,
                     quantity=qty,
                     unit_price=price,
                     gross_amount=gross,
                     discount_amount=discount,
                     net_amount=net,
+                    credit_applied=Decimal("0"),
                     paid_amount=Decimal("0"),
+                    exemption_reason=ex.reason if (discount > Decimal("0") and ex is not None) else None,
                     description=desc,
                 )
-                invoice_items.append(item)
+            )
 
-        # =============================================================
-        # TỔNG HỢP HÓA ĐƠN CHO HỘ TRONG KỲ (AC-17.1)
-        # =============================================================
+        # A. Phí gửi xe theo từng loại xe (US-37)
+        for v_type in ("MOTORBIKE", "CAR", "BICYCLE"):
+            count = vehicle_counts.get(v_type, 0)
+            if count > 0:
+                for ft in parking_fee_types.get(v_type, []):
+                    rate = effective_rates.get(ft.id)
+                    if rate and rate.unit_price is not None:
+                        _append_mandatory_item(ft, Decimal(str(count)), f"{count} {ft.name} × {int(rate.unit_price):,} đ")
+
+        # B. Phí theo diện tích m² (US-17)
+        if has_apartment and apartment_area > Decimal("0"):
+            for area_ft in area_fee_types:
+                rate = effective_rates.get(area_ft.id)
+                if rate and rate.unit_price is not None:
+                    _append_mandatory_item(area_ft, apartment_area, f"{apartment_area:g} m² × {int(rate.unit_price):,} đ")
+
+        # C. Phí cố định theo hộ (PER_HOUSEHOLD)
+        for hh_ft in household_fee_types:
+            rate = effective_rates.get(hh_ft.id)
+            if rate and rate.unit_price is not None:
+                _append_mandatory_item(hh_ft, Decimal("1"), f"1 {hh_ft.unit_label} × {int(rate.unit_price):,} đ")
+
+        # D. Phí theo đầu người (PER_PERSON - AC-14.6)
+        member_count = residents_by_household.get(hh.id, 0)
+        if member_count > 0:
+            for person_ft in person_fee_types:
+                rate = effective_rates.get(person_ft.id)
+                if rate and rate.unit_price is not None:
+                    _append_mandatory_item(person_ft, Decimal(str(member_count)), f"{member_count} {person_ft.unit_label} × {int(rate.unit_price):,} đ")
+
+        # TỔNG HỢP HÓA ĐƠN & PHÂN BỔ CREDIT VÀO INVOICE_ITEMS (AC-17.1)
         hh_fee_amount = sum((it.gross_amount for it in invoice_items), Decimal("0"))
         hh_discount_amount = sum((it.discount_amount for it in invoice_items), Decimal("0"))
+        hh_net_current = sum((it.net_amount for it in invoice_items), Decimal("0"))
         previous_debt = previous_debt_by_household.get(hh.id, Decimal("0"))
         gross_net_due = hh_fee_amount - hh_discount_amount + previous_debt
         available_credit = credit_by_household.get(hh.id, Decimal("0"))
         credit_applied = min(available_credit, max(Decimal("0"), gross_net_due))
         total_due = max(Decimal("0"), gross_net_due - credit_applied)
-        status_val = "PAID" if total_due == Decimal("0") else "UNPAID"
+
+        # Phần credit sau khi bù nợ cũ được ghi trực tiếp vào InvoiceItem.credit_applied của kỳ hiện tại
+        rem_item_credit = max(Decimal("0"), min(hh_net_current, credit_applied - previous_debt))
+        for it in invoice_items:
+            if rem_item_credit <= Decimal("0"):
+                break
+            take = min(rem_item_credit, it.net_amount)
+            it.credit_applied = take
+            rem_item_credit -= take
+
+        current_unpaid = max(
+            Decimal("0"),
+            sum((it.net_amount - it.credit_applied for it in invoice_items), Decimal("0")),
+        )
+        status_val = "PAID" if (total_due == Decimal("0") or (invoice_items and current_unpaid == Decimal("0"))) else "UNPAID"
 
         inv = Invoice(
             billing_period_id=period.id,
@@ -760,12 +684,26 @@ def close_billing_period(
 # 3. GIẤY BÁO NỘP PHÍ (INVOICES)
 # =====================================================================
 
+def _serialize_invoice(inv: Invoice) -> InvoiceSchema:
+    eff_status, due_dt, days_over = resolve_invoice_status_and_overdue(inv)
+    return InvoiceSchema.model_validate(inv).model_copy(
+        update={"status": eff_status, "due_date": due_dt, "days_overdue": days_over}
+    )
+
+
+def _serialize_invoice_detail(inv: Invoice) -> InvoiceDetail:
+    eff_status, due_dt, days_over = resolve_invoice_status_and_overdue(inv)
+    return InvoiceDetail.model_validate(inv).model_copy(
+        update={"status": eff_status, "due_date": due_dt, "days_overdue": days_over}
+    )
+
+
 @router.get(
     "/invoices",
     response_model=InvoicePage,
     status_code=status.HTTP_200_OK,
     summary="Danh sách giấy báo nộp phí",
-    description="Tra cứu danh sách giấy báo nộp phí có phân trang, bộ lọc theo kỳ, theo hộ, theo trạng thái (US-17, US-47). Quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu danh sách giấy báo nộp phí có phân trang, bộ lọc theo kỳ, theo hộ, theo trạng thái (US-17, US-47). Quyền: BQT, ACCOUNTANT.",
     operation_id="listInvoices",
 )
 def list_invoices(
@@ -774,7 +712,7 @@ def list_invoices(
     billing_period_id: Optional[int] = Query(default=None, description="Lọc theo ID kỳ thu"),
     household_id: Optional[int] = Query(default=None, description="Lọc theo ID hộ gia đình"),
     status_filter: Optional[InvoiceStatus] = Query(
-        default=None, alias="status", description="Lọc theo trạng thái thanh toán (UNPAID, PARTIAL, PAID)"
+        default=None, alias="status", description="Lọc theo trạng thái thanh toán (UNPAID, PARTIAL, PAID, OVERDUE)"
     ),
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
@@ -789,7 +727,19 @@ def list_invoices(
         stmt = stmt.where(Invoice.household_id == household_id)
 
     if status_filter is not None:
-        stmt = stmt.where(Invoice.status == status_filter.value)
+        today = date.today()
+        if status_filter == InvoiceStatus.OVERDUE:
+            stmt = stmt.join(BillingPeriod, BillingPeriod.id == Invoice.billing_period_id).where(
+                Invoice.status != "PAID",
+                BillingPeriod.due_date < today,
+            )
+        elif status_filter in (InvoiceStatus.UNPAID, InvoiceStatus.PARTIAL):
+            stmt = stmt.join(BillingPeriod, BillingPeriod.id == Invoice.billing_period_id).where(
+                Invoice.status == status_filter.value,
+                BillingPeriod.due_date >= today,
+            )
+        else:
+            stmt = stmt.where(Invoice.status == InvoiceStatus.PAID.value)
 
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = db.scalar(count_stmt) or 0
@@ -798,6 +748,7 @@ def list_invoices(
     offset = (page - 1) * page_size
     items = db.execute(
         stmt.options(
+            joinedload(Invoice.billing_period),
             joinedload(Invoice.household),
             joinedload(Invoice.apartment),
         )
@@ -807,7 +758,7 @@ def list_invoices(
     ).scalars().all()
 
     return InvoicePage(
-        items=list(items),
+        items=[_serialize_invoice(inv) for inv in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -820,7 +771,7 @@ def list_invoices(
     response_model=InvoiceDetail,
     status_code=status.HTTP_200_OK,
     summary="Chi tiết giấy báo nộp phí (kèm từng khoản phí)",
-    description="Tra cứu chi tiết một giấy báo nộp phí kèm danh sách từng dòng phí chi tiết (US-47, US-37). Quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu chi tiết một giấy báo nộp phí kèm danh sách từng dòng phí chi tiết (US-47, US-37). Quyền: BQT, ACCOUNTANT.",
     operation_id="getInvoice",
 )
 def get_invoice(
@@ -833,6 +784,7 @@ def get_invoice(
         select(Invoice)
         .where(Invoice.id == id)
         .options(
+            joinedload(Invoice.billing_period),
             selectinload(Invoice.items).joinedload(InvoiceItem.fee_type),
             joinedload(Invoice.household),
             joinedload(Invoice.apartment),
@@ -847,7 +799,171 @@ def get_invoice(
             details=[{"field": "id", "message": f"Giấy báo với ID {id} không tồn tại."}],
         )
 
-    return invoice
+    return _serialize_invoice_detail(invoice)
+
+
+@router.get(
+    "/invoices/{id}/notice",
+    status_code=status.HTTP_200_OK,
+    summary="Xuất PDF giấy báo nộp phí cho một hộ",
+    description="Xuất giấy báo ghi rõ diện tích, đơn giá × số lượng từng khoản, miễn giảm, nợ cũ, số dư có, tổng phải nộp và hạn nộp (US-47, AC-47.1). Quyền: BQT, ACCOUNTANT.",
+    operation_id="getInvoiceNoticePdf",
+)
+def get_invoice_notice_pdf(
+    id: int,
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
+) -> Response:
+    invoice = db.execute(
+        select(Invoice)
+        .where(Invoice.id == id)
+        .options(
+            joinedload(Invoice.billing_period),
+            joinedload(Invoice.household).selectinload(Household.residents),
+            joinedload(Invoice.apartment),
+            selectinload(Invoice.items).joinedload(InvoiceItem.fee_type),
+        )
+    ).scalar_one_or_none()
+    if not invoice:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message="Không tìm thấy giấy báo nộp phí.",
+        )
+
+    pdf_bytes = render_invoice_notice_pdf([invoice], invoice.billing_period)
+    hh_code = invoice.household_code or f"hh-{invoice.household_id}"
+    period_tag = invoice.billing_period.period_month.strftime("%Y-%m") if invoice.billing_period else "ky-thu"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="giay-bao-{hh_code}-{period_tag}.pdf"'},
+    )
+
+
+@router.get(
+    "/billing-periods/{id}/notices",
+    status_code=status.HTTP_200_OK,
+    summary="In / xuất hàng loạt giấy báo nộp phí cho toàn bộ hộ trong kỳ thu",
+    description="Kết xuất hàng loạt giấy báo nộp phí (tối đa 1.000 hộ) ra PDF gộp hoặc Excel bảng kê chi tiết theo AC-47.1. Quyền: BQT, ACCOUNTANT.",
+    operation_id="exportBillingPeriodNotices",
+)
+def export_billing_period_notices(
+    id: int,
+    format_param: str = Query(default="pdf", alias="format", description="Định dạng xuất: pdf hoặc xlsx"),
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
+) -> Response:
+    fmt = format_param.strip().lower()
+    if fmt not in ("pdf", "xlsx"):
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Định dạng xuất giấy báo chỉ hỗ trợ `pdf` hoặc `xlsx`.",
+            details=[{"field": "format", "message": f"Giá trị không hợp lệ: {format_param}"}],
+        )
+
+    period = db.get(BillingPeriod, id)
+    if not period:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message="Không tìm thấy kỳ thu phí.",
+        )
+
+    invoices = db.scalars(
+        select(Invoice)
+        .where(Invoice.billing_period_id == id)
+        .options(
+            joinedload(Invoice.billing_period),
+            joinedload(Invoice.household).selectinload(Household.residents),
+            joinedload(Invoice.apartment),
+            selectinload(Invoice.items).joinedload(InvoiceItem.fee_type),
+        )
+        .order_by(Invoice.id.asc())
+        .limit(1000)
+    ).all()
+
+    period_tag = period.period_month.strftime("%Y-%m")
+    if fmt == "pdf":
+        pdf_bytes = render_invoice_notice_pdf(invoices, period)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="giay-bao-ky-{period_tag}.pdf"'},
+        )
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = f"GiayBao_{period_tag}"
+    ws.append([
+        "STT",
+        "Mã hộ",
+        "Căn hộ",
+        "Diện tích (m²)",
+        "Khoản thu",
+        "Diễn giải",
+        "Thành tiền",
+        "Miễn giảm",
+        "Lý do miễn giảm",
+        "Số dư có dòng",
+        "Nợ cũ kỳ trước",
+        "Tổng phải nộp kỳ này",
+        "Đã nộp",
+        "Trạng thái",
+        "Hạn nộp",
+    ])
+    row_no = 0
+    for inv in invoices:
+        eff_status, due_dt, _ = resolve_invoice_status_and_overdue(inv)
+        due_str = due_dt.isoformat() if due_dt else ""
+        inv_items = inv.items or []
+        if not inv_items:
+            row_no += 1
+            ws.append([
+                row_no,
+                inv.household_code,
+                inv.apartment_code,
+                float(inv.apartment_area or 0),
+                "—",
+                "Không phát sinh phí mới",
+                0,
+                0,
+                "",
+                0,
+                int(round(inv.previous_debt or 0)),
+                int(round(inv.total_due or 0)),
+                int(round(inv.paid_amount or 0)),
+                eff_status.value,
+                due_str,
+            ])
+        for it in inv_items:
+            row_no += 1
+            ws.append([
+                row_no,
+                inv.household_code,
+                inv.apartment_code,
+                float(inv.apartment_area or 0),
+                it.fee_name,
+                it.description or "",
+                int(round(it.gross_amount or 0)),
+                int(round(it.discount_amount or 0)),
+                it.exemption_reason or "",
+                int(round(it.credit_applied or 0)),
+                int(round(inv.previous_debt or 0)),
+                int(round(inv.total_due or 0)),
+                int(round(inv.paid_amount or 0)),
+                eff_status.value,
+                due_str,
+            ])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="giay-bao-ky-{period_tag}.xlsx"'},
+    )
 
 
 # =====================================================================

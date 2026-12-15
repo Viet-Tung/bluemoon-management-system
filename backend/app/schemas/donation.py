@@ -35,7 +35,6 @@ def _validate_strict_positive_vnd(v: Any, field_label: str) -> int:
 
 class DonationCampaignStatus(str, Enum):
     """Trạng thái đợt vận động đóng góp tự nguyện (US-40)."""
-    DRAFT = "DRAFT"
     ACTIVE = "ACTIVE"
     CLOSED = "CLOSED"
 
@@ -58,7 +57,7 @@ class DonationCampaignCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255, description="Tên đợt vận động")
     description: Optional[str] = Field(default=None, max_length=2000, description="Mô tả mục đích đợt vận động")
     start_date: date = Field(..., description="Ngày bắt đầu đợt vận động")
-    end_date: Optional[date] = Field(default=None, description="Ngày kết thúc (nếu có, phải >= start_date)")
+    end_date: date = Field(..., description="Ngày kết thúc bắt buộc (>= start_date, AC-40.1, AC-40.2)")
 
     @field_validator("code", "name")
     @classmethod
@@ -78,7 +77,7 @@ class DonationCampaignCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_date_range(self) -> "DonationCampaignCreate":
-        if self.end_date is not None and self.end_date < self.start_date:
+        if self.end_date < self.start_date:
             raise ValueError("Ngày kết thúc (end_date) phải lớn hơn hoặc bằng ngày bắt đầu (start_date).")
         return self
 
@@ -92,7 +91,7 @@ class DonationCampaign(BaseModel):
     name: str
     description: Optional[str] = None
     start_date: date
-    end_date: Optional[date] = None
+    end_date: date
     status: DonationCampaignStatus
     total_collected: int = Field(default=0, ge=0, description="Tổng tiền đã vận động (chỉ tính phiếu VALID)")
     donation_count: int = Field(default=0, ge=0, description="Số lượt đóng góp hợp lệ")
@@ -121,14 +120,16 @@ class DonationCreate(BaseModel):
     household_id: int = Field(..., ge=1, description="ID hộ gia đình đóng góp")
     amount: int = Field(..., ge=1, description="Số tiền đóng góp (VNĐ, >= 1)")
     method: PaymentMethod = Field(..., description="Phương thức đóng góp: CASH hoặc BANK_TRANSFER")
-    note: Optional[str] = Field(default=None, max_length=1000, description="Ghi chú đóng góp")
+    note: Optional[str] = Field(default=None, max_length=1000, description="Ghi chú đóng góp (bắt buộc khi BANK_TRANSFER hoặc ACCOUNTANT)")
+    reference_no: Optional[str] = Field(default=None, max_length=100, description="Mã giao dịch ngân hàng (khi BANK_TRANSFER)")
+    donated_at: Optional[datetime] = Field(default=None, description="Thời điểm đóng góp")
 
     @field_validator("amount", mode="before")
     @classmethod
     def validate_amount(cls, v: Any) -> int:
         return _validate_strict_positive_vnd(v, "Số tiền đóng góp")
 
-    @field_validator("note")
+    @field_validator("note", "reference_no")
     @classmethod
     def clean_note(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
@@ -166,10 +167,14 @@ class Donation(BaseModel):
     amount: int = Field(..., ge=0)
     donated_at: datetime
     method: PaymentMethod
+    reference_no: Optional[str] = None
     collected_by: int
     collector_name: Optional[str] = None
     status: DonationStatus
     cancel_reason: Optional[str] = None
+    cancelled_by: Optional[int] = None
+    cancelled_at: Optional[datetime] = None
+    print_count: int = Field(default=0, ge=0)
     note: Optional[str] = None
     created_at: datetime
 

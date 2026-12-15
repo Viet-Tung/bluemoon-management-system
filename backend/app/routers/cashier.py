@@ -110,13 +110,14 @@ def _recompute_invoice_status(invoice: Invoice) -> None:
     """Tính lại paid_amount và trạng thái (UNPAID/PARTIAL/PAID) của hóa đơn theo các invoice_items."""
     items = invoice.items or []
     sum_paid = sum((Decimal(str(it.paid_amount)) for it in items), Decimal("0"))
+    sum_credit_items = sum((Decimal(str(it.credit_applied)) for it in items), Decimal("0"))
     sum_net = sum((Decimal(str(it.net_amount)) for it in items), Decimal("0"))
     total_due = Decimal(str(invoice.total_due))
 
     invoice.paid_amount = sum_paid
     if total_due <= Decimal("0"):
         invoice.status = "PAID"
-    elif items and sum_paid >= sum_net:
+    elif items and (sum_paid + sum_credit_items) >= sum_net:
         invoice.status = "PAID"
     elif sum_paid >= total_due:
         invoice.status = "PAID"
@@ -294,13 +295,14 @@ def cashier_search(
             selectinload(Household.residents),
         )
         .where(
+            Household.status == "ACTIVE",
             or_(
                 Household.household_code.ilike(pattern, escape="\\"),
                 apt_match,
                 head_match,
-            )
+            ),
         )
-        .order_by((Household.status == "ACTIVE").desc(), Household.id.asc())
+        .order_by(Household.id.asc())
         .limit(_CASHIER_SEARCH_LIMIT)
     ).all()
 
@@ -309,7 +311,7 @@ def cashier_search(
 
     household_ids = [hh.id for hh in households]
 
-    # Batch 1: Toàn bộ dòng khoản phí chưa thu đủ (net_amount > paid_amount), sắp xếp kỳ cũ nhất trước
+    # Batch 1: Toàn bộ dòng khoản phí chưa thu đủ (net_amount > paid_amount + credit_applied), sắp xếp kỳ cũ nhất trước
     unpaid_rows = db.execute(
         select(
             Invoice.household_id,
@@ -317,8 +319,10 @@ def cashier_search(
             InvoiceItem.id.label("invoice_item_id"),
             Invoice.billing_period_id,
             BillingPeriod.period_month,
+            BillingPeriod.due_date,
             InvoiceItem.fee_type_id,
             InvoiceItem.net_amount,
+            InvoiceItem.credit_applied,
             InvoiceItem.paid_amount,
             InvoiceItem,
         )
@@ -327,7 +331,7 @@ def cashier_search(
         .options(joinedload(InvoiceItem.fee_type))
         .where(
             Invoice.household_id.in_(household_ids),
-            InvoiceItem.net_amount > InvoiceItem.paid_amount,
+            InvoiceItem.net_amount > (InvoiceItem.paid_amount + InvoiceItem.credit_applied),
         )
         .order_by(
             BillingPeriod.period_month.asc(),
@@ -337,20 +341,27 @@ def cashier_search(
     ).all()
 
     breakdowns = compute_item_credit_breakdowns(db, household_ids)
+    today = date.today()
 
     unpaid_by_hh: Dict[int, List[DebtItem]] = {hh_id: [] for hh_id in household_ids}
     for row in unpaid_rows:
         bd = breakdowns.get(row.invoice_item_id)
         net_val = _to_vnd_int(row.net_amount)
         if bd is not None:
-            paid_val = _to_vnd_int(bd.effective_paid_amount)
+            credit_val = _to_vnd_int(bd.credit_covered_amount)
+            paid_val = _to_vnd_int(bd.cash_paid_amount)
             outstanding_val = max(0, _to_vnd_int(bd.effective_outstanding))
         else:
+            credit_val = _to_vnd_int(row.credit_applied)
             paid_val = _to_vnd_int(row.paid_amount)
-            outstanding_val = max(0, net_val - paid_val)
+            outstanding_val = max(0, net_val - credit_val - paid_val)
 
         if outstanding_val <= 0:
             continue
+
+        due_dt = row.due_date or row.period_month
+        days_over = (today - due_dt).days if (due_dt and today > due_dt) else 0
+        item_status = "OVERDUE" if days_over > 0 else ("PARTIAL" if (paid_val > 0 or credit_val > 0) else "UNPAID")
 
         item_obj: InvoiceItem = row.InvoiceItem
         unpaid_by_hh[row.household_id].append(
@@ -362,8 +373,12 @@ def cashier_search(
                 fee_type_id=row.fee_type_id,
                 fee_name=item_obj.fee_name,
                 net_amount=net_val,
+                credit_applied=credit_val,
                 paid_amount=paid_val,
                 outstanding=outstanding_val,
+                status=item_status,
+                due_date=due_dt,
+                days_overdue=days_over,
             )
         )
 
@@ -560,6 +575,22 @@ def create_payment(
         )
     normalized_idem_key = cleaned_key
 
+    # 0. Kiểm tra tách kênh thu ngân & kế toán (D-03, AC-19.8)
+    if current_user.role.code == "ACCOUNTANT" and payload.method != PaymentMethod.BANK_TRANSFER:
+        raise AppAPIException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="FORBIDDEN",
+            message="Kế toán chỉ được ghi nhận giao dịch chuyển khoản ngân hàng (BANK_TRANSFER), không được thu tiền mặt tại quầy.",
+        )
+
+    if (payload.method == PaymentMethod.BANK_TRANSFER or current_user.role.code == "ACCOUNTANT") and not payload.note:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Giao dịch chuyển khoản hoặc do Kế toán ghi nhận bắt buộc phải có ghi chú (note, D-03).",
+            details=[{"field": "note", "message": "Bắt buộc nhập ghi chú cho giao dịch BANK_TRANSFER / ACCOUNTANT."}],
+        )
+
     # 1. Kiểm tra Idempotency-Key trước khi tạo giao dịch mới
     replayed = _resolve_existing_idempotent_payment(db, normalized_idem_key, payload, response)
     if replayed is not None:
@@ -673,7 +704,7 @@ def create_payment(
             .outerjoin(BillingPeriod, BillingPeriod.id == Invoice.billing_period_id)
             .where(
                 Invoice.household_id == payload.household_id,
-                InvoiceItem.net_amount > InvoiceItem.paid_amount,
+                InvoiceItem.net_amount > (InvoiceItem.paid_amount + InvoiceItem.credit_applied),
             )
             .with_for_update(of=InvoiceItem)
         ).all()
@@ -708,6 +739,19 @@ def create_payment(
     allocated_dec = sum((amt for _, amt in alloc_plan), Decimal("0"))
     credit_dec = amount_dec - allocated_dec
 
+    if credit_dec > Decimal("0") and not payload.confirm_overpayment:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="OVERPAYMENT_CONFIRMATION_REQUIRED",
+            message="Số tiền nộp vượt tổng công nợ hiện tại; vui lòng bật `confirm_overpayment=true` để xác nhận hạch toán phần dư vào Số dư có.",
+            details=[
+                {
+                    "field": "confirm_overpayment",
+                    "message": f"Phần nộp thừa dự kiến {_to_vnd_int(credit_dec):,} đ cần xác nhận trước khi ghi nhận số dư có.",
+                }
+            ],
+        )
+
     # 4. Ghi nhận nguyên tử (ACID): sinh số biên lai, lưu Payment + Allocations, cập nhật công nợ & số dư có
     now = datetime.now(timezone.utc)
     receipt_no = generate_next_document_no(db, counter_code="RECEIPT", prefix="BL")
@@ -715,7 +759,7 @@ def create_payment(
     payment = Payment(
         receipt_no=receipt_no,
         household_id=payload.household_id,
-        paid_at=now,
+        paid_at=payload.paid_at or now,
         amount=amount_dec,
         allocated_amount=allocated_dec,
         credit_amount=credit_dec,
@@ -902,37 +946,17 @@ def cancel_payment(
         alloc_item_ids = [alloc.invoice_item_id for alloc in allocations]
         locked_items = db.scalars(
             select(InvoiceItem)
-            .options(joinedload(InvoiceItem.invoice).joinedload(Invoice.billing_period))
+            .options(joinedload(InvoiceItem.invoice))
             .where(InvoiceItem.id.in_(alloc_item_ids))
             .with_for_update(of=InvoiceItem)
         ).all()
         locked_items_by_id = {item.id: item for item in locked_items}
 
-        # Kiểm tra khóa sổ kỳ thu (AC-22.2): nếu bất kỳ kỳ nào đã CLOSED thì chặn hủy
-        closed_periods: List[str] = []
         seen_invoice_ids = set()
         for item in locked_items:
-            if item.invoice:
-                if item.invoice_id not in seen_invoice_ids:
-                    seen_invoice_ids.add(item.invoice_id)
-                    affected_invoice_ids.append(item.invoice_id)
-                bp = item.invoice.billing_period
-                if bp and bp.status == "CLOSED":
-                    closed_periods.append(bp.name)
-
-        if closed_periods:
-            unique_closed = sorted(set(closed_periods))
-            raise AppAPIException(
-                status_code=status.HTTP_409_CONFLICT,
-                code="PERIOD_CLOSED",
-                message="Không thể hủy biên lai vì kỳ thu phí liên quan đã chốt sổ.",
-                details=[
-                    {
-                        "field": "billing_period",
-                        "message": f"Kỳ thu đã chốt (CLOSED): {', '.join(unique_closed)}.",
-                    }
-                ],
-            )
+            if item.invoice and item.invoice_id not in seen_invoice_ids:
+                seen_invoice_ids.add(item.invoice_id)
+                affected_invoice_ids.append(item.invoice_id)
 
     # Kiểm tra số dư có khả dụng trước khi hủy nếu biên lai có nộp thừa (chống âm sổ cái credit)
     credit_dec = Decimal(str(payment.credit_amount))

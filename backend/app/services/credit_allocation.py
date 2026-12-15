@@ -3,12 +3,13 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.billing import BillingPeriod, Invoice, InvoiceItem
+from app.schemas.billing import InvoiceStatus
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,7 @@ def compute_item_credit_breakdowns(
             InvoiceItem.id.label("item_id"),
             InvoiceItem.fee_type_id.label("fee_type_id"),
             InvoiceItem.net_amount.label("net_amount"),
+            InvoiceItem.credit_applied.label("item_credit_applied"),
             InvoiceItem.paid_amount.label("paid_amount"),
         )
         .outerjoin(BillingPeriod, BillingPeriod.id == Invoice.billing_period_id)
@@ -84,6 +86,10 @@ def compute_item_credit_breakdowns(
         if row.item_id is not None:
             net_val = max(Decimal("0"), Decimal(str(row.net_amount or 0)))
             paid_val = max(Decimal("0"), Decimal(str(row.paid_amount or 0)))
+            persisted_credit = max(
+                Decimal("0"),
+                min(net_val - paid_val, Decimal(str(row.item_credit_applied or 0))),
+            )
             items_by_invoice.setdefault(row.invoice_id, []).append(
                 {
                     "invoice_item_id": row.item_id,
@@ -91,7 +97,7 @@ def compute_item_credit_breakdowns(
                     "fee_type_id": row.fee_type_id,
                     "net_amount": net_val,
                     "cash_paid_amount": paid_val,
-                    "credit_covered_amount": Decimal("0"),
+                    "credit_covered_amount": persisted_credit,
                 }
             )
 
@@ -105,12 +111,15 @@ def compute_item_credit_breakdowns(
         for inv_row in hh_invoices:
             inv_id: int = inv_row["id"]  # type: ignore[assignment]
             inv_period_id: Optional[int] = inv_row["billing_period_id"]  # type: ignore[assignment]
+            persisted_on_inv = Decimal("0")
             for item_state in items_by_invoice.get(inv_id, []):
                 item_state["household_id"] = hh_id
                 item_state["billing_period_id"] = inv_period_id
+                persisted_on_inv += item_state["credit_covered_amount"]  # type: ignore[operator]
                 fifo_candidates.append(item_state)
 
-            remaining_credit = max(Decimal("0"), Decimal(str(inv_row["credit_applied"] or 0)))
+            inv_credit_total = max(Decimal("0"), Decimal(str(inv_row["credit_applied"] or 0)))
+            remaining_credit = max(Decimal("0"), inv_credit_total - persisted_on_inv)
             if remaining_credit > Decimal("0"):
                 for cand in fifo_candidates:
                     if remaining_credit <= Decimal("0"):
@@ -146,3 +155,17 @@ def compute_item_credit_breakdowns(
             )
 
     return result
+
+
+def resolve_invoice_status_and_overdue(
+    invoice: Invoice,
+    today: Optional[date] = None,
+) -> Tuple[InvoiceStatus, Optional[date], int]:
+    """Tính trạng thái hiển thị (gồm OVERDUE), hạn nộp và số ngày quá hạn của giấy báo."""
+    ref_day = today or date.today()
+    due_dt = invoice.billing_period.due_date if invoice.billing_period else None
+    if invoice.status == "PAID":
+        return InvoiceStatus.PAID, due_dt, 0
+    if due_dt is not None and ref_day > due_dt:
+        return InvoiceStatus.OVERDUE, due_dt, (ref_day - due_dt).days
+    return InvoiceStatus(invoice.status), due_dt, 0

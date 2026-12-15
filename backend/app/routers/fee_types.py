@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.rbac_middleware import AppAPIException, require_roles, sanitize_ip_address
-from app.models.billing import InvoiceItem
+from app.models.billing import InvoiceItem, UtilityReading
 from app.models.fee import FeeRate, FeeType, ServiceProvider
-from app.models.utility import UtilityBill, UtilityReading, UtilitySubscription
+from app.models.utility import UtilityBill, UtilitySubscription
 from app.models.user import AuditLog, User
 from app.schemas.fee import (
     FeeGroup,

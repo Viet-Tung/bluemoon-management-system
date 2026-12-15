@@ -67,10 +67,14 @@ class DebtItem(BaseModel):
     fee_type_id: int
     fee_name: str
     net_amount: int = Field(..., ge=0)
+    credit_applied: int = Field(default=0, ge=0)
     paid_amount: int = Field(..., ge=0)
     outstanding: int = Field(..., ge=0)
+    status: str = Field(default="UNPAID")
+    due_date: date
+    days_overdue: int = Field(default=0, ge=0)
 
-    @field_validator("net_amount", "paid_amount", "outstanding", mode="before")
+    @field_validator("net_amount", "credit_applied", "paid_amount", "outstanding", mode="before")
     @classmethod
     def coerce_vnd(cls, v: Any) -> int:
         return _coerce_decimal_to_int(v)
@@ -126,6 +130,14 @@ class PaymentCreate(BaseModel):
     allocations: Optional[List[PaymentAllocation]] = Field(
         default=None,
         description="Danh sách khoản phí chỉ định gạch nợ; bỏ trống để tự động gạch theo kỳ cũ nhất",
+    )
+    confirm_overpayment: bool = Field(
+        default=False,
+        description="Xác nhận đồng ý hạch toán phần nộp thừa vào Số dư có khi vượt tổng nợ (AC-19.5)",
+    )
+    paid_at: Optional[datetime] = Field(
+        default=None,
+        description="Thời điểm nộp tiền thực tế (mặc định thời điểm hiện tại, hữu ích cho sao kê chuyển khoản D-03)",
     )
 
     @field_validator("amount", mode="before")
