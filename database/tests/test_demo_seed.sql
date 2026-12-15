@@ -15,6 +15,10 @@ BEGIN
     ASSERT (SELECT count(*) FROM billing_periods) = 3, 'Thiếu kỳ thu';
     ASSERT (SELECT count(*) FROM invoices) = 6, 'Thiếu giấy báo tháng 9 hoặc tháng 10';
     ASSERT (SELECT count(*) FROM utility_bills) = 32, 'Thiếu hóa đơn thu hộ';
+    ASSERT (SELECT count(*) FROM utility_bills b JOIN utility_readings r ON r.id = b.reading_id
+            WHERE b.consumption = r.consumption
+              AND b.tier_breakdown IS NOT DISTINCT FROM r.tier_breakdown) = 32,
+           'Snapshot hóa đơn demo không khớp chỉ số khi phát hành';
     ASSERT (SELECT sum(paid_amount) FROM utility_bills) = 1335000, 'Sai tổng thu hộ';
     ASSERT (SELECT count(*) FROM apartments) = 100, 'Cần đúng 100 căn sau khi nạp demo';
     ASSERT NOT EXISTS (
