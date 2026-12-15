@@ -32,7 +32,7 @@
 - **Test toàn bộ (`pytest`):** `cd backend; .\venv\Scripts\pytest.exe -c pytest.ini tests -q --tb=short`
 - **Kiểm tra lệch OpenAPI:** `cd backend; .\venv\Scripts\pytest.exe -c pytest.ini tests/test_contract_drift.py -v`
 - **Chạy server dev:** `cd backend; .\venv\Scripts\uvicorn.exe app.main:app --reload --port 8000`
-- **Seed DB PostgreSQL mẫu:** nạp [seed_sprint1_test.sql](../../backend/sql/seed_sprint1_test.sql) rồi [seed_sprint2_test.sql](../../backend/sql/seed_sprint2_test.sql) vào container `bluemoon-postgres`.
+- **Demo PostgreSQL 100 căn:** sau khi tạo schema, chỉ nạp [seed_demo_data.sql](../../backend/sql/seed_demo_data.sql). Để kiểm thử riêng Sprint, nạp [seed_sprint1_test.sql](../../backend/sql/seed_sprint1_test.sql) rồi [seed_sprint2_test.sql](../../backend/sql/seed_sprint2_test.sql) vào container `bluemoon-postgres`.
 
 ## 4. Quy ước cốt lõi
 - **DB & Tài khoản mẫu:** `DATABASE_URL` trỏ `bluemoon_db`; mật khẩu chung tài khoản seed: `BlueMoon@2026` (`admin_bqt`, `ketoan_01`, `thuquy_01`, `cudan_b1204`).

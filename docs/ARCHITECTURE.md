@@ -38,7 +38,6 @@ Tài liệu này giúp 5 thành viên hiểu thống nhất về cấu trúc k�
 
 > **TÀI LIỆU HỢP ĐỒNG API CHUẨN (SSOT):**  
 > - File đặc tả máy đọc (OpenAPI 3.0.3): `docs/openapi.yaml` (6.034 dòng, TV5 quản lý).  
-> - File tài liệu trực quan cho thành viên: `docs/API_CONTRACT.md` (97 endpoints, đầy đủ RBAC, schemas, mã lỗi).
 
 ---
 
@@ -57,22 +56,23 @@ Khi viết code ở Backend và Frontend, cả 5 thành viên phải tuân thủ
 
 ---
 
-## 3. THIẾT KẾ CƠ SỞ DỮ LIỆU CHUẨN (28 BẢNG - KHỚP 01_SCHEMA.SQL)
+## 3. THIẾT KẾ CƠ SỞ DỮ LIỆU CHUẨN (33 BẢNG - KHỚP 01_SCHEMA.SQL)
 
-Toàn bộ lược đồ CSDL PostgreSQL chi tiết 28 bảng, các ràng buộc toàn vẹn, views, triggers và dữ liệu mẫu đã được thống nhất tại:
+Toàn bộ lược đồ CSDL PostgreSQL chi tiết 33 bảng, các ràng buộc toàn vẹn, views, triggers và dữ liệu mẫu đã được thống nhất tại:
 👉 **[Tài liệu Đặc tả Cơ sở Dữ liệu BlueMoon (DATABASE_DESIGN.md)](DATABASE_DESIGN.md)** và mã nguồn DDL tại [database/01_schema.sql](../database/01_schema.sql).
 
-### 3.1. Phân nhóm 28 bảng theo Module nghiệp vụ
+### 3.1. Phân nhóm 33 bảng theo Module nghiệp vụ
 
-1. **Phân hệ Quản trị nền tảng & Bảo mật (5 bảng):**  
-   - `roles`: 4 vai trò chuẩn (`ADMIN`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`).  
+1. **Phân hệ Quản trị nền tảng & Bảo mật (6 bảng):**
+   - `roles`: 5 vai trò chuẩn (`ADMIN` kỹ thuật, `BQT` nghiệp vụ, `ACCOUNTANT`, `TREASURER`, `RESIDENT`).
    - `users`: Định danh người dùng, mật khẩu băm bcrypt, khóa 15 phút khi sai 5 lần.  
    - `audit_logs`: Nhật ký bất biến lưu vết các thao tác sửa/hủy nhạy cảm.  
+   - `backup_policies` lưu cấu hình lịch, nơi lưu và thời hạn sao lưu.
    - `backup_jobs`: Quản lý nhật ký sao lưu CSDL tự động 02:00 sáng và thủ công (`US-45`).  
    - `document_counters`: Bộ đếm sinh số chứng từ tự tăng (`receipt_no`, `voucher_no`).
 
 2. **Phân hệ Căn hộ, Cư trú & Cổng cư dân (9 bảng):**  
-   - `apartments`: Căn hộ vật lý cố định (Mã căn, Tầng, Diện tích $\text{m}^2$).  
+   - `apartments`: Căn hộ vật lý cố định (Mã căn, Địa chỉ, Tầng, Diện tích $\text{m}^2$).
    - `households`: Hộ gia đình cư trú độc lập (chuyển nhượng không xóa căn hộ).  
    - `apartment_occupancies`: Lịch sử lưu trú/chuyển nhượng căn hộ theo thời gian.  
    - `residents`: Nhân khẩu chi tiết trong hộ (Họ tên, Ngày sinh, CCCD, Chủ hộ).  
@@ -80,7 +80,7 @@ Toàn bộ lược đồ CSDL PostgreSQL chi tiết 28 bảng, các ràng buộc
    - `temporary_absences`: Hồ sơ tạm vắng của nhân khẩu thường trú.  
    - `residency_events`: Biến động cư trú dùng kết xuất báo cáo Công an (`DOC-03`).  
    - `profile_change_requests`: Đề nghị chỉnh sửa thông tin từ Cổng cư dân (`US-34`).  
-   - `vehicles`: Phương tiện gửi xe (Ô tô, Xe máy) theo hộ.
+   - `vehicles`: Phương tiện gửi xe (Ô tô, Xe máy, Xe đạp) theo hộ.
 
 3. **Phân hệ Biểu phí & Nhà cung cấp (4 bảng):**  
    - `service_providers`: Nhà cung cấp dịch vụ thu hộ (Điện, Nước, Rác).  
@@ -88,17 +88,23 @@ Toàn bộ lược đồ CSDL PostgreSQL chi tiết 28 bảng, các ràng buộc
    - `fee_rates`: Lịch sử đơn giá từng khoản thu kèm ngày bắt đầu hiệu lực.  
    - `fee_exemptions`: Chính sách miễn giảm phí cho hộ chính sách/ưu tiên.
 
-4. **Phân hệ Tính phí, Quầy thu tiền & Gạch nợ (8 bảng):**  
+4. **Phân hệ Tính phí, Quầy thu tiền & Gạch nợ (6 bảng):**
    - `billing_periods`: Kỳ tính phí hàng tháng (tháng, hạn nộp, trạng thái đóng/mở).  
-   - `utility_readings`: Chỉ số tiêu thụ điện nước do nhà cung cấp gửi (`US-38`).  
    - `invoices`: Giấy báo nộp phí từng hộ trong kỳ (snapshot diện tích, nợ cũ, số dư có).  
    - `invoice_items`: Chi tiết từng dòng phí trong giấy báo nộp phí (`US-47`).  
    - `payments`: Biên lai điện tử nộp tiền (hỗ trợ `idempotency_key` chống bấm đúp).  
    - `payment_allocations`: Chi tiết gạch nợ từng dòng phí khi nộp một phần (`AC-19.2`).  
    - `household_credit_ledger`: Sổ cái theo dõi tiền thừa (số dư có) khi nộp thừa (`AC-19.5`).  
+
+5. **Thu hộ độc lập theo tháng (6 bảng)**
+   - `utility_readings` lưu chỉ số và chi tiết các bậc giá.
+   - `utility_subscriptions` lưu gói cước cố định.
+   - `utility_bills` lưu hóa đơn theo hộ, nhà cung cấp, khoản phí và tháng.
+   - `utility_payments` lưu biên lai TH.
+   - `utility_payment_allocations` phân bổ tiền vào từng hóa đơn.
    - `provider_settlements`: Đối soát và nộp tiền thu hộ cho nhà cung cấp (`US-39`).
 
-5. **Phân hệ Quỹ vận động tự nguyện (2 bảng):**  
+6. **Phân hệ Quỹ vận động tự nguyện (2 bảng):**
    - `donation_campaigns`: Đợt vận động tự nguyện (Quỹ vì người nghèo, Khuyến học...).  
    - `donations`: Phiếu xác nhận đóng góp (tách biệt hoàn toàn khỏi công nợ bắt buộc).
 
