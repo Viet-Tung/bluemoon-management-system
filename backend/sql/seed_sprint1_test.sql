@@ -6,11 +6,11 @@
 BEGIN;
 
 -- 1. Căn hộ mẫu (US-01)
-INSERT INTO apartments (code, floor, area_m2, status, note)
+INSERT INTO apartments (code, address, floor, area_m2, status, note)
 VALUES
-    ('B1204', 12, 85.50, 'ACTIVE', 'Căn góc ban công Đông Nam - Hộ 1 đang ở'),
-    ('A0502',  5, 72.00, 'ACTIVE', 'Căn 2 phòng ngủ - Hộ 2 đang ở'),
-    ('C0901',  9, 64.25, 'ACTIVE', 'Căn hộ trống phục vụ test tạo hộ / chuyển nhượng')
+    ('B1204', 'Căn B1204, Chung cư BlueMoon', 12, 85.50, 'ACTIVE', 'Căn góc ban công Đông Nam - Hộ 1 đang ở'),
+    ('A0502', 'Căn A0502, Chung cư BlueMoon',  5, 72.00, 'ACTIVE', 'Căn 2 phòng ngủ - Hộ 2 đang ở'),
+    ('C0901', 'Căn C0901, Chung cư BlueMoon',  9, 64.25, 'ACTIVE', 'Căn hộ trống phục vụ test tạo hộ / chuyển nhượng')
 ON CONFLICT (code) DO NOTHING;
 
 -- 2. Hộ gia đình mẫu (US-01, US-02, US-03)
@@ -54,7 +54,7 @@ FROM households h
 WHERE h.household_code = 'H-A0502-01'
   AND NOT EXISTS (SELECT 1 FROM residents r WHERE r.cccd = '001190000502' AND NOT r.is_deleted);
 
--- 5. Tài khoản người dùng 4 vai trò chuẩn (US-28..31, US-44)
+-- 5. Tài khoản người dùng 5 vai trò chuẩn (US-28..31, US-44)
 -- Password hash (Bcrypt rounds=12): BlueMoon@2026
 INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
 SELECT
@@ -68,6 +68,20 @@ SELECT
     true,
     false
 FROM roles r WHERE r.code = 'ADMIN'
+ON CONFLICT (lower(username)) DO NOTHING;
+
+INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
+SELECT
+    'bqt_01',
+    '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
+    'Ban quản trị tòa nhà',
+    'bqt@bluemoon.local',
+    '0901234568',
+    r.id,
+    NULL,
+    true,
+    false
+FROM roles r WHERE r.code = 'BQT'
 ON CONFLICT (lower(username)) DO NOTHING;
 
 INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
@@ -117,35 +131,35 @@ ON CONFLICT (lower(username)) DO NOTHING;
 -- 6. Danh mục khoản thu & đơn giá mẫu (US-12, US-13)
 INSERT INTO fee_types (code, name, fee_group, calc_method, unit_label, vehicle_type, is_pass_through, cycle, due_day, status, description, created_by)
 SELECT 'PHI_QUAN_LY', 'Phí quản lý vận hành chung cư', 'MANAGEMENT', 'PER_M2', 'm2', NULL, false, 'MONTHLY', 15, 'ACTIVE', 'Phí quản lý tính theo m2 diện tích căn hộ', u.id
-FROM users u WHERE lower(u.username) = 'admin_bqt'
+FROM users u WHERE lower(u.username) = 'ketoan_01'
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO fee_types (code, name, fee_group, calc_method, unit_label, vehicle_type, is_pass_through, cycle, due_day, status, description, created_by)
 SELECT 'PHI_GUI_XEMAY', 'Phí gửi xe máy', 'PARKING', 'PER_VEHICLE', 'xe', 'MOTORBIKE', false, 'MONTHLY', 15, 'ACTIVE', 'Phí trông giữ xe máy theo tháng', u.id
-FROM users u WHERE lower(u.username) = 'admin_bqt'
+FROM users u WHERE lower(u.username) = 'ketoan_01'
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO fee_types (code, name, fee_group, calc_method, unit_label, vehicle_type, is_pass_through, cycle, due_day, status, description, created_by)
 SELECT 'PHI_VE_SINH', 'Phí vệ sinh môi trường', 'OTHER', 'PER_HOUSEHOLD', 'hộ', NULL, false, 'MONTHLY', 15, 'ACTIVE', 'Phí thu gom rác sinh hoạt cố định theo hộ', u.id
-FROM users u WHERE lower(u.username) = 'admin_bqt'
+FROM users u WHERE lower(u.username) = 'ketoan_01'
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO fee_rates (fee_type_id, unit_price, effective_from, effective_to, created_by)
 SELECT ft.id, 7000.00, DATE '2026-01-01', NULL, u.id
 FROM fee_types ft, users u
-WHERE ft.code = 'PHI_QUAN_LY' AND lower(u.username) = 'admin_bqt'
+WHERE ft.code = 'PHI_QUAN_LY' AND lower(u.username) = 'ketoan_01'
   AND NOT EXISTS (SELECT 1 FROM fee_rates fr WHERE fr.fee_type_id = ft.id AND fr.effective_to IS NULL);
 
 INSERT INTO fee_rates (fee_type_id, unit_price, effective_from, effective_to, created_by)
 SELECT ft.id, 70000.00, DATE '2026-01-01', NULL, u.id
 FROM fee_types ft, users u
-WHERE ft.code = 'PHI_GUI_XEMAY' AND lower(u.username) = 'admin_bqt'
+WHERE ft.code = 'PHI_GUI_XEMAY' AND lower(u.username) = 'ketoan_01'
   AND NOT EXISTS (SELECT 1 FROM fee_rates fr WHERE fr.fee_type_id = ft.id AND fr.effective_to IS NULL);
 
 INSERT INTO fee_rates (fee_type_id, unit_price, effective_from, effective_to, created_by)
 SELECT ft.id, 30000.00, DATE '2026-01-01', NULL, u.id
 FROM fee_types ft, users u
-WHERE ft.code = 'PHI_VE_SINH' AND lower(u.username) = 'admin_bqt'
+WHERE ft.code = 'PHI_VE_SINH' AND lower(u.username) = 'ketoan_01'
   AND NOT EXISTS (SELECT 1 FROM fee_rates fr WHERE fr.fee_type_id = ft.id AND fr.effective_to IS NULL);
 
 COMMIT;
