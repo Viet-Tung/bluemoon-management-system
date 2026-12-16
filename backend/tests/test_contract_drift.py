@@ -239,3 +239,28 @@ def test_rbac_roles_match_openapi_x_roles() -> None:
         if meta.roles != app_roles.get(k)
     ]
     assert mismatches == [], f"Lệch ma trận x-roles: {mismatches}"
+
+
+def test_backend_design_docs_match_existing_app_modules() -> None:
+    """Chốt chặn 03A: đảm bảo phần Thân của 14 tài liệu Thiết kế BE không tham chiếu module .py không tồn tại."""
+    app_root = REPO_ROOT / "backend" / "app"
+    existing_rel = {p.relative_to(app_root).as_posix() for p in app_root.rglob("*.py")}
+    existing_names = {p.name for p in app_root.rglob("*.py")}
+
+    path_ref_pat = re.compile(r"\b(?:routers|services|schemas|models|core)/[a-z][a-z0-9_]*\.py\b")
+    bare_py_pat = re.compile(r"\b[a-z][a-z0-9_]*\.py\b")
+
+    missing_refs = []
+    for design_file in sorted((REPO_ROOT / "docs" / "designs").glob("sprint_*/backend/*.md")):
+        # Chỉ kiểm tra phần Thân hiện hành trước mục Change Log append-only
+        active_body = design_file.read_text(encoding="utf-8").split("\n## Danh sách chỉnh sửa", 1)[0]
+        for mod_rel in sorted(set(path_ref_pat.findall(active_body))):
+            if mod_rel not in existing_rel:
+                missing_refs.append((design_file.relative_to(REPO_ROOT).as_posix(), mod_rel))
+        for fname in sorted(set(bare_py_pat.findall(active_body))):
+            if fname.startswith("test_") or fname == "main.py":
+                continue
+            if fname not in existing_names:
+                missing_refs.append((design_file.relative_to(REPO_ROOT).as_posix(), fname))
+
+    assert missing_refs == [], f"Tài liệu thiết kế BE còn tham chiếu module không tồn tại: {missing_refs}"

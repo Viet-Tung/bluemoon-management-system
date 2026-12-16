@@ -1,7 +1,7 @@
 # Thiết kế Backend cụm Động cơ Tính phí
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -11,7 +11,7 @@
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Động cơ Tính phí đặt trong `models/billing.py`, `schemas/billing.py`, `routers/billing.py` và bộ kết xuất giấy báo nộp phí PDF/Excel (`services/notice_service.py` hoặc trong `billing.py`):
+Cụm Động cơ Tính phí đặt trong `models/billing.py`, `schemas/billing.py`, `routers/billing.py`, dùng dịch vụ kết xuất giấy báo nộp phí PDF (`render_invoice_notice_pdf` tại `services/receipt_pdf.py`) và kết xuất bảng Excel (`build_tabular_xlsx` tại `services/report_export.py`):
 
 ```text
 backend/app/
@@ -20,7 +20,8 @@ backend/app/
 ├── schemas/
 │   └── billing.py               # BillingPeriodCreate (+ cycle), BillingPeriod, GenerateResult, Invoice (+ OVERDUE, days_overdue), InvoiceItem, InvoiceDetail, InvoicePage
 ├── services/
-│   └── notice_service.py        # Kết xuất PDF đơn lẻ (/invoices/{id}/notice) và hàng loạt PDF/Excel (/billing-periods/{id}/notices)
+│   ├── receipt_pdf.py           # render_invoice_notice_pdf: Kết xuất PDF đơn lẻ (/invoices/{id}/notice) và hàng loạt PDF (/billing-periods/{id}/notices)
+│   └── report_export.py         # build_tabular_xlsx: Kết xuất bảng Excel hàng loạt (/billing-periods/{id}/notices?format=xlsx)
 └── routers/
     └── billing.py               # billing-periods/*, invoices/* (GET: BQT/ACCOUNTANT; POST: ACCOUNTANT)
 ```
@@ -89,8 +90,8 @@ classDiagram
         +close_billing_period(id, request, db, current_user) BillingPeriod
         +list_invoices(...) InvoicePage
         +get_invoice(id, db, current_user) InvoiceDetail
-        +export_invoice_notice(id, db, current_user) StreamingResponse
-        +export_period_notices(id, format, db, current_user) StreamingResponse
+        +get_invoice_notice_pdf(id, db, current_user) Response
+        +export_billing_period_notices(id, format, db, current_user) Response
     }
     BillingPeriod "1" --o "many" Invoice : "contains"
     Invoice "1" *-- "many" InvoiceItem : "items"
@@ -270,3 +271,11 @@ erDiagram
 
 #### Nội dung mới
 - Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền `ACCOUNTANT` ghi / `BQT` chỉ xem (chặn `ADMIN` `403`), loại hoàn toàn thu hộ tiện ích & tự nguyện khỏi `generate_invoices`, bổ sung `cycle` & `due_date`, đặt `Invoice.billing_period_id NOT NULL`, bổ sung `credit_applied`/`exemption_reason` xuống `InvoiceItem`, trạng thái `OVERDUE` + `days_overdue`, dịch vụ xuất giấy báo đơn lẻ (`/invoices/{id}/notice`) & hàng loạt tối đa `1.000` hộ (`/billing-periods/{id}/notices` PDF/Excel), gỡ `API_CONTRACT.md` và thuật ngữ `hộ gia đình`.
+
+### v2.1
+
+#### Nội dung cũ
+- Phần Kiến trúc gói và Class Diagram trong bản `v2.0` ghi tên file dự kiến `services/notice_service.py` và phương thức `export_invoice_notice` / `export_period_notices`.
+
+#### Nội dung mới
+- Đồng bộ ngược theo mã nguồn thực tế (`3bdb557`): sử dụng hàm dùng chung `render_invoice_notice_pdf` tại `services/receipt_pdf.py` và `build_tabular_xlsx` tại `services/report_export.py`, đồng bộ tên handler thật `get_invoice_notice_pdf` và `export_billing_period_notices` trên `routers/billing.py` để tránh trùng lặp tầng kết xuất PDF/Excel.

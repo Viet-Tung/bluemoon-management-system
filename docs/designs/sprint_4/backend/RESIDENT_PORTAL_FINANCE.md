@@ -1,7 +1,7 @@
 # Thiết kế Backend cụm Cổng Cư dân Tài chính
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -11,7 +11,7 @@
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Cổng Cư dân Tài chính mở rộng `routers/portal.py` và `schemas/portal.py` (tái sử dụng các dịch vụ tính công nợ và kết xuất PDF từ `services/credit_allocation.py`, `services/invoice_notice_pdf.py`, `services/receipt_pdf.py`, `services/utility_receipt_pdf.py`):
+Cụm Cổng Cư dân Tài chính mở rộng `routers/portal.py` và `schemas/portal.py` (tái sử dụng dịch vụ tính công nợ `services/credit_allocation.py` và toàn bộ các hàm kết xuất PDF trong `services/receipt_pdf.py`: `render_invoice_notice_pdf`, `render_payment_receipt_pdf`, `render_donation_receipt_pdf`, `render_utility_payment_receipt_pdf`):
 
 ```text
 backend/app/
@@ -19,11 +19,9 @@ backend/app/
 │   └── portal.py                     # PortalInvoicePage (gồm total_debt, credit_balance), InvoiceDetail, PaymentPage, UtilityReadingPage, UtilityBillPage, UtilityPaymentPage
 ├── services/
 │   ├── credit_allocation.py          # Tính total_debt & credit_balance đồng bộ theo hộ
-│   ├── invoice_notice_pdf.py         # Kết xuất PDF giấy báo phí cho GET /portal/invoices/{id}/notice
-│   ├── receipt_pdf.py                # Kết xuất PDF biên lai DOC-02 cho GET /portal/payments/{id}/receipt
-│   └── utility_receipt_pdf.py        # Kết xuất PDF biên lai thu hộ cho GET /portal/utility-payments/{id}/receipt
+│   └── receipt_pdf.py                # Kết xuất PDF giấy báo phí, biên lai DOC-02, phiếu đóng góp QT... và biên lai thu hộ TH...
 └── routers/
-    └── portal.py                     # Toàn bộ GET /portal/invoices*, /portal/payments*, /portal/utility-* (require_roles("RESIDENT"))
+    └── portal.py                     # Toàn bộ GET /portal/invoices*, /portal/payments*, /portal/donations*, /portal/utility-* (require_roles("RESIDENT"))
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -115,3 +113,11 @@ erDiagram
 
 #### Nội dung mới
 - Thiết lập hoàn chỉnh thiết kế gói, sơ đồ lớp, sơ đồ trình tự và bảo mật IDOR trả `403 FORBIDDEN` + `AuditLog` cho `US-35` đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql).
+
+### v2.1
+
+#### Nội dung cũ
+- Bản `v2.0` tham chiếu hai file dự kiến riêng `services/invoice_notice_pdf.py` và `services/utility_receipt_pdf.py`.
+
+#### Nội dung mới
+- Đồng bộ ngược theo cài đặt thực tế (`3bdb557`): toàn bộ hàm kết xuất PDF giấy báo phí, biên lai `BL...`, đóng góp `QT...` và thu hộ `TH...` đều dùng chung tại `services/receipt_pdf.py`.
