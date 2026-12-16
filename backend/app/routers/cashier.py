@@ -21,6 +21,7 @@ from app.schemas.payment import (
     Payment as PaymentSchema,
     PaymentCancel,
     PaymentCreate,
+    PaymentMethod,
     PaymentPage,
     PaymentStatus,
 )
