@@ -172,15 +172,30 @@ export const BillingPage: React.FC = () => {
     setLoadingPeriods(true);
     setPeriodsError(null);
     try {
-      const res = await ApiClient.getBillingPeriods({
-        page: periodsPage,
-        page_size: PAGE_SIZE,
+      const baseParams = {
         status: periodStatusFilter !== 'ALL' ? periodStatusFilter : undefined,
-        cycle: periodCycleFilter !== 'ALL' ? periodCycleFilter : undefined,
         year: debouncedPeriodYear,
-      });
-      setPeriods(res.items || []);
-      setPeriodsTotal(res.total || 0);
+      };
+      if (periodCycleFilter !== 'ALL') {
+        const allMatching = await ApiClient.fetchAllPages<BillingPeriod>((p, ps) =>
+          ApiClient.getBillingPeriods({ page: p, page_size: ps, ...baseParams })
+        );
+        const filteredByCycle = allMatching.filter(
+          (item) => (item.cycle || 'MONTHLY') === periodCycleFilter
+        );
+        setPeriodsTotal(filteredByCycle.length);
+        setPeriods(
+          filteredByCycle.slice((periodsPage - 1) * PAGE_SIZE, periodsPage * PAGE_SIZE)
+        );
+      } else {
+        const res = await ApiClient.getBillingPeriods({
+          page: periodsPage,
+          page_size: PAGE_SIZE,
+          ...baseParams,
+        });
+        setPeriods(res.items || []);
+        setPeriodsTotal(res.total || 0);
+      }
     } catch (err: any) {
       const msg = err.message || 'Không thể tải danh sách kỳ thu phí.';
       setPeriodsError(msg);

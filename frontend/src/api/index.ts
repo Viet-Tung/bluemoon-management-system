@@ -808,14 +808,12 @@ export class ApiClient {
     page?: number;
     page_size?: number;
     status?: string;
-    cycle?: string;
     year?: number;
   }): Promise<Page<BillingPeriod>> {
     const query = new URLSearchParams();
     if (params?.page) query.append('page', String(params.page));
     if (params?.page_size) query.append('page_size', String(params.page_size));
     if (params?.status) query.append('status', params.status);
-    if (params?.cycle) query.append('cycle', params.cycle);
     if (params?.year) query.append('year', String(params.year));
 
     const qs = query.toString() ? `?${query.toString()}` : '';
