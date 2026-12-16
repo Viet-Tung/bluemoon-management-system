@@ -1,38 +1,44 @@
 # Báo cáo kiểm thử Sprint 3
 
 ## Tester
-QA Agent, Backend Developer
+QA Agent, Backend Developer, Team
 
 ## Phạm vi kiểm thử
-Kiểm thử toàn diện `15` User Story thuộc phạm vi Sprint 3 (`US-07`, `US-08`, `US-09`, `US-10`, `US-11`, `US-33`, `US-34`, `US-18`, `US-19`, `US-39`, `US-20`, `US-21`, `US-22`, `US-40`, `US-41`) qua 6 bộ kiểm thử Backend cùng rà soát 4 đợt sửa lỗi tích hợp BE/FE/OpenAPI:
+Kiểm thử `15` User Story thuộc phạm vi Sprint 3 (`US-07`, `US-08`, `US-09`, `US-10`, `US-11`, `US-33`, `US-34`, `US-18`, `US-19`, `US-39`, `US-20`, `US-21`, `US-22`, `US-40`, `US-41`) theo mô hình 4 tầng (`CR-BE-06`, `CR-BE-07`):
 
-- Cụm Biến động Cư trú và Báo cáo Công an (`RESIDENCY_STAYS`, `POLICE_REPORT`: `test_us07_11_residency_stays.py`)
-- Cụm Cổng Cư dân và Xét duyệt Hồ sơ (`RESIDENT_PORTAL_PROFILE`: `test_us33_34_resident_portal.py`)
-- Cụm Nhà cung cấp Thu hộ (`SERVICE_PROVIDERS`: `test_us39_service_providers.py`)
-- Cụm Quầy thu ngân, Hủy biên lai, Biên lai PDF và Báo cáo Công nợ (`CASHIER_RECEIPTS_DEBTS`: `test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`)
-- Cụm Quỹ Đóng góp Tự nguyện (`DONATIONS`: `test_us40_41_donations.py`)
+- **Tier 1 (Unit Test độc lập)**: `test_unit_credit_allocation.py` (`3` ca — logic FIFO & bù trừ `HouseholdCreditLedger`), `test_unit_receipt_pdf.py` (`4` ca — định dạng PDF `DOC-02` tiếng Việt & đóng dấu chìm `BẢN SAO`).
+- **Tier 2 (Ma trận RBAC 5 vai trò)**: `test_rbac_security_matrix.py` (`267` ca) kiểm tra ranh giới quyền `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT` trên toàn bộ endpoint cư trú, thu ngân, đối soát NCC, đóng góp tự nguyện và Cổng cư dân.
+- **Tier 3A (API Suites Sprint 3)**:
+  - Biến động cư trú, Tạm trú/Tạm vắng (`test_us07_11_residency_stays.py`)
+  - Cổng cư dân & Xét duyệt hồ sơ (`test_us33_34_resident_portal.py`)
+  - Nhà cung cấp & Đối soát thu hộ (`test_us39_service_providers.py`)
+  - Quầy thu ngân, Nộp thừa, Hủy biên lai, PDF & Công nợ (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`)
+  - Quỹ đóng góp tự nguyện (`test_us40_41_donations.py`)
+- **Tier 3B & Tier 4 (Tích hợp E2E & Hệ thống PostgreSQL 16 + Uvicorn + Concurrency)**:
+  - `E2E-01`, `E2E-02`, `E2E-03`, `E2E-05` kiểm tra khép kín chứng từ `BL`/`TH`/`QT`, parse file `XLSX` bằng `openpyxl`, hoàn trừ sổ cái `REVERSAL` và `CREDIT_ALREADY_APPLIED`.
+  - `SYS-01` & `SYS-02` (`ThreadPoolExecutor` trên `postgres:16` + `uvicorn` TCP) kiểm tra 5 request trùng `Idempotency-Key`, 4 thủ quỹ đua thu 1 hóa đơn tiện ích với key khác nhau, và trigger PostgreSQL `apply_utility_allocation` / `cancel_utility_payment` / `trg_utility_cancel`.
 
 ## Môi trường chạy
-- **Hệ điều hành**: Windows
-- **Backend Runtime**: Python 3.14.2, FastAPI 0.162.0, SQLAlchemy 2.1.6, Pydantic 2.14.2, Pytest 9.2.0
-- **CSDL kiểm thử**: Toàn bộ `90` ca kiểm thử tự động `pytest` trong 6 suite Sprint 3 chạy 100% trên SQLite `:memory:` (`StaticPool` theo `backend/tests/conftest.py`). Các cơ chế đặc thù PostgreSQL (`SELECT ... FOR UPDATE` qua `with_for_update(of=...)`, không đặt `FOR UPDATE` trên outer join, `DocumentCounter`, `expose_headers` CORS) được rà soát mã nguồn và khắc phục qua 4 đợt kiểm thử (`BUG_SPRINT_3_ROUND_1..4.md`).
-- **Frontend Toolchain**: React 19.3.1, TypeScript ~7.0.2, Vite `^8.3.6`, kiểm tra tĩnh `npx tsc --noEmit` và `oxlint` (`npm run lint`) trên toàn mã nguồn Frontend ở bước nghiệm thu cuối.
+- **Hệ điều hành**: Windows + Docker Engine `29.9.2` (`postgres:16`)
+- **Backend Runtime**: Python `3.14.2`, FastAPI, SQLAlchemy, Pydantic, Pytest `9.2.0`
+- **CSDL kiểm thử**: Toàn bộ `78` ca của `6` suite Sprint 3 pass khi chạy gộp trên SQLite `:memory:` (`pytest -m "not system"`), đồng thời các luồng khóa dòng và trigger thu hộ được xác thực trực tiếp trên PostgreSQL `16` + `uvicorn` thật (`pytest -m system`).
 
 ## Kết quả tổng quan
-- **Kiểm thử tự động Backend Sprint 3 (`6` suite)**: Chạy từ thư mục `backend/` lệnh `.\venv\Scripts\pytest.exe -c pytest.ini tests/test_us07_11_residency_stays.py tests/test_us33_34_resident_portal.py tests/test_us18_19_22_cashier_payments.py tests/test_us39_service_providers.py tests/test_us20_21_receipt_debt.py tests/test_us40_41_donations.py` thu được `90 passed, 1 warning in 20.90s` (`0` thất bại, `0` bỏ qua).
-- **Kiểm tra lệch hợp đồng OpenAPI (`test_contract_drift.py`)**: `2` ca đạt `passed` (`2 passed, 1 warning`, đối chiếu tồn tại cặp route/method FastAPI với `docs/openapi.yaml`).
-- **Kiểm tra kiểu tĩnh & Lint Frontend**: `npx tsc --noEmit` thoát mã `0` (`0` lỗi TypeScript); `npm run lint` (`oxlint`) đạt `0 errors, 43 warnings` trên `36` tệp (`frontend/src/`).
-- **Quản lý lỗi phát hiện**: Toàn bộ các lỗi phát hiện về khấu trừ `credit_applied`, idempotency, khóa dòng PostgreSQL, đóng dấu `BẢN SAO`, chuyển trạng thái cư trú, bảo vệ `'CHỦ HỘ'` trên Portal, gỡ `provider_id: null` và giao diện `CashierPage`/`PortalPage`/`FeeCatalogPage` đã được tách thành 4 đợt (`BUG_SPRINT_3_ROUND_1..4.md`) và xử lý hoàn toàn trước lần chạy nghiệm thu cuối.
+- **Các suite chức năng Sprint 3 (`6` tệp)**: `78 passed, 0 failed, 0 skipped` (`23 + 18 + 4 + 15 + 14 + 4`).
+- **Lỗi thực tế phát hiện & xử lý từ bộ E2E & PostgreSQL**:
+  - `app/routers/donations.py`: loại bỏ tham chiếu enum cũ `DonationCampaignStatus.DRAFT.value` gây HTTP `500` tại `/portal/donation-campaigns` và bộ lọc `/donation-campaigns`.
+  - `app/routers/service_providers.py`: sửa `_sync_pending_settlements` và `reconcile_provider_settlement` để đưa `total_collected` của bản ghi `PENDING` về `0.00` khi toàn bộ biên lai `UtilityPayment` hợp lệ bị hủy (tránh chốt đối soát trên số tiền ảo).
+  - `app/routers/utilities.py` & `app/routers/portal.py`: chuyển sang `.with_for_update(of=UtilityPayment|UtilityBill|...)` khắc phục lỗi PostgreSQL `FOR UPDATE cannot be applied to the nullable side of an outer join`.
 
 ## Danh sách kiểm thử
 
 ### TC-S3-01
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us07_11_residency_stays.py` kiểm tra `US-07..US-11`: lịch sử biến động `/residents/{id}/events`, chặn hộ `INACTIVE`/`DA_QUA_DOI`/`CANNOT_DELETE_HEAD`, tạo/kết thúc tạm trú (chặn occupancy hộ khác, `max(today, start_date)`), cảnh báo sắp hết hạn `<= 15` ngày, tạo/báo về tạm vắng khôi phục `THUONG_TRU` (chặn `DA_CHUYEN_DI`/`DA_QUA_DOI`) và phân quyền `ADMIN`/`ACCOUNTANT`.
+Chạy `test_us07_11_residency_stays.py` (`Tier 3A`) và `E2E-01` (`Tier 3B`) kiểm tra `US-07..US-10`: biến động `/residents/{id}/events`, `PATCH /temporary-stays/{id}` & `/temporary-absences/{id}`, cảnh báo hết hạn `D-04` (bao gồm `EXPIRED`), báo về sớm `/return` và quyền `BQT`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `26` ca kiểm thử; tất cả `26` ca đạt `passed`.
+`test_us07_11_residency_stays.py` đạt `23/23 PASSED`; luồng tạm trú/tạm vắng & gia hạn trong `E2E-01` đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -40,10 +46,10 @@ Thu thập và thực thi `26` ca kiểm thử; tất cả `26` ca đạt `passe
 ### TC-S3-02
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us33_34_resident_portal.py` kiểm tra `US-33` và `US-34`: chống IDOR `/portal/household` theo token, tạo đề nghị `UPDATE_RESIDENT`/`ADD_RESIDENT`/`UPDATE_HOUSEHOLD`, chặn sửa quan hệ `'CHỦ HỘ'`, chặn nhân khẩu đã rời/qua đời, phê duyệt ACID ghi `AuditLog`, từ chối có `reject_reason` và chặn duyệt lặp `409 REQUEST_ALREADY_PROCESSED`.
+Chạy `test_us33_34_resident_portal.py` (`Tier 3A`) và `E2E-01`/`E2E-06` (`Tier 3B`) kiểm tra chống IDOR trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)`, gửi & duyệt/từ chối đề nghị `ADD_RESIDENT`/`UPDATE_RESIDENT`/`UPDATE_HOUSEHOLD`, minh chứng ảnh và tách dữ liệu chủ hộ.
 
 #### Kết quả thực tế
-Thu thập và thực thi `18` ca kiểm thử; tất cả `18` ca đạt `passed`.
+`test_us33_34_resident_portal.py` đạt `18/18 PASSED`; luồng Portal + duyệt Change Request + IDOR ở `E2E-01` & `E2E-06` đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -51,10 +57,10 @@ Thu thập và thực thi `18` ca kiểm thử; tất cả `18` ca đạt `passe
 ### TC-S3-03
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us39_service_providers.py` kiểm tra `US-39`: tạo nhà cung cấp thu hộ, gắn khoản thu `is_pass_through` (chặn nhà cung cấp ngừng hoạt động, hỗ trợ gỡ `provider_id: null`), tự đồng bộ `provider_settlements` tính cả tiền mặt và `credit_applied`, và chốt đối soát `RECONCILED` không cho chốt lặp.
+Chạy `test_us39_service_providers.py` (`Tier 3A`), `E2E-03` (`Tier 3B`) và `SYS-01` (`Tier 4`) kiểm tra đối soát nhà cung cấp, cập nhật về `0` khi hủy hết phiếu thu, xuất Excel (parse `openpyxl` thực tế) & PDF, chốt `RECONCILED` khóa số liệu và chặn hủy `409 ALREADY_RECONCILED`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `13` ca kiểm thử; tất cả `13` ca đạt `passed`.
+`test_us39_service_providers.py` đạt `4/4 PASSED`; `E2E-03` xác nhận bản vá reset `PENDING` khi hủy hết phiếu thu đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -62,10 +68,10 @@ Thu thập và thực thi `13` ca kiểm thử; tất cả `13` ca đạt `passe
 ### TC-S3-04
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us18_19_22_cashier_payments.py` kiểm tra `US-18`, `US-19`, `US-22`: tìm kiếm công nợ FIFO trừ sẵn `credit_applied`, bắt buộc `Idempotency-Key` (`200` replay, `409 IDEMPOTENCY_KEY_REUSED`), gạch nợ `AUTO`/`MANUAL`, nộp thừa `OVERPAYMENT`, sinh mã `BL00000001`, và hủy biên lai `ADMIN`/`ACCOUNTANT` kiểm tra `CREDIT_ALREADY_APPLIED`, `PERIOD_CLOSED`, hoàn sổ dư `REVERSAL`.
+Chạy `test_us18_19_22_cashier_payments.py` (`Tier 3A`), `E2E-02`/`E2E-04` (`Tier 3B`) và `SYS-02` (`Tier 4`) kiểm tra tra cứu quầy thu ngân (tách nợ bắt buộc & thu hộ `CR-BE-06`), `confirm_overpayment` (`409 OVERPAYMENT_CONFIRMATION_REQUIRED`), thu kỳ `CLOSED` (`D-01`), hoàn sổ dư `REVERSAL`, chặn hủy sau cấn trừ `CREDIT_ALREADY_APPLIED` và đua luồng song song trên PostgreSQL 16.
 
 #### Kết quả thực tế
-Thu thập và thực thi `15` ca kiểm thử; tất cả `15` ca đạt `passed`.
+`test_us18_19_22_cashier_payments.py` đạt `15/15 PASSED`; `test_unit_credit_allocation.py` đạt `3/3 PASSED`; `SYS-02 Race 1 & Race 2` trên PostgreSQL 16 + Uvicorn đạt `PASSED` (zero HTTP 500, zero âm nợ).
 
 #### Trạng thái
 Đạt
@@ -73,10 +79,10 @@ Thu thập và thực thi `15` ca kiểm thử; tất cả `15` ca đạt `passe
 ### TC-S3-05
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us20_21_receipt_debt.py` kiểm tra `US-20` và `US-21`: tải PDF `DOC-02` qua `/payments/{id}/receipt` và `/portal/payments/{id}/receipt` (chống IDOR `404` + `ACCESS_DENIED`), tăng `print_count` và đóng dấu `BẢN SAO` từ lần 2, xuất báo cáo công nợ `GET /reports/debt` đủ 3 định dạng `json`/`xlsx`/`pdf` tính chuẩn sau `credit_applied`.
+Chạy `test_us20_21_receipt_debt.py` (`Tier 3A`), `test_unit_receipt_pdf.py` (`Tier 1`) và `E2E-02`/`E2E-06` (`Tier 3B`) kiểm tra tải PDF biên lai `DOC-02`, đóng dấu chìm `BẢN SAO` (`X-Receipt-Print-Count`), cho phép kế toán in bản lưu đã hủy (`200`) nhưng chặn trên Cổng cư dân (`409 PAYMENT_CANCELLED`), và báo cáo công nợ `JSON`/`XLSX`/`PDF`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `14` ca kiểm thử; tất cả `14` ca đạt `passed`.
+`test_us20_21_receipt_debt.py` đạt `14/14 PASSED`; `test_unit_receipt_pdf.py` đạt `4/4 PASSED`.
 
 #### Trạng thái
 Đạt
@@ -84,21 +90,10 @@ Thu thập và thực thi `14` ca kiểm thử; tất cả `14` ca đạt `passe
 ### TC-S3-06
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us40_41_donations.py` kiểm tra `US-40` và `US-41`: tạo/đóng đợt vận động, ghi nhận đóng góp `QT00000001` (bọc `IntegrityError`), hủy phiếu không xóa cứng, tách biệt quỹ tự nguyện khỏi công nợ bắt buộc, và bảo mật riêng tư cư dân trên `/portal/donation-campaigns` (`403` cho `/donations`).
+Chạy `test_us40_41_donations.py` (`Tier 3A`) và `E2E-05` (`Tier 3B`) kiểm tra đợt vận động `ACTIVE`/`CLOSED` (không còn `DRAFT`, `end_date NOT NULL`), thu tiền mặt (`TREASURER`) & chuyển khoản (`ACCOUNTANT`), mã phiếu `QT`, `DOC-02`, hủy phiếu chặn in `409 DONATION_CANCELLED` và đóng đợt chặn thu mới.
 
 #### Kết quả thực tế
-Thu thập và thực thi `4` ca kiểm thử; tất cả `4` ca đạt `passed`.
-
-#### Trạng thái
-Đạt
-
-### TC-S3-07
-
-#### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_contract_drift.py`, `npx tsc --noEmit` và `npm run lint` (`oxlint`) đối chiếu cặp route/method FastAPI với `docs/openapi.yaml` và kiểm tra tĩnh toàn bộ mã nguồn React TypeScript.
-
-#### Kết quả thực tế
-`test_contract_drift.py` đạt `2 passed, 1 warning`; `npx tsc --noEmit` thoát mã `0`; `oxlint` đạt `0 errors, 43 warnings` trên `36` tệp (`frontend/src/`).
+`test_us40_41_donations.py` đạt `4/4 PASSED`; `E2E-05` đạt `PASSED`.
 
 #### Trạng thái
 Đạt
