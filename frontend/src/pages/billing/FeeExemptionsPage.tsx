@@ -5,9 +5,18 @@ import {
   RefreshCw,
   AlertCircle,
   Ban,
+  CheckCircle2,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
-import { DiscountType, FeeExemption, FeeType, Household } from '../../types';
+import {
+  BillingPeriod,
+  DiscountType,
+  ExemptionStatus,
+  FeeExemption,
+  FeeType,
+  Household,
+} from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
@@ -16,23 +25,44 @@ import { useToast } from '../../context/ToastContext';
 
 const PAGE_SIZE = 20;
 
+const EXEMPTION_STATUS_META: Record<
+  ExemptionStatus,
+  { label: string; variant: 'warning' | 'success' | 'neutral' | 'danger' }
+> = {
+  PENDING: { label: 'Chờ BQT duyệt', variant: 'warning' },
+  ACTIVE: { label: 'Đang hiệu lực', variant: 'success' },
+  EXPIRED: { label: 'Hết hiệu lực', variant: 'neutral' },
+  REVOKED: { label: 'Đã thu hồi', variant: 'danger' },
+};
+
+const formatVND = (num?: number | null) => {
+  if (num === null || num === undefined) return '0 đ';
+  return new Intl.NumberFormat('vi-VN').format(num) + ' đ';
+};
+
 export const FeeExemptionsPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isAccountant = hasRole('ACCOUNTANT');
+  const isBqt = hasRole('BQT');
   const { success, error: toastError } = useToast();
 
   const [exemptions, setExemptions] = useState<FeeExemption[]>([]);
   const [total, setTotal] = useState(0);
+  const [totalExemptedAmount, setTotalExemptedAmount] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [households, setHouseholds] = useState<Household[]>([]);
   const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
+  const [billingPeriods, setBillingPeriods] = useState<BillingPeriod[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Filters
   const [householdFilter, setHouseholdFilter] = useState('ALL');
   const [feeTypeFilter, setFeeTypeFilter] = useState('ALL');
+  const [billingPeriodFilter, setBillingPeriodFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  // Create Modal
+  // Create Modal (ACCOUNTANT only)
   const [addOpen, setAddOpen] = useState(false);
   const [householdId, setHouseholdId] = useState<number | ''>('');
   const [feeTypeId, setFeeTypeId] = useState<number | ''>('');
@@ -43,18 +73,28 @@ export const FeeExemptionsPage: React.FC = () => {
   const [decisionNo, setDecisionNo] = useState('');
   const [reason, setReason] = useState('');
 
+  // Approve / Revoke state (BQT only)
+  const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<FeeExemption | null>(null);
+  const [revokeReason, setRevokeReason] = useState('');
+  const [submittingRevoke, setSubmittingRevoke] = useState(false);
+
   const loadRefs = useCallback(async () => {
     try {
-      const [hhItems, feeItems] = await Promise.all([
+      const [hhItems, feeItems, bpItems] = await Promise.all([
         ApiClient.fetchAllPages((page, pageSize) =>
           ApiClient.getHouseholds({ page, page_size: pageSize })
         ),
         ApiClient.fetchAllPages((page, pageSize) =>
           ApiClient.getFeeTypes({ page, page_size: pageSize })
         ),
+        ApiClient.fetchAllPages((page, pageSize) =>
+          ApiClient.getBillingPeriods({ page, page_size: pageSize })
+        ),
       ]);
       setHouseholds(hhItems);
       setFeeTypes(feeItems);
+      setBillingPeriods(bpItems);
     } catch {
       // Main list error handler covers connectivity
     }
@@ -69,10 +109,14 @@ export const FeeExemptionsPage: React.FC = () => {
         page_size: PAGE_SIZE,
         household_id: householdFilter !== 'ALL' ? Number(householdFilter) : undefined,
         fee_type_id: feeTypeFilter !== 'ALL' ? Number(feeTypeFilter) : undefined,
+        billing_period_id: billingPeriodFilter !== 'ALL' ? Number(billingPeriodFilter) : undefined,
         status: statusFilter !== 'ALL' ? statusFilter : undefined,
       });
       setExemptions(res.items || []);
       setTotal(res.total || 0);
+      setTotalExemptedAmount(
+        res.total_exempted_amount !== undefined ? res.total_exempted_amount : null
+      );
     } catch (err: any) {
       const msg = err.message || 'Không thể tải danh sách chính sách miễn giảm.';
       setErrorMessage(msg);
@@ -80,7 +124,7 @@ export const FeeExemptionsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, householdFilter, feeTypeFilter, statusFilter, toastError]);
+  }, [page, householdFilter, feeTypeFilter, billingPeriodFilter, statusFilter, toastError]);
 
   useEffect(() => {
     loadRefs();
@@ -126,6 +170,14 @@ export const FeeExemptionsPage: React.FC = () => {
       toastError('Ngày kết thúc hiệu lực không được nhỏ hơn ngày bắt đầu.');
       return;
     }
+    if (!decisionNo.trim()) {
+      toastError('Số quyết định / văn bản miễn giảm là bắt buộc (AC-16.2).');
+      return;
+    }
+    if (!reason.trim()) {
+      toastError('Vui lòng nhập lý do miễn giảm.');
+      return;
+    }
 
     try {
       await ApiClient.createFeeExemption({
@@ -134,13 +186,17 @@ export const FeeExemptionsPage: React.FC = () => {
         discount_type: discountType,
         discount_value: val,
         reason: reason.trim(),
-        decision_no: decisionNo.trim() || undefined,
+        decision_no: decisionNo.trim(),
         valid_from: validFrom,
         valid_to: validTo || undefined,
       });
-      success('Đã ban hành chính sách miễn giảm phí thành công!');
+      success('Đã gửi đề xuất miễn giảm phí (trạng thái Chờ BQT phê duyệt)!');
       setAddOpen(false);
+      setHouseholdId('');
+      setFeeTypeId('');
+      setDiscountType('PERCENT');
       setDiscountValue('');
+      setValidFrom(new Date().toISOString().split('T')[0]);
       setValidTo('');
       setDecisionNo('');
       setReason('');
@@ -150,22 +206,48 @@ export const FeeExemptionsPage: React.FC = () => {
     }
   };
 
-  const handleRevoke = async (ex: FeeExemption) => {
+  const handleApprove = async (ex: FeeExemption) => {
     const hh = householdMap.get(ex.household_id);
     const fee = feeTypeMap.get(ex.fee_type_id);
     if (
       !window.confirm(
-        `Bạn có chắc muốn thu hồi chính sách miễn giảm của hộ ${hh?.household_code || `#${ex.household_id}`} đối với khoản "${fee?.name || `#${ex.fee_type_id}`}"?`
+        `Phê duyệt chính sách miễn giảm ${formatDiscount(ex)} cho hộ ${
+          hh?.household_code || ex.household_code || `#${ex.household_id}`
+        } đối với khoản "${fee?.name || ex.fee_name || `#${ex.fee_type_id}`}"?`
       )
     ) {
       return;
     }
+    setApprovingId(ex.id);
     try {
-      await ApiClient.revokeFeeExemption(ex.id);
-      success('Đã thu hồi chính sách miễn giảm.');
+      await ApiClient.approveFeeExemption(ex.id);
+      success('Đã phê duyệt chính sách miễn giảm thành công.');
       loadExemptions();
     } catch (err: any) {
       toastError(err.message);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleConfirmRevoke = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!revokeTarget) return;
+    if (!revokeReason.trim()) {
+      toastError('Vui lòng nhập lý do thu hồi chính sách miễn giảm.');
+      return;
+    }
+    setSubmittingRevoke(true);
+    try {
+      await ApiClient.revokeFeeExemption(revokeTarget.id, revokeReason.trim());
+      success('Đã thu hồi chính sách miễn giảm.');
+      setRevokeTarget(null);
+      setRevokeReason('');
+      loadExemptions();
+    } catch (err: any) {
+      toastError(err.message);
+    } finally {
+      setSubmittingRevoke(false);
     }
   };
 
@@ -202,14 +284,16 @@ export const FeeExemptionsPage: React.FC = () => {
           >
             Làm mới
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setAddOpen(true)}
-            icon={<Plus className="w-3.5 h-3.5" />}
-          >
-            Tạo chính sách miễn giảm
-          </Button>
+          {isAccountant && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setAddOpen(true)}
+              icon={<Plus className="w-3.5 h-3.5" />}
+            >
+              Đề xuất miễn giảm
+            </Button>
+          )}
         </div>
       </div>
 
@@ -230,7 +314,7 @@ export const FeeExemptionsPage: React.FC = () => {
       )}
 
       {/* Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3 rounded-2xl border border-slate-200">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white p-3 rounded-2xl border border-slate-200">
         <div>
           <label className="block text-[11px] font-semibold text-slate-600 mb-1">Hộ gia đình</label>
           <select
@@ -271,6 +355,25 @@ export const FeeExemptionsPage: React.FC = () => {
         </div>
 
         <div>
+          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Kỳ thu (Thống kê tiền giảm)</label>
+          <select
+            value={billingPeriodFilter}
+            onChange={(e) => {
+              setBillingPeriodFilter(e.target.value);
+              setPage(1);
+            }}
+            className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+          >
+            <option value="ALL">Tất cả kỳ thu</option>
+            {billingPeriods.map((bp) => (
+              <option key={bp.id} value={String(bp.id)}>
+                {bp.name} ({bp.period_month})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
           <label className="block text-[11px] font-semibold text-slate-600 mb-1">Trạng thái</label>
           <select
             value={statusFilter}
@@ -281,11 +384,24 @@ export const FeeExemptionsPage: React.FC = () => {
             className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
           >
             <option value="ALL">Tất cả trạng thái</option>
+            <option value="PENDING">Chờ BQT duyệt</option>
             <option value="ACTIVE">Đang hiệu lực</option>
+            <option value="EXPIRED">Hết hiệu lực</option>
             <option value="REVOKED">Đã thu hồi</option>
           </select>
         </div>
       </div>
+
+      {totalExemptedAmount !== null && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs text-emerald-900">
+          <span className="font-semibold">
+            Tổng số tiền miễn giảm thực tế đã áp dụng trong kỳ thu đã chọn:
+          </span>
+          <span className="font-mono font-extrabold text-sm text-emerald-700">
+            {formatVND(totalExemptedAmount)}
+          </span>
+        </div>
+      )}
 
       {/* Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -304,13 +420,13 @@ export const FeeExemptionsPage: React.FC = () => {
                 <th className="py-3 px-4">Hiệu lực</th>
                 <th className="py-3 px-4">Số QĐ & Lý do</th>
                 <th className="py-3 px-4 text-center">Trạng thái</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
+                {isBqt && <th className="py-3 px-4 text-right">Phê duyệt / Thu hồi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {exemptions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400">
+                  <td colSpan={isBqt ? 7 : 6} className="py-8 text-center text-slate-400">
                     {loading ? 'Đang tải danh sách miễn giảm...' : 'Chưa có chính sách miễn giảm nào.'}
                   </td>
                 </tr>
@@ -318,6 +434,10 @@ export const FeeExemptionsPage: React.FC = () => {
                 exemptions.map((ex) => {
                   const hh = householdMap.get(ex.household_id);
                   const fee = feeTypeMap.get(ex.fee_type_id);
+                  const statusMeta = EXEMPTION_STATUS_META[ex.status] || {
+                    label: ex.status,
+                    variant: 'neutral' as const,
+                  };
                   return (
                     <tr key={ex.id} className="hover:bg-slate-50">
                       <td className="py-3.5 px-4">
@@ -370,28 +490,54 @@ export const FeeExemptionsPage: React.FC = () => {
                         <p className="truncate" title={ex.reason}>
                           {ex.reason}
                         </p>
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <Badge
-                          variant={ex.status === 'ACTIVE' ? 'success' : 'danger'}
-                          dot
-                          size="sm"
-                        >
-                          {ex.status === 'ACTIVE' ? 'Đang hiệu lực' : 'Đã thu hồi'}
-                        </Badge>
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        {ex.status === 'ACTIVE' && (
-                          <button
-                            onClick={() => handleRevoke(ex)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded hover:bg-rose-50 transition"
-                            title="Thu hồi chính sách miễn giảm"
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Thu hồi</span>
-                          </button>
+                        {ex.approved_at && (
+                          <p className="text-[10px] text-emerald-700 mt-0.5">
+                            Duyệt lúc: {new Date(ex.approved_at).toLocaleString('vi-VN')}
+                          </p>
+                        )}
+                        {ex.revoke_reason && (
+                          <p className="text-[10px] text-rose-700 mt-0.5">
+                            Lý do thu hồi: {ex.revoke_reason}
+                          </p>
                         )}
                       </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <Badge variant={statusMeta.variant} dot size="sm">
+                          {statusMeta.label}
+                        </Badge>
+                      </td>
+                      {isBqt && (
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {ex.status === 'PENDING' && (
+                              <button
+                                type="button"
+                                disabled={approvingId === ex.id}
+                                onClick={() => handleApprove(ex)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 px-2.5 py-1 rounded-lg hover:bg-emerald-50 transition disabled:opacity-50"
+                                title="Phê duyệt đề xuất miễn giảm"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{approvingId === ex.id ? 'Đang duyệt...' : 'Phê duyệt'}</span>
+                              </button>
+                            )}
+                            {ex.status === 'ACTIVE' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRevokeTarget(ex);
+                                  setRevokeReason('');
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded hover:bg-rose-50 transition"
+                                title="Thu hồi chính sách miễn giảm"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Thu hồi</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
@@ -425,12 +571,12 @@ export const FeeExemptionsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Modal: Tạo chính sách miễn giảm */}
+      {/* Modal: Tạo đề xuất chính sách miễn giảm (ACCOUNTANT only) */}
       <Modal
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}
-        title="Tạo chính sách miễn giảm phí"
-        description="Áp dụng miễn hoặc giảm một khoản phí cho hộ gia đình trong khoảng thời gian xác định."
+        title="Đề xuất chính sách miễn giảm phí"
+        description="Đề xuất mới sẽ có trạng thái Chờ BQT phê duyệt trước khi áp dụng vào kỳ tính phí (Ma trận SoD)."
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
@@ -528,10 +674,11 @@ export const FeeExemptionsPage: React.FC = () => {
           </div>
 
           <Input
-            label="Số quyết định / Văn bản (Tùy chọn)"
+            label="Số quyết định / Văn bản"
             placeholder="Ví dụ: QĐ-01/2026-BQL"
             value={decisionNo}
             onChange={(e) => setDecisionNo(e.target.value)}
+            required
           />
 
           <Input
@@ -547,11 +694,47 @@ export const FeeExemptionsPage: React.FC = () => {
               Hủy
             </Button>
             <Button variant="primary" type="submit">
-              Ban hành miễn giảm
+              Gửi đề xuất chờ duyệt
             </Button>
           </div>
         </form>
       </Modal>
+
+      {/* Modal: BQT thu hồi chính sách miễn giảm (AC-16.4) */}
+      {revokeTarget && (
+        <Modal
+          isOpen={true}
+          onClose={() => setRevokeTarget(null)}
+          title="Thu hồi chính sách miễn giảm"
+          description={`Hộ ${
+            householdMap.get(revokeTarget.household_id)?.household_code ||
+            revokeTarget.household_code ||
+            `#${revokeTarget.household_id}`
+          } — ${
+            feeTypeMap.get(revokeTarget.fee_type_id)?.name ||
+            revokeTarget.fee_name ||
+            `Phí #${revokeTarget.fee_type_id}`
+          }`}
+        >
+          <form onSubmit={handleConfirmRevoke} className="space-y-4">
+            <Input
+              label="Lý do thu hồi"
+              placeholder="Ví dụ: Hết điều kiện hưởng chính sách, điều chỉnh theo nghị quyết BQT..."
+              value={revokeReason}
+              onChange={(e) => setRevokeReason(e.target.value)}
+              required
+            />
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <Button variant="outline" type="button" onClick={() => setRevokeTarget(null)}>
+                Hủy
+              </Button>
+              <Button variant="danger" type="submit" isLoading={submittingRevoke}>
+                Xác nhận thu hồi
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };

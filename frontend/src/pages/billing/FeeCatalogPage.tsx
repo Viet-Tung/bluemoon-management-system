@@ -7,10 +7,20 @@ import {
   Search,
   History,
   BadgePercent,
+  Trash2,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ApiClient } from '../../api';
-import { FeeType, FeeRate, FeeGroup, CalcMethod, FeeCycle, ServiceProvider } from '../../types';
+import {
+  FeeType,
+  FeeRate,
+  FeeTierRate,
+  FeeGroup,
+  CalcMethod,
+  FeeCycle,
+  ServiceProvider,
+} from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
@@ -19,8 +29,17 @@ import { useToast } from '../../context/ToastContext';
 
 const PAGE_SIZE = 50;
 
+interface TierDraftRow {
+  from_qty: string;
+  to_qty: string;
+  unit_price: string;
+}
+
 export const FeeCatalogPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isAccountant = hasRole('ACCOUNTANT');
   const { success, error: toastError } = useToast();
+  const [searchParams] = useSearchParams();
   const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -28,7 +47,7 @@ export const FeeCatalogPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Filters
-  const [searchKw, setSearchKw] = useState('');
+  const [searchKw, setSearchKw] = useState(() => searchParams.get('q') || '');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [groupFilter, setGroupFilter] = useState<string>('ALL');
 
@@ -40,6 +59,7 @@ export const FeeCatalogPage: React.FC = () => {
   const [calcMethod, setCalcMethod] = useState<CalcMethod>('PER_M2');
   const [unitLabel, setUnitLabel] = useState('m²');
   const [vehicleType, setVehicleType] = useState<string>('MOTORBIKE');
+  const [isMandatory, setIsMandatory] = useState(true);
   const [isPassThrough, setIsPassThrough] = useState(false);
   const [providerId, setProviderId] = useState<string>('');
   const [cycle, setCycle] = useState<FeeCycle>('MONTHLY');
@@ -49,26 +69,40 @@ export const FeeCatalogPage: React.FC = () => {
   // Service providers (Sprint 3 US-39 optional link for pass-through fees)
   const [providers, setProviders] = useState<ServiceProvider[]>([]);
 
-  // Edit Fee Modal
+  // Edit Fee Modal (FeeTypeUpdate: 8 fields)
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [selectedFee, setSelectedFee] = useState<FeeType | null>(null);
+  const [editCode, setEditCode] = useState('');
   const [editName, setEditName] = useState('');
+  const [editCalcMethod, setEditCalcMethod] = useState<CalcMethod>('PER_M2');
   const [editUnitLabel, setEditUnitLabel] = useState('');
   const [editProviderId, setEditProviderId] = useState<string>('');
   const [editCycle, setEditCycle] = useState<FeeCycle>('MONTHLY');
   const [editDueDay, setEditDueDay] = useState<number>(15);
   const [editDescription, setEditDescription] = useState('');
 
-  // Fee Rates Modal (US-14)
+  // Fee Rates Modal (US-14 & D-15 Tiered Rates)
   const [ratesModalOpen, setRatesModalOpen] = useState(false);
   const [ratesTargetFee, setRatesTargetFee] = useState<FeeType | null>(null);
   const [ratesList, setRatesList] = useState<FeeRate[]>([]);
   const [loadingRates, setLoadingRates] = useState(false);
+  const [rateMode, setRateMode] = useState<'fixed' | 'tiered'>('fixed');
   const [newUnitPrice, setNewUnitPrice] = useState('');
+  const [tierRows, setTierRows] = useState<TierDraftRow[]>([
+    { from_qty: '0', to_qty: '50', unit_price: '' },
+    { from_qty: '50', to_qty: '', unit_price: '' },
+  ]);
   const [newEffectiveFrom, setNewEffectiveFrom] = useState(
     () => new Date().toISOString().split('T')[0]
   );
   const [submittingRate, setSubmittingRate] = useState(false);
+
+  useEffect(() => {
+    const qParam = searchParams.get('q');
+    if (qParam !== null) {
+      setSearchKw(qParam);
+    }
+  }, [searchParams]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -119,6 +153,7 @@ export const FeeCatalogPage: React.FC = () => {
         fee_group: feeGroup,
         calc_method: calcMethod,
         unit_label: unitLabel.trim(),
+        is_mandatory: isMandatory,
         is_pass_through: isPassThrough,
         cycle,
         due_day: Number(dueDay),
@@ -142,6 +177,7 @@ export const FeeCatalogPage: React.FC = () => {
       setCalcMethod('PER_M2');
       setUnitLabel('m²');
       setVehicleType('MOTORBIKE');
+      setIsMandatory(true);
       setCycle('MONTHLY');
       setDueDay(15);
       setDescription('');
@@ -164,9 +200,16 @@ export const FeeCatalogPage: React.FC = () => {
   const handleUpdateFee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFee) return;
+    const normalizedCode = editCode.trim().toUpperCase();
     try {
       await ApiClient.updateFeeType(selectedFee.id, {
+        ...(normalizedCode && normalizedCode !== selectedFee.code
+          ? { code: normalizedCode }
+          : {}),
         name: editName.trim(),
+        ...(editCalcMethod !== selectedFee.calc_method
+          ? { calc_method: editCalcMethod }
+          : {}),
         unit_label: editUnitLabel.trim(),
         ...(selectedFee.is_pass_through
           ? editProviderId
@@ -208,11 +251,16 @@ export const FeeCatalogPage: React.FC = () => {
   const openRatesModal = async (fee: FeeType) => {
     setRatesTargetFee(fee);
     setRatesList([]);
+    setRateMode(fee.calc_method === 'METERED' && fee.current_unit_price == null ? 'tiered' : 'fixed');
     setNewUnitPrice(
       fee.current_unit_price !== null && fee.current_unit_price !== undefined
         ? String(fee.current_unit_price)
         : ''
     );
+    setTierRows([
+      { from_qty: '0', to_qty: '50', unit_price: '' },
+      { from_qty: '50', to_qty: '', unit_price: '' },
+    ]);
     setNewEffectiveFrom(new Date().toISOString().split('T')[0]);
     setRatesModalOpen(true);
     setLoadingRates(true);
@@ -223,6 +271,17 @@ export const FeeCatalogPage: React.FC = () => {
       ]);
       setRatesTargetFee(freshFee);
       setRatesList(rates || []);
+      const activeRate = (rates || []).find((r) => !r.effective_to);
+      if (activeRate?.tier_rates && activeRate.tier_rates.length > 0) {
+        setRateMode('tiered');
+        setTierRows(
+          activeRate.tier_rates.map((t) => ({
+            from_qty: String(t.from_qty),
+            to_qty: t.to_qty !== null && t.to_qty !== undefined ? String(t.to_qty) : '',
+            unit_price: String(t.unit_price),
+          }))
+        );
+      }
     } catch (err: any) {
       toastError(err.message || 'Không thể tải lịch sử đơn giá.');
     } finally {
@@ -230,21 +289,97 @@ export const FeeCatalogPage: React.FC = () => {
     }
   };
 
+  const handleAddTierRow = () => {
+    setTierRows((prev) => {
+      const last = prev[prev.length - 1];
+      const nextFrom = last?.to_qty || (last ? String(Number(last.from_qty || 0) + 50) : '0');
+      const updated = prev.map((row, idx) =>
+        idx === prev.length - 1 && !row.to_qty ? { ...row, to_qty: nextFrom } : row
+      );
+      return [...updated, { from_qty: nextFrom, to_qty: '', unit_price: '' }];
+    });
+  };
+
+  const handleRemoveTierRow = (index: number) => {
+    setTierRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
+  };
+
   const handleCreateRate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ratesTargetFee) return;
-    const price = Number(newUnitPrice);
-    if (newUnitPrice.trim() === '' || isNaN(price) || !Number.isInteger(price) || price < 0) {
-      toastError('Đơn giá phải là số nguyên không âm (VNĐ).');
-      return;
-    }
-    setSubmittingRate(true);
-    try {
-      await ApiClient.createFeeRate(ratesTargetFee.id, {
+
+    let payload: {
+      unit_price?: number | null;
+      tier_rates?: FeeTierRate[] | null;
+      effective_from: string;
+    };
+
+    if (rateMode === 'fixed') {
+      const price = Number(newUnitPrice);
+      if (newUnitPrice.trim() === '' || isNaN(price) || !Number.isInteger(price) || price < 0) {
+        toastError('Đơn giá phải là số nguyên không âm (VNĐ).');
+        return;
+      }
+      payload = {
         unit_price: price,
         effective_from: newEffectiveFrom,
-      });
-      success(`Đã thiết lập đơn giá ${formatVND(price)} từ ${newEffectiveFrom}!`);
+      };
+    } else {
+      if (tierRows.length === 0) {
+        toastError('Biểu giá bậc thang phải có ít nhất 1 bậc.');
+        return;
+      }
+      const parsedTiers: FeeTierRate[] = [];
+      for (let i = 0; i < tierRows.length; i++) {
+        const row = tierRows[i];
+        const fromQty = Number(row.from_qty);
+        const toQty = row.to_qty.trim() === '' ? null : Number(row.to_qty);
+        const unitPrice = Number(row.unit_price);
+
+        if (row.from_qty.trim() === '' || !Number.isInteger(fromQty) || fromQty < 0) {
+          toastError(`Bậc ${i + 1}: Ngưỡng dưới phải là số nguyên >= 0.`);
+          return;
+        }
+        if (i < tierRows.length - 1 && toQty === null) {
+          toastError(`Bậc ${i + 1}: Chỉ bậc cuối cùng mới được để trống ngưỡng trên.`);
+          return;
+        }
+        if (toQty !== null && (!Number.isInteger(toQty) || toQty <= fromQty)) {
+          toastError(`Bậc ${i + 1}: Ngưỡng trên phải là số nguyên lớn hơn ngưỡng dưới.`);
+          return;
+        }
+        if (row.unit_price.trim() === '' || !Number.isInteger(unitPrice) || unitPrice < 0) {
+          toastError(`Bậc ${i + 1}: Đơn giá phải là số nguyên không âm (VNĐ).`);
+          return;
+        }
+        if (i > 0) {
+          const prevTo = parsedTiers[i - 1].to_qty;
+          if (prevTo !== null && prevTo !== undefined && fromQty < prevTo) {
+            toastError(`Bậc ${i + 1}: Ngưỡng dưới không được nhỏ hơn ngưỡng trên của bậc ${i}.`);
+            return;
+          }
+        }
+        parsedTiers.push({
+          tier_order: i + 1,
+          from_qty: fromQty,
+          to_qty: toQty,
+          unit_price: unitPrice,
+        });
+      }
+      payload = {
+        tier_rates: parsedTiers,
+        effective_from: newEffectiveFrom,
+      };
+    }
+
+    setSubmittingRate(true);
+    try {
+      await ApiClient.createFeeRate(ratesTargetFee.id, payload);
+      success(
+        rateMode === 'fixed'
+          ? `Đã thiết lập đơn giá ${formatVND(payload.unit_price)} từ ${newEffectiveFrom}!`
+          : `Đã thiết lập biểu giá bậc thang (${payload.tier_rates?.length || 0} bậc) từ ${newEffectiveFrom}!`
+      );
       const [freshFee, rates] = await Promise.all([
         ApiClient.getFeeType(ratesTargetFee.id),
         ApiClient.getFeeRates(ratesTargetFee.id),
@@ -354,14 +489,16 @@ export const FeeCatalogPage: React.FC = () => {
               Chính sách miễn giảm
             </Button>
           </Link>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setAddModalOpen(true)}
-            icon={<Plus className="w-3.5 h-3.5" />}
-          >
-            Tạo khoản thu mới
-          </Button>
+          {isAccountant && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setAddModalOpen(true)}
+              icon={<Plus className="w-3.5 h-3.5" />}
+            >
+              Tạo khoản thu mới
+            </Button>
+          )}
         </div>
       </div>
 
@@ -464,6 +601,11 @@ export const FeeCatalogPage: React.FC = () => {
                     <td className="py-3.5 px-4 font-semibold text-slate-900">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span>{fee.name}</span>
+                        {!fee.is_mandatory && (
+                          <Badge variant="info" size="sm">
+                            Tự nguyện
+                          </Badge>
+                        )}
                         {fee.is_pass_through && (
                           <Badge variant="warning" size="sm">
                             Thu hộ
@@ -492,7 +634,15 @@ export const FeeCatalogPage: React.FC = () => {
                       {fee.unit_label}
                     </td>
                     <td className="py-3.5 px-4 font-bold text-slate-900 font-mono">
-                      {formatVND(fee.current_unit_price)}
+                      {fee.current_unit_price !== null && fee.current_unit_price !== undefined ? (
+                        formatVND(fee.current_unit_price)
+                      ) : fee.calc_method === 'METERED' ? (
+                        <span className="font-sans text-[11px] font-medium text-indigo-600">
+                          Xem biểu giá / Bậc thang
+                        </span>
+                      ) : (
+                        'Chưa thiết lập'
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-slate-600">
                       <span>{getCycleLabel(fee.cycle)}</span>
@@ -513,12 +663,14 @@ export const FeeCatalogPage: React.FC = () => {
                           <History className="w-3 h-3" />
                           <span>Đơn giá</span>
                         </button>
-                        {fee.status === 'ACTIVE' && (
+                        {isAccountant && fee.status === 'ACTIVE' && (
                           <>
                             <button
                               onClick={() => {
                                 setSelectedFee(fee);
+                                setEditCode(fee.code);
                                 setEditName(fee.name);
+                                setEditCalcMethod(fee.calc_method);
                                 setEditUnitLabel(fee.unit_label);
                                 const linkedProv = fee.provider_id
                                   ? providerMap.get(fee.provider_id)
@@ -683,18 +835,30 @@ export const FeeCatalogPage: React.FC = () => {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isPassThrough}
-              onChange={(e) => {
-                setIsPassThrough(e.target.checked);
-                if (!e.target.checked) setProviderId('');
-              }}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-            />
-            <span>Là khoản thu hộ / dịch vụ chuyển giao cho nhà cung cấp</span>
-          </label>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isMandatory}
+                onChange={(e) => setIsMandatory(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Là khoản thu bắt buộc (bỏ chọn nếu là khoản đóng góp tự nguyện)</span>
+            </label>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isPassThrough}
+                onChange={(e) => {
+                  setIsPassThrough(e.target.checked);
+                  if (!e.target.checked) setProviderId('');
+                }}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Là khoản thu hộ / dịch vụ chuyển giao cho nhà cung cấp</span>
+            </label>
+          </div>
 
           {isPassThrough && (
             <div>
@@ -742,6 +906,35 @@ export const FeeCatalogPage: React.FC = () => {
         description="Cập nhật tên, đơn vị tính, chu kỳ và hạn nộp của khoản thu."
       >
         <form onSubmit={handleUpdateFee} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <Input
+              label="Mã khoản thu"
+              value={editCode}
+              onChange={(e) => setEditCode(e.target.value.toUpperCase())}
+              required
+            />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Phương pháp tính
+              </label>
+              <select
+                value={editCalcMethod}
+                onChange={(e) => setEditCalcMethod(e.target.value as CalcMethod)}
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              >
+                <option value="PER_M2">Theo diện tích sàn (m²)</option>
+                <option value="PER_HOUSEHOLD">Cố định theo hộ</option>
+                <option value="PER_PERSON">Theo số nhân khẩu</option>
+                <option value="PER_VEHICLE">Theo số lượng xe</option>
+                <option value="METERED">Theo chỉ số công tơ</option>
+              </select>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-500 -mt-2">
+            * Lưu ý: Nếu khoản thu đã phát sinh trên giấy báo phí, hệ thống sẽ không cho đổi mã phí hoặc phương pháp tính.
+          </p>
+
           <Input
             label="Tên khoản thu"
             placeholder="Ví dụ: Phí quản lý vận hành tòa nhà..."
@@ -841,31 +1034,163 @@ export const FeeCatalogPage: React.FC = () => {
         description={`Mã phí: ${ratesTargetFee?.code || ''} • Đơn vị tính: ${ratesTargetFee?.unit_label || ''}`}
       >
         <div className="space-y-5 text-xs">
-          {ratesTargetFee?.status === 'ACTIVE' && (
+          {isAccountant && ratesTargetFee?.status === 'ACTIVE' && (
             <form
               onSubmit={handleCreateRate}
               className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3"
             >
-              <p className="font-bold text-slate-800">Thiết lập đơn giá mới</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input
-                  label={`Đơn giá mới (VNĐ / ${ratesTargetFee.unit_label})`}
-                  type="number"
-                  min="0"
-                  step="1"
-                  placeholder="Ví dụ: 8000"
-                  value={newUnitPrice}
-                  onChange={(e) => setNewUnitPrice(e.target.value)}
-                  required
-                />
-                <Input
-                  label="Ngày bắt đầu hiệu lực"
-                  type="date"
-                  value={newEffectiveFrom}
-                  onChange={(e) => setNewEffectiveFrom(e.target.value)}
-                  required
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-slate-800">Thiết lập đơn giá mới</p>
+                <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setRateMode('fixed')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      rateMode === 'fixed'
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    Đồng giá
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRateMode('tiered')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+                      rateMode === 'tiered'
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    Biểu giá bậc thang (D-15)
+                  </button>
+                </div>
               </div>
+
+              {rateMode === 'fixed' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    label={`Đơn giá mới (VNĐ / ${ratesTargetFee.unit_label})`}
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="Ví dụ: 8000"
+                    value={newUnitPrice}
+                    onChange={(e) => setNewUnitPrice(e.target.value)}
+                    required
+                  />
+                  <Input
+                    label="Ngày bắt đầu hiệu lực"
+                    type="date"
+                    value={newEffectiveFrom}
+                    onChange={(e) => setNewEffectiveFrom(e.target.value)}
+                    required
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="max-w-xs">
+                    <Input
+                      label="Ngày bắt đầu hiệu lực"
+                      type="date"
+                      value={newEffectiveFrom}
+                      onChange={(e) => setNewEffectiveFrom(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-700">
+                        Bảng bậc thang ({ratesTargetFee.unit_label})
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={handleAddTierRow}
+                        icon={<Plus className="w-3 h-3" />}
+                      >
+                        Thêm bậc
+                      </Button>
+                    </div>
+                    {tierRows.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-12 gap-2 items-end bg-white p-2.5 rounded-xl border border-slate-200"
+                      >
+                        <div className="col-span-2 text-[11px] font-bold text-slate-600 pb-2">
+                          Bậc {idx + 1}
+                        </div>
+                        <div className="col-span-3">
+                          <Input
+                            label="Từ SL"
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={row.from_qty}
+                            onChange={(e) =>
+                              setTierRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, from_qty: e.target.value } : r
+                                )
+                              )
+                            }
+                            required
+                          />
+                        </div>
+                        <div className="col-span-3">
+                          <Input
+                            label={idx === tierRows.length - 1 ? 'Đến SL (Trống = ∞)' : 'Đến SL'}
+                            type="number"
+                            min="1"
+                            step="1"
+                            placeholder={idx === tierRows.length - 1 ? 'Không giới hạn' : ''}
+                            value={row.to_qty}
+                            onChange={(e) =>
+                              setTierRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, to_qty: e.target.value } : r
+                                )
+                              )
+                            }
+                            required={idx < tierRows.length - 1}
+                          />
+                        </div>
+                        <div className="col-span-3">
+                          <Input
+                            label="Đơn giá (VNĐ)"
+                            type="number"
+                            min="0"
+                            step="1"
+                            placeholder="VD: 1806"
+                            value={row.unit_price}
+                            onChange={(e) =>
+                              setTierRows((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, unit_price: e.target.value } : r
+                                )
+                              )
+                            }
+                            required
+                          />
+                        </div>
+                        <div className="col-span-1 flex justify-end pb-1">
+                          <button
+                            type="button"
+                            disabled={tierRows.length <= 1}
+                            onClick={() => handleRemoveTierRow(idx)}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-30"
+                            title="Xóa bậc"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <p className="text-[11px] text-slate-500">
                 * Khi lưu đơn giá mới, đơn giá đang mở hiệu lực trước đó sẽ tự động kết thúc vào ngày liền trước ngày hiệu lực mới.
               </p>
@@ -883,7 +1208,7 @@ export const FeeCatalogPage: React.FC = () => {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px]">
                   <tr>
-                    <th className="py-2.5 px-3">Đơn giá</th>
+                    <th className="py-2.5 px-3">Đơn giá / Biểu bậc thang</th>
                     <th className="py-2.5 px-3">Hiệu lực từ</th>
                     <th className="py-2.5 px-3">Hiệu lực đến</th>
                     <th className="py-2.5 px-3 text-center">Trạng thái</th>
@@ -905,8 +1230,29 @@ export const FeeCatalogPage: React.FC = () => {
                   ) : (
                     ratesList.map((rate) => (
                       <tr key={rate.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
-                          {formatVND(rate.unit_price)}
+                        <td className="py-2.5 px-3">
+                          {rate.tier_rates && rate.tier_rates.length > 0 ? (
+                            <div className="space-y-1">
+                              <span className="inline-block text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded">
+                                Bậc thang ({rate.tier_rates.length} bậc)
+                              </span>
+                              <div className="space-y-0.5 font-mono text-[11px] text-slate-700">
+                                {rate.tier_rates.map((t) => (
+                                  <div key={t.tier_order}>
+                                    Bậc {t.tier_order}:{' '}
+                                    {t.to_qty !== null && t.to_qty !== undefined
+                                      ? `${t.from_qty} – ${t.to_qty}`
+                                      : `Từ ${t.from_qty} trở lên`}{' '}
+                                    → <span className="font-bold">{formatVND(t.unit_price)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="font-mono font-bold text-slate-900">
+                              {formatVND(rate.unit_price)}
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 font-mono text-slate-700">
                           {rate.effective_from}
