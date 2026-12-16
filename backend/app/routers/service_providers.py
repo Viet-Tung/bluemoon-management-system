@@ -78,8 +78,6 @@ def sync_provider_settlements(
         provider_id=provider_id,
         billing_month=billing_month,
     )
-    if not collections:
-        return
 
     existing_stmt = select(ProviderSettlement)
     if provider_id is not None:
@@ -91,6 +89,8 @@ def sync_provider_settlements(
         (row.provider_id, row.billing_month): row
         for row in db.scalars(existing_stmt).all()
     }
+    if not collections and not existing_map:
+        return
 
     dirty = False
     for (p_id, b_month), collected_raw in collections.items():
@@ -112,6 +112,14 @@ def sync_provider_settlements(
             current_val = Decimal(str(existing.total_collected or 0)).quantize(Decimal("0.01"))
             if current_val != collected:
                 existing.total_collected = collected
+                dirty = True
+
+    # Reset PENDING settlements whose VALID collections dropped to 0 (e.g., all payments cancelled)
+    for key, existing in existing_map.items():
+        if key not in collections and existing.status == ProviderSettlementStatus.PENDING.value:
+            current_val = Decimal(str(existing.total_collected or 0)).quantize(Decimal("0.01"))
+            if current_val != Decimal("0.00"):
+                existing.total_collected = Decimal("0.00")
                 dirty = True
 
     if dirty:
@@ -475,9 +483,10 @@ def reconcile_provider_settlement(
         provider_id=settlement.provider_id,
         billing_month=settlement.billing_month,
     )
-    latest_amt = latest_collections.get((settlement.provider_id, settlement.billing_month))
-    if latest_amt is not None:
-        settlement.total_collected = latest_amt.quantize(Decimal("0.01"))
+    latest_amt = latest_collections.get(
+        (settlement.provider_id, settlement.billing_month), Decimal("0.00")
+    )
+    settlement.total_collected = latest_amt.quantize(Decimal("0.01"))
 
     old_val = {
         "total_collected": int(round(settlement.total_collected)),
