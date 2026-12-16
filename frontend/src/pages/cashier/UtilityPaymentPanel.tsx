@@ -161,7 +161,7 @@ export const UtilityPaymentPanel: React.FC<UtilityPaymentPanelProps> = ({
       return;
     }
     if (isNoteRequired && !note.trim()) {
-      toastError('Bắt buộc nhập ghi chú khi thu hộ chuyển khoản hoặc do Kế toán ghi nhận (D-03).');
+      toastError('Bắt buộc nhập ghi chú khi thu hộ chuyển khoản hoặc do Kế toán ghi nhận.');
       return;
     }
 
@@ -361,7 +361,7 @@ export const UtilityPaymentPanel: React.FC<UtilityPaymentPanelProps> = ({
                 }}
                 title={
                   isAccountant
-                    ? 'Kế toán chỉ được nhập giao dịch chuyển khoản (D-03)'
+                    ? 'Kế toán chỉ được nhập giao dịch chuyển khoản'
                     : 'Thu tiền mặt tại quầy'
                 }
                 className={`p-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -391,7 +391,7 @@ export const UtilityPaymentPanel: React.FC<UtilityPaymentPanelProps> = ({
             </div>
             {isAccountant && (
               <p className="text-[11px] text-amber-700 mt-1">
-                Kế toán chỉ ghi nhận kênh chuyển khoản ngân hàng kèm ghi chú (D-03).
+                Kế toán chỉ ghi nhận kênh chuyển khoản ngân hàng kèm ghi chú.
               </p>
             )}
           </div>

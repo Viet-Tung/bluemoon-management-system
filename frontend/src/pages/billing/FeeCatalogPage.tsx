@@ -41,6 +41,7 @@ export const FeeCatalogPage: React.FC = () => {
   const { success, error: toastError } = useToast();
   const [searchParams] = useSearchParams();
   const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
+  const [allSearchFeeTypes, setAllSearchFeeTypes] = useState<FeeType[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -48,6 +49,7 @@ export const FeeCatalogPage: React.FC = () => {
 
   // Filters
   const [searchKw, setSearchKw] = useState(() => searchParams.get('q') || '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() => (searchParams.get('q') || '').trim());
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [groupFilter, setGroupFilter] = useState<string>('ALL');
 
@@ -101,20 +103,53 @@ export const FeeCatalogPage: React.FC = () => {
     const qParam = searchParams.get('q');
     if (qParam !== null) {
       setSearchKw(qParam);
+      setDebouncedSearch(qParam.trim());
+      setPage(1);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    const trimmed = searchKw.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchKw, debouncedSearch]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const params: any = { page, page_size: PAGE_SIZE };
-      if (statusFilter !== 'ALL') params.status = statusFilter;
-      if (groupFilter !== 'ALL') params.fee_group = groupFilter;
+      const baseParams: { status?: string; fee_group?: string } = {};
+      if (statusFilter !== 'ALL') baseParams.status = statusFilter;
+      if (groupFilter !== 'ALL') baseParams.fee_group = groupFilter;
 
-      const data = await ApiClient.getFeeTypes(params);
-      setFeeTypes(data.items || []);
-      setTotal(data.total || 0);
+      if (debouncedSearch) {
+        const allItems = await ApiClient.fetchAllPages<FeeType>((p, ps) =>
+          ApiClient.getFeeTypes({ page: p, page_size: ps, ...baseParams })
+        );
+        const q = debouncedSearch.toLowerCase();
+        const matched = allItems.filter(
+          (f) =>
+            f.code.toLowerCase().includes(q) ||
+            f.name.toLowerCase().includes(q) ||
+            (f.description && f.description.toLowerCase().includes(q))
+        );
+        setAllSearchFeeTypes(matched);
+        setFeeTypes(matched);
+        setTotal(matched.length);
+      } else {
+        const data = await ApiClient.getFeeTypes({
+          page,
+          page_size: PAGE_SIZE,
+          ...baseParams,
+        });
+        setAllSearchFeeTypes(null);
+        setFeeTypes(data.items || []);
+        setTotal(data.total || 0);
+      }
     } catch (err: any) {
       const msg = err.message || 'Không thể tải danh mục khoản thu từ máy chủ.';
       setErrorMessage(msg);
@@ -122,7 +157,7 @@ export const FeeCatalogPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, groupFilter, toastError]);
+  }, [page, statusFilter, groupFilter, debouncedSearch, toastError]);
 
   useEffect(() => {
     loadData();
@@ -444,15 +479,9 @@ export const FeeCatalogPage: React.FC = () => {
     }
   };
 
-  const filteredFeeTypes = feeTypes.filter((f) => {
-    const q = searchKw.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      f.code.toLowerCase().includes(q) ||
-      f.name.toLowerCase().includes(q) ||
-      (f.description && f.description.toLowerCase().includes(q))
-    );
-  });
+  const filteredFeeTypes = allSearchFeeTypes
+    ? allSearchFeeTypes.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+    : feeTypes;
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -1062,7 +1091,7 @@ export const FeeCatalogPage: React.FC = () => {
                         : 'text-slate-600 hover:bg-slate-100'
                     }`}
                   >
-                    Biểu giá bậc thang (D-15)
+                    Biểu giá bậc thang
                   </button>
                 </div>
               </div>

@@ -492,7 +492,7 @@ export const PortalPage: React.FC = () => {
           return;
         }
       } else if (!trimmedNoCccdReason) {
-        toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD (D-08).');
+        toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD.');
         return;
       }
 
@@ -1523,7 +1523,7 @@ export const PortalPage: React.FC = () => {
                 }}
               />
               <Input
-                label="Lý do chưa có CCCD (D-08)"
+                label="Lý do chưa có CCCD"
                 placeholder="Trẻ em dưới 14 tuổi chưa cấp CCCD..."
                 value={resNoCccdReason}
                 onChange={(e) => setResNoCccdReason(e.target.value)}

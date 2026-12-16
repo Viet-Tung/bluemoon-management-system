@@ -518,7 +518,7 @@ export const TemporaryStaysPage: React.FC = () => {
         return;
       }
     } else if (!trimmedNoCccdReason) {
-      toastError('Trẻ dưới 14 tuổi chưa có CCCD bắt buộc nhập lý do chưa có CCCD (D-08).');
+      toastError('Trẻ dưới 14 tuổi chưa có CCCD bắt buộc nhập lý do chưa có CCCD.');
       return;
     }
     if (!stayPermanentAddr.trim()) {
@@ -1496,7 +1496,7 @@ export const TemporaryStaysPage: React.FC = () => {
               required={stayAge === null || stayAge >= 14}
             />
             <Input
-              label="Lý do chưa có CCCD (D-08)"
+              label="Lý do chưa có CCCD"
               placeholder="Trẻ em dưới 14 tuổi..."
               value={stayNoCccdReason}
               onChange={(e) => setStayNoCccdReason(e.target.value)}

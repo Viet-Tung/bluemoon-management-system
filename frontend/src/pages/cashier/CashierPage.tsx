@@ -572,7 +572,7 @@ export const CashierPage: React.FC = () => {
     }
     if (isPayNoteRequired && !payNote.trim()) {
       toastError(
-        'Bắt buộc nhập ghi chú khi thu chuyển khoản hoặc do Kế toán ghi nhận (quy tắc D-03).'
+        'Bắt buộc nhập ghi chú khi thu chuyển khoản hoặc do Kế toán ghi nhận.'
       );
       return;
     }
@@ -1490,7 +1490,7 @@ export const CashierPage: React.FC = () => {
                               }}
                               title={
                                 isAccountant
-                                  ? 'Kế toán chỉ được nhập giao dịch chuyển khoản ngân hàng (D-03)'
+                                  ? 'Kế toán chỉ được nhập giao dịch chuyển khoản ngân hàng'
                                   : 'Thu tiền mặt tại quầy'
                               }
                               className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -1520,7 +1520,7 @@ export const CashierPage: React.FC = () => {
                           </div>
                           {isAccountant && (
                             <p className="text-[11px] text-amber-700 mt-1">
-                              Kế toán chỉ ghi nhận kênh chuyển khoản ngân hàng kèm ghi chú (D-03).
+                              Kế toán chỉ ghi nhận kênh chuyển khoản ngân hàng kèm ghi chú.
                             </p>
                           )}
                         </div>
@@ -2560,7 +2560,7 @@ export const CashierPage: React.FC = () => {
         >
           <div className="space-y-4 text-xs">
             <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
-              <p className="font-bold">Yêu cầu xác nhận nộp thừa (AC-19.5)</p>
+              <p className="font-bold">Yêu cầu xác nhận nộp thừa</p>
               <p className="mt-1">{overpaymentPrompt.message}</p>
             </div>
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">

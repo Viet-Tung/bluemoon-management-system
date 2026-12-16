@@ -439,7 +439,7 @@ export const DonationsPage: React.FC = () => {
       return;
     }
     if (isDonNoteRequired && !donNote.trim()) {
-      toastError('Bắt buộc nhập ghi chú khi đóng góp chuyển khoản hoặc do Kế toán ghi nhận (D-03).');
+      toastError('Bắt buộc nhập ghi chú khi đóng góp chuyển khoản hoặc do Kế toán ghi nhận.');
       return;
     }
 
@@ -1487,7 +1487,7 @@ export const DonationsPage: React.FC = () => {
               </select>
               {isAccountant && (
                 <p className="text-[11px] text-amber-700 mt-1">
-                  Kế toán chỉ nhập giao dịch chuyển khoản kèm ghi chú (D-03).
+                  Kế toán chỉ nhập giao dịch chuyển khoản kèm ghi chú.
                 </p>
               )}
             </div>

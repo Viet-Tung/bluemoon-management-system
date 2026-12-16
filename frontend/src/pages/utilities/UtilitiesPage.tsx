@@ -501,7 +501,7 @@ export const UtilitiesPage: React.FC = () => {
             <span>Thu hộ Tiện ích (Điện / Nước / Internet)</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Luồng thu hộ tách biệt kỳ thu phí bắt buộc: ghi chỉ số công tơ (áp dụng bậc thang D-15), quản lý gói cước cố định và tổng hợp hóa đơn thu hộ theo tháng.
+            Luồng thu hộ tách biệt kỳ thu phí bắt buộc: ghi chỉ số công tơ (hỗ trợ biểu giá bậc thang), quản lý gói cước cố định và tổng hợp hóa đơn thu hộ theo tháng.
           </p>
         </div>
 
@@ -1267,7 +1267,7 @@ export const UtilitiesPage: React.FC = () => {
         isOpen={addReadingOpen}
         onClose={() => setAddReadingOpen(false)}
         title="Nhập chỉ số Điện / Nước thu hộ"
-        description="Hệ thống tự động tính sản lượng và áp dụng biểu giá đồng giá hoặc bậc thang (D-15) hiện hành."
+        description="Hệ thống tự động tính sản lượng và áp dụng biểu giá đồng giá hoặc bậc thang hiện hành."
       >
         <form onSubmit={handleAddReading} className="space-y-4">
           <Input
@@ -1704,7 +1704,7 @@ export const UtilitiesPage: React.FC = () => {
 
             {billDetail.tier_breakdown && billDetail.tier_breakdown.length > 0 && (
               <div>
-                <h4 className="font-bold text-slate-800 mb-2">Chi tiết tính tiền bậc thang (D-15)</h4>
+                <h4 className="font-bold text-slate-800 mb-2">Chi tiết tính tiền bậc thang</h4>
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px]">

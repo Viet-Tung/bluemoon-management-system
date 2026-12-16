@@ -1397,7 +1397,7 @@ export const ApartmentsPage: React.FC = () => {
         onClose={() => setChangeHeadOpen(false)}
         size="lg"
         title={`Thay đổi chủ hộ đại diện - Hộ ${changeHeadTarget?.household_code}`}
-        description="Chọn nhân khẩu trong hộ làm chủ hộ mới và rà soát quan hệ của các nhân khẩu còn lại (AC-02.2)."
+        description="Chọn nhân khẩu trong hộ làm chủ hộ mới và rà soát quan hệ của các nhân khẩu còn lại."
       >
         <form onSubmit={handleChangeHead} className="space-y-4">
           {!loadingHeadCandidates && headCandidates.length < 2 && (

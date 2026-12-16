@@ -341,7 +341,7 @@ export const ResidentsPage: React.FC = () => {
         return;
       }
     } else if (!trimmedNoCccdReason) {
-      toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD (quy tắc D-08).');
+      toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD.');
       return;
     }
 
@@ -405,7 +405,7 @@ export const ResidentsPage: React.FC = () => {
         return;
       }
     } else if (!trimmedNoCccdReason) {
-      toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD (quy tắc D-08).');
+      toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD.');
       return;
     }
 
@@ -1000,7 +1000,7 @@ export const ResidentsPage: React.FC = () => {
               }
             />
             <Input
-              label="Lý do chưa có CCCD (D-08)"
+              label="Lý do chưa có CCCD"
               placeholder="Ví dụ: Trẻ em dưới 14 tuổi chưa cấp CCCD"
               value={noCccdReason}
               onChange={(e) => setNoCccdReason(e.target.value)}
@@ -1175,7 +1175,7 @@ export const ResidentsPage: React.FC = () => {
               }
             />
             <Input
-              label="Lý do chưa có CCCD (D-08)"
+              label="Lý do chưa có CCCD"
               placeholder="Trẻ em dưới 14 tuổi..."
               value={editNoCccdReason}
               onChange={(e) => setEditNoCccdReason(e.target.value)}
