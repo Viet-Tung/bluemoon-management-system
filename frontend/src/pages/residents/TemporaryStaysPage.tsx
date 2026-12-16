@@ -41,9 +41,10 @@ const STAY_STATUS_META: Record<
 
 const ABSENCE_STATUS_META: Record<
   TemporaryAbsence['status'],
-  { label: string; variant: 'info' | 'neutral' | 'success' }
+  { label: string; variant: 'info' | 'warning' | 'neutral' | 'success' }
 > = {
   ACTIVE: { label: 'Đang tạm vắng', variant: 'info' },
+  EXPIRED: { label: 'Đã hết hạn', variant: 'warning' },
   RETURNED: { label: 'Đã trở về', variant: 'success' },
   ENDED: { label: 'Đã kết thúc', variant: 'neutral' },
 };

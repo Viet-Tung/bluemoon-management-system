@@ -7,7 +7,7 @@ interface AuthContextType {
   role: RoleCode | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   hasRole: (...roles: RoleCode[]) => boolean;
   updateUser: (user: User) => void;
@@ -51,11 +51,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [refreshUser]);
 
-  const login = async (username: string, password: string) => {
+  const login = async (username: string, password: string): Promise<User> => {
     setIsLoading(true);
     try {
       const result = await ApiClient.login(username, password);
       setUser(result.user);
+      return result.user;
     } finally {
       setIsLoading(false);
     }

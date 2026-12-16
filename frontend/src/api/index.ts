@@ -2,23 +2,33 @@ import {
   Apartment,
   AuditLog,
   BackupJob,
+  BackupPolicy,
+  BackupPolicyUpdate,
   BillingPeriod,
   CashierHousehold,
   ChangeRequest,
   ChangeRequestType,
   DebtReport,
+  DebtStatus,
   DiscountType,
   Donation,
   DonationCampaign,
+  EvidenceUploadResult,
   ExpiringStay,
   FeeExemption,
+  FeeExemptionPage,
   FeeRate,
+  FeeTierRate,
   FeeType,
   Gender,
   GenerateResult,
+  HeadMemberRelationUpdate,
   Household,
   HouseholdCreated,
   HouseholdCredit,
+  HouseholdDeactivate,
+  HouseholdTransferRequest,
+  ImportPreviewResult,
   ImportResult,
   Invoice,
   InvoiceDetail,
@@ -30,6 +40,7 @@ import {
   ProviderSettlement,
   ResidencyEvent,
   ResidencyEventCreateType,
+  ResidencyReport,
   Resident,
   Role,
   SearchResult,
@@ -39,7 +50,12 @@ import {
   TemporaryStay,
   User,
   UserWithTempPassword,
+  UtilityBill,
+  UtilityBillGenerateResult,
+  UtilityPayment,
+  UtilityPaymentAllocation,
   UtilityReading,
+  UtilitySubscription,
   Vehicle,
   VehicleType,
 } from '../types';
@@ -105,7 +121,7 @@ export class ApiClient {
   private static async executeFetch(
     endpoint: string,
     options: RequestInit = {},
-    timeoutMs: number = 8000
+    timeoutMs: number = 15000
   ): Promise<Response> {
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: Record<string, string> = {
@@ -165,7 +181,7 @@ export class ApiClient {
       if (err.name === 'AbortError') {
         throw new ApiError(
           'REQUEST_TIMEOUT',
-          'Yêu cầu kết nối quá thời gian chờ (8s). Máy chủ không phản hồi.',
+          `Yêu cầu kết nối quá thời gian chờ (${Math.round(timeoutMs / 1000)}s). Máy chủ không phản hồi.`,
           408
         );
       }
@@ -182,7 +198,7 @@ export class ApiClient {
   private static async request<T>(
     endpoint: string,
     options: RequestInit = {},
-    timeoutMs: number = 8000
+    timeoutMs: number = 15000
   ): Promise<T> {
     const response = await this.executeFetch(endpoint, options, timeoutMs);
     if (response.status === 204) {
@@ -194,14 +210,17 @@ export class ApiClient {
   private static async requestBlob(
     endpoint: string,
     options: RequestInit = {},
-    timeoutMs: number = 15000
-  ): Promise<{ blob: Blob; filename?: string }> {
+    timeoutMs: number = 30000
+  ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
     const response = await this.executeFetch(endpoint, options, timeoutMs);
     const disposition = response.headers.get('Content-Disposition') || '';
     const match = /filename\*?=(?:UTF-8''|")?([^";\n]+)/i.exec(disposition);
     const filename = match ? decodeURIComponent(match[1].replace(/"/g, '').trim()) : undefined;
+    const rawPrintCount = response.headers.get('X-Receipt-Print-Count');
+    const parsedPrintCount = rawPrintCount !== null ? Number(rawPrintCount) : NaN;
+    const printCount = Number.isFinite(parsedPrintCount) ? parsedPrintCount : undefined;
     const blob = await response.blob();
-    return { blob, filename };
+    return { blob, filename, printCount };
   }
 
   // ==========================================
@@ -346,6 +365,7 @@ export class ApiClient {
 
   static async createApartment(payload: {
     code: string;
+    address?: string;
     floor: number;
     area_m2: number;
     note?: string;
@@ -358,7 +378,7 @@ export class ApiClient {
 
   static async updateApartment(
     id: number,
-    payload: { floor?: number; area_m2?: number; status?: string; note?: string }
+    payload: { address?: string; floor?: number; area_m2?: number; status?: string; note?: string }
   ): Promise<Apartment> {
     return this.request<Apartment>(`/apartments/${id}`, {
       method: 'PATCH',
@@ -401,7 +421,9 @@ export class ApiClient {
       full_name: string;
       date_of_birth: string;
       gender: string;
-      cccd?: string;
+      cccd?: string | null;
+      no_cccd_reason?: string | null;
+      permanent_address?: string;
       phone?: string;
       email?: string;
       relationship_to_head?: string;
@@ -424,13 +446,29 @@ export class ApiClient {
     });
   }
 
-  static async deactivateHousehold(id: number, reason: string): Promise<Household> {
+  static async deactivateHousehold(
+    id: number,
+    reasonOrPayload: string | HouseholdDeactivate
+  ): Promise<Household> {
+    const body: HouseholdDeactivate =
+      typeof reasonOrPayload === 'string' ? { reason: reasonOrPayload } : reasonOrPayload;
     return this.request<Household>(`/households/${id}/deactivate`, {
       method: 'POST',
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify(body),
     });
   }
 
+  static async transferHousehold(
+    id: number,
+    payload: HouseholdTransferRequest
+  ): Promise<HouseholdCreated> {
+    return this.request<HouseholdCreated>(`/households/${id}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /** @deprecated Legacy 2-step transfer signature retained temporarily until PR 2 updates ApartmentsPage */
   static async transferApartment(
     id: number,
     payload: { new_household_id: number; effective_date: string; reason?: string }
@@ -443,7 +481,12 @@ export class ApiClient {
 
   static async changeHead(
     id: number,
-    payload: { new_head_resident_id: number; effective_date: string; reason?: string }
+    payload: {
+      new_head_resident_id: number;
+      effective_date: string;
+      reason?: string;
+      member_relationship_updates?: HeadMemberRelationUpdate[];
+    }
   ): Promise<Household> {
     return this.request<Household>(`/households/${id}/head`, {
       method: 'PUT',
@@ -478,6 +521,7 @@ export class ApiClient {
     calc_method: string;
     unit_label: string;
     vehicle_type?: string;
+    is_mandatory?: boolean;
     is_pass_through?: boolean;
     provider_id?: number;
     cycle?: string;
@@ -493,7 +537,9 @@ export class ApiClient {
   static async updateFeeType(
     id: number,
     payload: {
+      code?: string;
       name?: string;
+      calc_method?: string;
       unit_label?: string;
       provider_id?: number | null;
       cycle?: string;
@@ -523,7 +569,11 @@ export class ApiClient {
 
   static async createFeeRate(
     feeTypeId: number,
-    payload: { unit_price: number; effective_from: string }
+    payload: {
+      unit_price?: number | null;
+      tier_rates?: FeeTierRate[] | null;
+      effective_from: string;
+    }
   ): Promise<FeeRate> {
     return this.request<FeeRate>(`/fee-types/${feeTypeId}/rates`, {
       method: 'POST',
@@ -540,17 +590,21 @@ export class ApiClient {
     page_size?: number;
     household_id?: number;
     fee_type_id?: number;
+    billing_period_id?: number;
     status?: string;
-  }): Promise<Page<FeeExemption>> {
+  }): Promise<FeeExemptionPage> {
     const query = new URLSearchParams();
     if (params?.page) query.append('page', String(params.page));
     if (params?.page_size) query.append('page_size', String(params.page_size));
     if (params?.household_id) query.append('household_id', String(params.household_id));
     if (params?.fee_type_id) query.append('fee_type_id', String(params.fee_type_id));
+    if (params?.billing_period_id) {
+      query.append('billing_period_id', String(params.billing_period_id));
+    }
     if (params?.status) query.append('status', params.status);
 
     const qs = query.toString() ? `?${query.toString()}` : '';
-    return this.request<Page<FeeExemption>>(`/fee-exemptions${qs}`);
+    return this.request<FeeExemptionPage>(`/fee-exemptions${qs}`);
   }
 
   static async createFeeExemption(payload: {
@@ -561,7 +615,7 @@ export class ApiClient {
     reason: string;
     decision_no?: string;
     valid_from: string;
-    valid_to?: string;
+    valid_to?: string | null;
   }): Promise<FeeExemption> {
     return this.request<FeeExemption>('/fee-exemptions', {
       method: 'POST',
@@ -569,9 +623,16 @@ export class ApiClient {
     });
   }
 
-  static async revokeFeeExemption(id: number): Promise<FeeExemption> {
+  static async approveFeeExemption(id: number): Promise<FeeExemption> {
+    return this.request<FeeExemption>(`/fee-exemptions/${id}/approve`, {
+      method: 'POST',
+    });
+  }
+
+  static async revokeFeeExemption(id: number, reason?: string): Promise<FeeExemption> {
     return this.request<FeeExemption>(`/fee-exemptions/${id}/revoke`, {
       method: 'POST',
+      body: reason !== undefined ? JSON.stringify({ reason }) : undefined,
     });
   }
 
@@ -606,11 +667,18 @@ export class ApiClient {
       full_name: string;
       date_of_birth: string;
       gender: string;
-      cccd?: string;
+      cccd?: string | null;
+      no_cccd_reason?: string | null;
+      permanent_address?: string;
       phone?: string;
       email?: string;
       relationship_to_head?: string;
       is_head?: boolean;
+      arrival_event?: {
+        event_type: ResidencyEventCreateType;
+        effective_date: string;
+        reason: string;
+      };
     }
   ): Promise<Resident> {
     return this.request<Resident>(`/households/${householdId}/residents`, {
@@ -629,7 +697,9 @@ export class ApiClient {
       full_name?: string;
       date_of_birth?: string;
       gender?: string;
-      cccd?: string;
+      cccd?: string | null;
+      no_cccd_reason?: string | null;
+      permanent_address?: string;
       phone?: string;
       email?: string;
       relationship_to_head?: string;
@@ -651,6 +721,19 @@ export class ApiClient {
   // ==========================================
   // IMPORT EXCEL (US-04)
   // ==========================================
+
+  static async previewImportExcel(file: File): Promise<ImportPreviewResult> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.request<ImportPreviewResult>(
+      '/import/excel/preview',
+      {
+        method: 'POST',
+        body: formData,
+      },
+      30000
+    );
+  }
 
   static async importExcel(file: File): Promise<ImportResult> {
     const formData = new FormData();
@@ -691,10 +774,10 @@ export class ApiClient {
 
   static async createVehicle(payload: {
     household_id: number;
-    plate_number: string;
+    plate_number?: string | null;
     vehicle_type: VehicleType;
-    brand?: string;
-    color?: string;
+    brand?: string | null;
+    color?: string | null;
     registered_date?: string;
   }): Promise<Vehicle> {
     return this.request<Vehicle>('/vehicles', {
@@ -706,10 +789,10 @@ export class ApiClient {
   static async updateVehicle(
     id: number,
     payload: {
-      plate_number?: string;
+      plate_number?: string | null;
       vehicle_type?: VehicleType;
-      brand?: string;
-      color?: string;
+      brand?: string | null;
+      color?: string | null;
     }
   ): Promise<Vehicle> {
     return this.request<Vehicle>(`/vehicles/${id}`, {
@@ -736,12 +819,14 @@ export class ApiClient {
     page?: number;
     page_size?: number;
     status?: string;
+    cycle?: string;
     year?: number;
   }): Promise<Page<BillingPeriod>> {
     const query = new URLSearchParams();
     if (params?.page) query.append('page', String(params.page));
     if (params?.page_size) query.append('page_size', String(params.page_size));
     if (params?.status) query.append('status', params.status);
+    if (params?.cycle) query.append('cycle', params.cycle);
     if (params?.year) query.append('year', String(params.year));
 
     const qs = query.toString() ? `?${query.toString()}` : '';
@@ -752,6 +837,7 @@ export class ApiClient {
     period_month: string;
     name: string;
     due_date?: string;
+    cycle?: string;
   }): Promise<BillingPeriod> {
     return this.request<BillingPeriod>('/billing-periods', {
       method: 'POST',
@@ -779,6 +865,24 @@ export class ApiClient {
     });
   }
 
+  static async exportBillingPeriodNotices(
+    id: number,
+    format: 'pdf' | 'xlsx' = 'pdf'
+  ): Promise<{ blob: Blob; filename?: string }> {
+    const accept =
+      format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf';
+    return this.requestBlob(
+      `/billing-periods/${id}/notices?format=${format}`,
+      {
+        method: 'GET',
+        headers: { Accept: accept },
+      },
+      30000
+    );
+  }
+
   static async getInvoices(params?: {
     page?: number;
     page_size?: number;
@@ -801,9 +905,22 @@ export class ApiClient {
     return this.request<InvoiceDetail>(`/invoices/${id}`);
   }
 
+  static async downloadInvoiceNoticePdf(id: number): Promise<{ blob: Blob; filename?: string }> {
+    return this.requestBlob(`/invoices/${id}/notice`, {
+      method: 'GET',
+      headers: { Accept: 'application/pdf' },
+    });
+  }
+
+  // ==========================================
+  // UTILITIES PASS-THROUGH — METHOD A (US-38, US-39)
+  // ==========================================
+
   static async getUtilityReadings(params?: {
     page?: number;
     page_size?: number;
+    billing_month?: string;
+    provider_id?: number;
     billing_period_id?: number;
     fee_type_id?: number;
     household_id?: number;
@@ -811,6 +928,8 @@ export class ApiClient {
     const query = new URLSearchParams();
     if (params?.page) query.append('page', String(params.page));
     if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.billing_month) query.append('billing_month', params.billing_month);
+    if (params?.provider_id) query.append('provider_id', String(params.provider_id));
     if (params?.billing_period_id) query.append('billing_period_id', String(params.billing_period_id));
     if (params?.fee_type_id) query.append('fee_type_id', String(params.fee_type_id));
     if (params?.household_id) query.append('household_id', String(params.household_id));
@@ -822,10 +941,11 @@ export class ApiClient {
   static async createUtilityReading(payload: {
     household_id: number;
     fee_type_id: number;
-    billing_period_id: number;
+    billing_month?: string;
+    billing_period_id?: number;
     previous_index: number;
     current_index: number;
-    unit_price?: number;
+    unit_price?: number | null;
   }): Promise<UtilityReading> {
     return this.request<UtilityReading>('/utility-readings', {
       method: 'POST',
@@ -838,12 +958,147 @@ export class ApiClient {
     payload: {
       previous_index?: number;
       current_index?: number;
-      unit_price?: number;
+      unit_price?: number | null;
     }
   ): Promise<UtilityReading> {
     return this.request<UtilityReading>(`/utility-readings/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  }
+
+  static async getUtilitySubscriptions(params?: {
+    page?: number;
+    page_size?: number;
+    household_id?: number;
+    provider_id?: number;
+    status?: string;
+  }): Promise<Page<UtilitySubscription>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.household_id) query.append('household_id', String(params.household_id));
+    if (params?.provider_id) query.append('provider_id', String(params.provider_id));
+    if (params?.status) query.append('status', params.status);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<UtilitySubscription>>(`/utility-subscriptions${qs}`);
+  }
+
+  static async createUtilitySubscription(payload: {
+    household_id: number;
+    provider_id: number;
+    fee_type_id: number;
+    package_name?: string;
+    monthly_fee?: number;
+    effective_from: string;
+  }): Promise<UtilitySubscription> {
+    return this.request<UtilitySubscription>('/utility-subscriptions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async deactivateUtilitySubscription(id: number): Promise<UtilitySubscription> {
+    return this.request<UtilitySubscription>(`/utility-subscriptions/${id}/deactivate`, {
+      method: 'POST',
+    });
+  }
+
+  static async getUtilityBills(params?: {
+    page?: number;
+    page_size?: number;
+    household_id?: number;
+    provider_id?: number;
+    billing_month?: string;
+    status?: string;
+  }): Promise<Page<UtilityBill>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.household_id) query.append('household_id', String(params.household_id));
+    if (params?.provider_id) query.append('provider_id', String(params.provider_id));
+    if (params?.billing_month) query.append('billing_month', params.billing_month);
+    if (params?.status) query.append('status', params.status);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<UtilityBill>>(`/utility-bills${qs}`);
+  }
+
+  static async generateUtilityBills(payload: {
+    billing_month: string;
+    provider_id?: number;
+    due_date?: string;
+  }): Promise<UtilityBillGenerateResult> {
+    return this.request<UtilityBillGenerateResult>(
+      '/utility-bills/generate',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      30000
+    );
+  }
+
+  static async getUtilityBill(id: number): Promise<UtilityBill> {
+    return this.request<UtilityBill>(`/utility-bills/${id}`);
+  }
+
+  static async getUtilityPayments(params?: {
+    page?: number;
+    page_size?: number;
+    household_id?: number;
+    provider_id?: number;
+    billing_month?: string;
+    status?: string;
+  }): Promise<Page<UtilityPayment>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.household_id) query.append('household_id', String(params.household_id));
+    if (params?.provider_id) query.append('provider_id', String(params.provider_id));
+    if (params?.billing_month) query.append('billing_month', params.billing_month);
+    if (params?.status) query.append('status', params.status);
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<UtilityPayment>>(`/utility-payments${qs}`);
+  }
+
+  static async createUtilityPayment(
+    payload: {
+      household_id: number;
+      provider_id: number;
+      amount: number;
+      method: PaymentMethod;
+      reference_no?: string;
+      note?: string;
+      paid_at?: string;
+      allocations: UtilityPaymentAllocation[];
+    },
+    idempotencyKey: string
+  ): Promise<UtilityPayment> {
+    return this.request<UtilityPayment>('/utility-payments', {
+      method: 'POST',
+      headers: {
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async cancelUtilityPayment(id: number, cancel_reason: string): Promise<UtilityPayment> {
+    return this.request<UtilityPayment>(`/utility-payments/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ cancel_reason }),
+    });
+  }
+
+  static async downloadUtilityPaymentReceipt(
+    id: number
+  ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
+    return this.requestBlob(`/utility-payments/${id}/receipt`, {
+      method: 'GET',
+      headers: { Accept: 'application/pdf' },
     });
   }
 
@@ -885,7 +1140,7 @@ export class ApiClient {
   }
 
   // ==========================================
-  // SYSTEM BACKUPS (US-45)
+  // SYSTEM BACKUPS & RESTORE PA B (US-45)
   // ==========================================
 
   static async getBackupJobs(params?: {
@@ -902,15 +1157,47 @@ export class ApiClient {
     return this.request<Page<BackupJob>>(`/system/backups${qs}`);
   }
 
+  static async getBackupJob(id: number): Promise<BackupJob> {
+    return this.request<BackupJob>(`/system/backups/${id}`);
+  }
+
   static async triggerBackup(): Promise<BackupJob> {
     return this.request<BackupJob>('/system/backups', {
       method: 'POST',
     });
   }
 
+  static async getBackupPolicy(): Promise<BackupPolicy> {
+    return this.request<BackupPolicy>('/system/backup-policy');
+  }
+
+  static async updateBackupPolicy(payload: BackupPolicyUpdate): Promise<BackupPolicy> {
+    return this.request<BackupPolicy>('/system/backup-policy', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async restoreBackup(id: number): Promise<BackupJob> {
+    return this.request<BackupJob>(`/system/backups/${id}/restore`, {
+      method: 'POST',
+    });
+  }
+
   // ==========================================
-  // SPRINT 3: RESIDENCY EVENTS & TEMPORARY STAYS (US-07, US-08, US-09, US-10, US-11)
+  // SPRINT 3: RESIDENCY EVENTS, TEMPORARY STAYS & POLICE REPORT (US-07..11)
   // ==========================================
+
+  static async getHouseholdEvents(
+    householdId: number,
+    params?: { page?: number; page_size?: number }
+  ): Promise<Page<ResidencyEvent>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<ResidencyEvent>>(`/households/${householdId}/events${qs}`);
+  }
 
   static async getResidentEvents(residentId: number): Promise<ResidencyEvent[]> {
     return this.request<ResidencyEvent[]>(`/residents/${residentId}/events`);
@@ -952,7 +1239,8 @@ export class ApiClient {
     full_name: string;
     date_of_birth?: string;
     gender?: Gender | string;
-    cccd: string;
+    cccd?: string | null;
+    no_cccd_reason?: string | null;
     phone?: string;
     permanent_address: string;
     start_date: string;
@@ -961,6 +1249,21 @@ export class ApiClient {
   }): Promise<TemporaryStay> {
     return this.request<TemporaryStay>('/temporary-stays', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async updateTemporaryStay(
+    id: number,
+    payload: {
+      end_date?: string;
+      phone?: string | null;
+      permanent_address?: string;
+      note?: string | null;
+    }
+  ): Promise<TemporaryStay> {
+    return this.request<TemporaryStay>(`/temporary-stays/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     });
   }
@@ -1004,6 +1307,20 @@ export class ApiClient {
     });
   }
 
+  static async updateTemporaryAbsence(
+    id: number,
+    payload: {
+      end_date?: string;
+      destination?: string;
+      reason?: string;
+    }
+  ): Promise<TemporaryAbsence> {
+    return this.request<TemporaryAbsence>(`/temporary-absences/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
   static async returnTemporaryAbsence(
     id: number,
     returned_date: string
@@ -1014,12 +1331,58 @@ export class ApiClient {
     });
   }
 
+  static async getResidencyReport(params: { from: string; to: string }): Promise<ResidencyReport> {
+    const query = new URLSearchParams({
+      from: params.from,
+      to: params.to,
+      format: 'json',
+    });
+    return this.request<ResidencyReport>(`/reports/residency?${query.toString()}`);
+  }
+
+  static async downloadResidencyReport(params: {
+    from: string;
+    to: string;
+    format: 'xlsx' | 'pdf';
+  }): Promise<{ blob: Blob; filename?: string }> {
+    const query = new URLSearchParams({
+      from: params.from,
+      to: params.to,
+      format: params.format,
+    });
+    const accept =
+      params.format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf';
+    return this.requestBlob(
+      `/reports/residency?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: { Accept: accept },
+      },
+      30000
+    );
+  }
+
   // ==========================================
-  // SPRINT 3: PORTAL & CHANGE REQUESTS (US-33, US-34, US-40)
+  // SPRINT 3: PORTAL & CHANGE REQUESTS (US-33, US-34, US-40, US-41)
   // ==========================================
 
   static async getPortalHousehold(): Promise<PortalHousehold> {
     return this.request<PortalHousehold>('/portal/household');
+  }
+
+  static async uploadPortalEvidence(file: File): Promise<EvidenceUploadResult> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.request<EvidenceUploadResult>(
+      '/portal/change-requests/evidence',
+      {
+        method: 'POST',
+        body: formData,
+      },
+      30000
+    );
   }
 
   static async getPortalChangeRequests(params?: {
@@ -1056,6 +1419,29 @@ export class ApiClient {
 
     const qs = query.toString() ? `?${query.toString()}` : '';
     return this.request<Page<DonationCampaign>>(`/portal/donation-campaigns${qs}`);
+  }
+
+  static async getPortalDonations(params?: {
+    page?: number;
+    page_size?: number;
+    campaign_id?: number;
+  }): Promise<Page<Donation>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.campaign_id) query.append('campaign_id', String(params.campaign_id));
+
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<Donation>>(`/portal/donations${qs}`);
+  }
+
+  static async downloadPortalDonationReceipt(
+    id: number
+  ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
+    return this.requestBlob(`/portal/donations/${id}/receipt`, {
+      method: 'GET',
+      headers: { Accept: 'application/pdf' },
+    });
   }
 
   static async getChangeRequests(params?: {
@@ -1116,6 +1502,7 @@ export class ApiClient {
     page?: number;
     page_size?: number;
     provider_id?: number;
+    billing_month?: string;
     billing_period_id?: number;
     status?: string;
   }): Promise<Page<ProviderSettlement>> {
@@ -1123,11 +1510,48 @@ export class ApiClient {
     if (params?.page) query.append('page', String(params.page));
     if (params?.page_size) query.append('page_size', String(params.page_size));
     if (params?.provider_id) query.append('provider_id', String(params.provider_id));
+    if (params?.billing_month) query.append('billing_month', params.billing_month);
     if (params?.billing_period_id) query.append('billing_period_id', String(params.billing_period_id));
     if (params?.status) query.append('status', params.status);
 
     const qs = query.toString() ? `?${query.toString()}` : '';
     return this.request<Page<ProviderSettlement>>(`/provider-settlements${qs}`);
+  }
+
+  static async createProviderSettlement(payload: {
+    provider_id: number;
+    billing_month: string;
+  }): Promise<ProviderSettlement> {
+    return this.request<ProviderSettlement>('/provider-settlements', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  static async downloadProviderSettlements(params: {
+    format: 'xlsx' | 'pdf';
+    provider_id?: number;
+    billing_month?: string;
+    status?: string;
+  }): Promise<{ blob: Blob; filename?: string }> {
+    const query = new URLSearchParams();
+    query.append('format', params.format);
+    if (params.provider_id) query.append('provider_id', String(params.provider_id));
+    if (params.billing_month) query.append('billing_month', params.billing_month);
+    if (params.status) query.append('status', params.status);
+
+    const accept =
+      params.format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf';
+    return this.requestBlob(
+      `/provider-settlements?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: { Accept: accept },
+      },
+      30000
+    );
   }
 
   static async reconcileProviderSettlement(
@@ -1145,7 +1569,7 @@ export class ApiClient {
   }
 
   // ==========================================
-  // SPRINT 3: CASHIER, PAYMENTS, CREDIT & DEBT (US-18, US-19, US-20, US-21, US-22)
+  // SPRINT 3: CASHIER, PAYMENTS, CREDIT & DEBT (US-18..22)
   // ==========================================
 
   static async getHouseholdCredit(householdId: number): Promise<HouseholdCredit> {
@@ -1186,6 +1610,8 @@ export class ApiClient {
       reference_no?: string;
       note?: string;
       allocations?: PaymentAllocation[];
+      confirm_overpayment?: boolean;
+      paid_at?: string;
     },
     idempotencyKey: string
   ): Promise<Payment> {
@@ -1209,7 +1635,9 @@ export class ApiClient {
     });
   }
 
-  static async downloadPaymentReceipt(id: number): Promise<{ blob: Blob; filename?: string }> {
+  static async downloadPaymentReceipt(
+    id: number
+  ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
     return this.requestBlob(`/payments/${id}/receipt`, {
       method: 'GET',
       headers: {
@@ -1218,13 +1646,62 @@ export class ApiClient {
     });
   }
 
-  static async getDebtReport(params?: { billing_period_id?: number }): Promise<DebtReport> {
+  static async getDebtReport(params?: {
+    billing_period_id?: number;
+    fee_type_id?: number;
+    overdue_only?: boolean;
+    status?: DebtStatus | string;
+  }): Promise<DebtReport> {
     const query = new URLSearchParams();
     query.append('format', 'json');
     if (params?.billing_period_id) {
       query.append('billing_period_id', String(params.billing_period_id));
     }
+    if (params?.fee_type_id) {
+      query.append('fee_type_id', String(params.fee_type_id));
+    }
+    if (params?.overdue_only) {
+      query.append('overdue_only', 'true');
+    }
+    if (params?.status) {
+      query.append('status', params.status);
+    }
     return this.request<DebtReport>(`/reports/debt?${query.toString()}`);
+  }
+
+  static async downloadDebtReport(params: {
+    format: 'xlsx' | 'pdf';
+    billing_period_id?: number;
+    fee_type_id?: number;
+    overdue_only?: boolean;
+    status?: DebtStatus | string;
+  }): Promise<{ blob: Blob; filename?: string }> {
+    const query = new URLSearchParams();
+    query.append('format', params.format);
+    if (params.billing_period_id) {
+      query.append('billing_period_id', String(params.billing_period_id));
+    }
+    if (params.fee_type_id) {
+      query.append('fee_type_id', String(params.fee_type_id));
+    }
+    if (params.overdue_only) {
+      query.append('overdue_only', 'true');
+    }
+    if (params.status) {
+      query.append('status', params.status);
+    }
+    const accept =
+      params.format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf';
+    return this.requestBlob(
+      `/reports/debt?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: { Accept: accept },
+      },
+      30000
+    );
   }
 
   // ==========================================
@@ -1282,15 +1759,21 @@ export class ApiClient {
     return this.request<Page<Donation>>(`/donations${qs}`);
   }
 
-  static async createDonation(payload: {
-    campaign_id: number;
-    household_id: number;
-    amount: number;
-    method: PaymentMethod;
-    note?: string;
-  }): Promise<Donation> {
+  static async createDonation(
+    payload: {
+      campaign_id: number;
+      household_id: number;
+      amount: number;
+      method: PaymentMethod;
+      reference_no?: string;
+      donated_at?: string;
+      note?: string;
+    },
+    idempotencyKey?: string
+  ): Promise<Donation> {
     return this.request<Donation>('/donations', {
       method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       body: JSON.stringify(payload),
     });
   }
@@ -1299,6 +1782,15 @@ export class ApiClient {
     return this.request<Donation>(`/donations/${id}/cancel`, {
       method: 'POST',
       body: JSON.stringify({ cancel_reason }),
+    });
+  }
+
+  static async downloadDonationReceipt(
+    id: number
+  ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
+    return this.requestBlob(`/donations/${id}/receipt`, {
+      method: 'GET',
+      headers: { Accept: 'application/pdf' },
     });
   }
 }

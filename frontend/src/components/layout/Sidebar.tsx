@@ -19,6 +19,8 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { RoleCode } from '../../types';
+import { getRoleDisplayName } from '../../utils/rbac';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -28,7 +30,10 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
   const { hasRole, role, user } = useAuth();
 
-  const navGroups = [
+  const navGroups: Array<{
+    title: string;
+    items: Array<{ name: string; path: string; icon: React.ComponentType<{ className?: string }>; roles: RoleCode[] }>;
+  }> = [
     {
       title: 'Tổng quan',
       items: [
@@ -36,7 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           name: 'Dashboard',
           path: '/dashboard',
           icon: LayoutDashboard,
-          roles: ['ADMIN', 'ACCOUNTANT', 'TREASURER', 'RESIDENT'],
+          roles: ['BQT', 'ACCOUNTANT'],
         },
         {
           name: 'Cổng thông tin cư dân',
@@ -50,28 +55,34 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
       title: 'Quản lý Cư dân & Tài sản',
       items: [
         {
-          name: 'Căn hộ & Hộ gia đình',
+          name: 'Căn hộ & Hộ',
           path: '/apartments',
           icon: Building2,
-          roles: ['ADMIN', 'ACCOUNTANT'],
+          roles: ['BQT', 'ACCOUNTANT'],
         },
         {
           name: 'Nhân khẩu & Nhập Excel',
           path: '/residents',
           icon: Users,
-          roles: ['ADMIN', 'ACCOUNTANT'],
+          roles: ['BQT'],
         },
         {
           name: 'Tạm trú & Tạm vắng',
           path: '/temporary-stays',
           icon: CalendarClock,
-          roles: ['ADMIN'],
+          roles: ['BQT'],
         },
         {
           name: 'Phương tiện gửi xe',
           path: '/vehicles',
           icon: Car,
-          roles: ['ADMIN', 'ACCOUNTANT'],
+          roles: ['BQT', 'ACCOUNTANT'],
+        },
+        {
+          name: 'Duyệt sửa hồ sơ cư dân',
+          path: '/change-requests',
+          icon: FileCheck2,
+          roles: ['BQT'],
         },
       ],
     },
@@ -82,49 +93,43 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           name: 'Danh mục khoản thu',
           path: '/fee-catalog',
           icon: FileText,
-          roles: ['ADMIN', 'ACCOUNTANT'],
+          roles: ['BQT', 'ACCOUNTANT'],
         },
         {
           name: 'Chính sách miễn giảm',
           path: '/fee-exemptions',
           icon: BadgePercent,
-          roles: ['ADMIN', 'ACCOUNTANT'],
+          roles: ['BQT', 'ACCOUNTANT'],
         },
         {
           name: 'Kỳ thu & Giấy báo phí',
           path: '/billing',
           icon: Receipt,
-          roles: ['ADMIN', 'ACCOUNTANT'],
+          roles: ['BQT', 'ACCOUNTANT'],
         },
         {
           name: 'Nhà cung cấp thu hộ',
           path: '/service-providers',
           icon: Handshake,
-          roles: ['ADMIN', 'ACCOUNTANT'],
+          roles: ['BQT', 'ACCOUNTANT'],
         },
         {
           name: 'Quầy thu ngân & Công nợ',
           path: '/cashier',
           icon: Wallet,
-          roles: ['TREASURER', 'ACCOUNTANT', 'ADMIN'],
+          roles: ['TREASURER', 'ACCOUNTANT'],
         },
         {
           name: 'Quỹ đóng góp tự nguyện',
           path: '/donations',
           icon: HeartHandshake,
-          roles: ['ADMIN', 'ACCOUNTANT', 'TREASURER'],
+          roles: ['BQT', 'ACCOUNTANT', 'TREASURER'],
         },
       ],
     },
     {
       title: 'Quản trị hệ thống',
       items: [
-        {
-          name: 'Duyệt sửa hồ sơ cư dân',
-          path: '/admin/change-requests',
-          icon: FileCheck2,
-          roles: ['ADMIN'],
-        },
         {
           name: 'Tài khoản & Phân quyền',
           path: '/admin/users',
@@ -170,7 +175,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
       <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
         {navGroups.map((group, gIdx) => {
           const visibleItems = group.items.filter((item) =>
-            item.roles.some((r) => hasRole(r as any))
+            item.roles.some((r) => hasRole(r))
           );
           if (visibleItems.length === 0) return null;
 
@@ -213,13 +218,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
             <div className="truncate">
               <p className="text-[11px] text-slate-400">Đang đăng nhập với vai trò</p>
               <p className="text-white font-semibold truncate mt-0.5">
-                {user?.role?.name || role || 'Chưa xác thực'}
+                {user?.role?.name || getRoleDisplayName(role)}
               </p>
             </div>
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
         ) : (
-          <div className="flex justify-center" title={`Vai trò: ${user?.role?.name || role}`}>
+          <div className="flex justify-center" title={`Vai trò: ${user?.role?.name || getRoleDisplayName(role)}`}>
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           </div>
         )}

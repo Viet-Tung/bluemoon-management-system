@@ -5,9 +5,10 @@ import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { useToast } from '../../context/ToastContext';
+import { getDefaultRouteForRole } from '../../utils/rbac';
 
 export const LoginPage: React.FC = () => {
-  const { login, isAuthenticated, isLoading } = useAuth();
+  const { login, isAuthenticated, isLoading, role } = useAuth();
   const navigate = useNavigate();
   const { error: toastError } = useToast();
 
@@ -15,19 +16,19 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isLocked, setIsLocked] = useState(false);
+  const [lockState, setLockState] = useState<'none' | 'locked' | 'disabled'>('none');
 
-  // If already authenticated and not loading, redirect to dashboard
+  // If already authenticated and not loading, redirect to role default landing route
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      navigate('/dashboard', { replace: true });
+      navigate(getDefaultRouteForRole(role), { replace: true });
     }
-  }, [isAuthenticated, isLoading, navigate]);
+  }, [isAuthenticated, isLoading, role, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
-    setIsLocked(false);
+    setLockState('none');
 
     if (!username.trim() || !password) {
       setErrorMessage('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
@@ -36,15 +37,17 @@ export const LoginPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      await login(username.trim(), password);
-      navigate('/dashboard', { replace: true });
+      const loggedInUser = await login(username.trim(), password);
+      navigate(getDefaultRouteForRole(loggedInUser.role?.code), { replace: true });
     } catch (err: any) {
       const msg = err.message || 'Đăng nhập không thành công. Vui lòng thử lại.';
       setErrorMessage(msg);
       toastError(msg);
 
       if (err.code === 'ACCOUNT_LOCKED') {
-        setIsLocked(true);
+        setLockState('locked');
+      } else if (err.code === 'ACCOUNT_DISABLED' || err.code === 'ADMIN_LOCKED') {
+        setLockState('disabled');
       }
     } finally {
       setSubmitting(false);
@@ -71,19 +74,23 @@ export const LoginPage: React.FC = () => {
         {errorMessage && (
           <div
             className={`mb-6 p-4 rounded-2xl text-xs flex items-start gap-3 border ${
-              isLocked
+              lockState !== 'none'
                 ? 'bg-rose-50 border-rose-200 text-rose-800'
                 : 'bg-amber-50 border-amber-200 text-amber-900'
             }`}
           >
             <AlertCircle
               className={`w-5 h-5 flex-shrink-0 mt-0.5 ${
-                isLocked ? 'text-rose-600' : 'text-amber-600'
+                lockState !== 'none' ? 'text-rose-600' : 'text-amber-600'
               }`}
             />
             <div>
               <p className="font-bold">
-                {isLocked ? 'Tài khoản đã bị tạm khóa' : 'Đăng nhập không thành công'}
+                {lockState === 'locked'
+                  ? 'Tài khoản đang bị tạm khóa'
+                  : lockState === 'disabled'
+                  ? 'Tài khoản đã bị vô hiệu hóa'
+                  : 'Đăng nhập không thành công'}
               </p>
               <p className="mt-0.5 leading-relaxed">{errorMessage}</p>
             </div>

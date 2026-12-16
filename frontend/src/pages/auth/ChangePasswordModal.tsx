@@ -42,6 +42,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       return;
     }
 
+    if (newPassword === oldPassword) {
+      error('Mật khẩu mới không được trùng với mật khẩu hiện tại.');
+      return;
+    }
+
     if (newPassword !== confirmPassword) {
       error('Mật khẩu xác nhận không khớp.');
       return;
