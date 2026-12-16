@@ -8,6 +8,7 @@ import {
   Eye,
   AlertCircle,
   ExternalLink,
+  FileText,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import { ChangeRequest, ChangeRequestStatus, Household } from '../../types';
@@ -123,7 +124,19 @@ export const ChangeRequestsReviewPage: React.FC = () => {
       setSelectedRequest(null);
       loadRequests();
     } catch (err: any) {
-      toastError(err.message || 'Không thể phê duyệt yêu cầu.');
+      if (err?.code === 'REQUEST_ALREADY_PROCESSED') {
+        toastError('Yêu cầu này đã được xử lý trước đó. Danh sách sẽ được cập nhật lại.');
+        setSelectedRequest(null);
+        loadRequests();
+      } else if (err?.code === 'DUPLICATE_CCCD') {
+        toastError(
+          err?.details?.[0]?.message ||
+            err.message ||
+            'Không thể duyệt do số CCCD bị trùng với nhân khẩu khác trong hệ thống.'
+        );
+      } else {
+        toastError(err.message || 'Không thể phê duyệt yêu cầu.');
+      }
     } finally {
       setSubmittingAction(false);
     }
@@ -144,7 +157,13 @@ export const ChangeRequestsReviewPage: React.FC = () => {
       setRejectReason('');
       loadRequests();
     } catch (err: any) {
-      toastError(err.message || 'Không thể từ chối yêu cầu.');
+      if (err?.code === 'REQUEST_ALREADY_PROCESSED') {
+        toastError('Yêu cầu này đã được xử lý trước đó. Danh sách sẽ được cập nhật lại.');
+        setSelectedRequest(null);
+        loadRequests();
+      } else {
+        toastError(err.message || 'Không thể từ chối yêu cầu.');
+      }
     } finally {
       setSubmittingAction(false);
     }
@@ -390,24 +409,44 @@ export const ChangeRequestsReviewPage: React.FC = () => {
               <div>
                 <h4 className="font-semibold text-slate-700 mb-2">Tài liệu minh chứng:</h4>
                 <ul className="space-y-1.5">
-                  {selectedRequest.evidence_files.map((file, idx) => (
-                    <li
-                      key={`${file}-${idx}`}
-                      className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5"
-                    >
-                      <span className="font-mono text-[11px] truncate">{file}</span>
-                      {/^https?:\/\//i.test(file) && (
-                        <a
-                          href={file}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-600 hover:underline inline-flex items-center gap-1 ml-2 flex-shrink-0"
-                        >
-                          Mở <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </li>
-                  ))}
+                  {selectedRequest.evidence_files.map((file, idx) => {
+                    const isHttpUrl = /^https?:\/\//i.test(file);
+                    const displayName = isHttpUrl ? file : file.split('/').pop() || file;
+                    return (
+                      <li
+                        key={`${file}-${idx}`}
+                        className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-800 truncate" title={file}>
+                              {displayName}
+                            </p>
+                            {!isHttpUrl && (
+                              <p className="font-mono text-[10px] text-slate-400 truncate">
+                                {file}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        {isHttpUrl ? (
+                          <a
+                            href={file}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-600 hover:underline inline-flex items-center gap-1 ml-2 flex-shrink-0"
+                          >
+                            Mở <ExternalLink className="w-3 h-3" />
+                          </a>
+                        ) : (
+                          <Badge variant="info" size="sm">
+                            Tệp đã tải lên
+                          </Badge>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}

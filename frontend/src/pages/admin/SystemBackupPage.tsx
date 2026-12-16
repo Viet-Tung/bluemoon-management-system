@@ -233,7 +233,7 @@ export const SystemBackupPage: React.FC = () => {
       const restoreJob = await ApiClient.restoreBackup(restoreTarget.id);
       setRestoreTarget(null);
       success(
-        `Đã khởi tạo tác vụ phục hồi #${restoreJob.id} từ bản sao lưu #${restoreTarget.id} theo PA B.`
+        `Đã khởi tạo tác vụ phục hồi #${restoreJob.id} từ bản sao lưu #${restoreTarget.id} sang CSDL đích độc lập.`
       );
       if (restoreJob.status === 'QUEUED' || restoreJob.status === 'RUNNING') {
         setPollingJob(restoreJob);
@@ -302,7 +302,7 @@ export const SystemBackupPage: React.FC = () => {
             <span>Sao lưu & Phục hồi Dữ liệu</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Cấu hình lịch sao lưu tự động hằng ngày (tối thiểu 30 ngày), kích hoạt sao lưu thủ công và phục hồi an toàn theo PA B.
+            Cấu hình lịch sao lưu tự động hằng ngày (tối thiểu 30 ngày), kích hoạt sao lưu thủ công và phục hồi an toàn sang CSDL đích độc lập.
           </p>
         </div>
 
@@ -593,7 +593,7 @@ export const SystemBackupPage: React.FC = () => {
                               type="button"
                               onClick={() => setRestoreTarget(job)}
                               className="text-xs font-semibold text-amber-700 hover:text-amber-900 px-2 py-1 rounded-lg hover:bg-amber-50 transition inline-flex items-center gap-1"
-                              title="Khôi phục từ bản sao lưu này (PA B)"
+                              title="Khôi phục từ bản sao lưu này sang CSDL đích độc lập"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               <span>Phục hồi</span>
@@ -701,7 +701,7 @@ export const SystemBackupPage: React.FC = () => {
               <div className="p-3.5 bg-slate-900 text-slate-100 rounded-xl space-y-1">
                 <p className="text-[11px] text-slate-400">
                   {detailJob.job_type === 'RESTORE'
-                    ? 'CSDL đích đã phục hồi (PA B):'
+                    ? 'CSDL đích đã phục hồi:'
                     : 'Vị trí lưu trữ tệp sao lưu:'}
                 </p>
                 <p className="font-mono text-emerald-400 break-all select-all">
@@ -712,7 +712,7 @@ export const SystemBackupPage: React.FC = () => {
 
             {detailJob.job_type === 'RESTORE' && detailJob.status === 'SUCCEEDED' && (
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-1">
-                <p className="font-bold">Hướng dẫn cắt chuyển kết nối (PA B — TD-07):</p>
+                <p className="font-bold">Hướng dẫn cắt chuyển kết nối CSDL:</p>
                 <p className="leading-relaxed">
                   Dữ liệu đã được phục hồi an toàn ra CSDL đích độc lập và tự động đồng bộ bộ đếm số chứng từ (<code className="font-mono">document_counters</code>). Quản trị kỹ thuật vui lòng cập nhật biến môi trường <code className="font-mono font-bold">DATABASE_URL</code> trỏ sang vị trí CSDL đích ở trên và khởi động lại dịch vụ Backend để hoàn tất cắt chuyển.
                 </p>
@@ -741,13 +741,13 @@ export const SystemBackupPage: React.FC = () => {
           isOpen={true}
           onClose={() => !restoring && setRestoreTarget(null)}
           title={`Xác nhận phục hồi từ bản sao lưu #${restoreTarget.id}`}
-          description="Cơ chế phục hồi an toàn Phương án B (PA B — TD-07)."
+          description="Phục hồi an toàn vào một CSDL mới độc lập, không ghi đè trực tiếp dữ liệu đang chạy."
         >
           <div className="space-y-4 text-xs">
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-950 flex items-start gap-3">
               <ShieldAlert className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
               <div className="space-y-1.5">
-                <p className="font-bold">Lưu ý cơ chế phục hồi sang CSDL đích độc lập (PA B):</p>
+                <p className="font-bold">Lưu ý cơ chế phục hồi sang CSDL đích độc lập:</p>
                 <ul className="list-disc pl-4 space-y-1 leading-relaxed">
                   <li>
                     Hệ thống sẽ kiểm định tệp sao lưu và phục hồi vào một <strong>CSDL mới độc lập</strong> (<code className="font-mono">bluemoon_restored_*</code>), <strong>không ghi đè</strong> trực tiếp lên CSDL đang chạy.
@@ -805,7 +805,7 @@ export const SystemBackupPage: React.FC = () => {
                 isLoading={restoring}
                 icon={<RotateCcw className="w-3.5 h-3.5" />}
               >
-                Bắt đầu phục hồi (PA B)
+                Bắt đầu phục hồi
               </Button>
             </div>
           </div>
@@ -818,7 +818,7 @@ export const SystemBackupPage: React.FC = () => {
           isOpen={true}
           onClose={() => setCutoverJob(null)}
           title={`Phục hồi dữ liệu #${cutoverJob.id} thành công!`}
-          description="Thực hiện bước cắt chuyển kết nối CSDL (PA B — TD-07) để áp dụng dữ liệu đã phục hồi."
+          description="Thực hiện bước cắt chuyển kết nối CSDL để áp dụng dữ liệu đã phục hồi."
         >
           <div className="space-y-4 text-xs">
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-900 flex items-start gap-3">

@@ -171,7 +171,7 @@ export const FeeExemptionsPage: React.FC = () => {
       return;
     }
     if (!decisionNo.trim()) {
-      toastError('Số quyết định / văn bản miễn giảm là bắt buộc (AC-16.2).');
+      toastError('Số quyết định / văn bản miễn giảm là bắt buộc.');
       return;
     }
     if (!reason.trim()) {

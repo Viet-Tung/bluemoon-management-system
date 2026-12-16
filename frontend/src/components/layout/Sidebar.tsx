@@ -229,15 +229,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
         {!collapsed ? (
           <div className="bg-slate-800/60 rounded-xl p-2.5 flex items-center justify-between text-xs">
             <div className="truncate">
-              <p className="text-[11px] text-slate-400">Đang đăng nhập với vai trò</p>
+              <p className="text-[11px] text-slate-400">Vai trò hiện tại</p>
               <p className="text-white font-semibold truncate mt-0.5">
-                {user?.role?.name || getRoleDisplayName(role)}
+                {getRoleDisplayName(role) || user?.role?.name}
               </p>
             </div>
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
         ) : (
-          <div className="flex justify-center" title={`Vai trò: ${user?.role?.name || getRoleDisplayName(role)}`}>
+          <div className="flex justify-center" title={`Vai trò: ${getRoleDisplayName(role) || user?.role?.name}`}>
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           </div>
         )}
