@@ -29,7 +29,9 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.security import create_access_token, get_password_hash
+from app.models.property import Household
 from app.models.user import AuditLog, Role, User
+from tests.conftest import IS_POSTGRES_TEST
 
 ROLES_URL = f"{settings.API_V1_STR}/roles"
 USERS_URL = f"{settings.API_V1_STR}/users"
@@ -48,27 +50,31 @@ def make_auth_headers(user_id: int, username: str, role: str, expires_delta: tim
 def test_staff_users(db_session):
     """
     Tạo các tài khoản nhân sự và cư dân biệt lập cho mỗi ca kiểm thử:
-    - staff_accountant (role_id=2, ACCOUNTANT)
-    - staff_treasurer (role_id=3, TREASURER)
-    - secondary_admin (role_id=1, ADMIN)
-    - resident_user (role_id=4, RESIDENT, household_id=201)
+    - staff_accountant (ACCOUNTANT)
+    - staff_treasurer (TREASURER)
+    - secondary_admin (ADMIN)
+    - resident_user (RESIDENT) gắn hộ hợp lệ
     """
     password_hash = get_password_hash("TestPass123!")
     suffix = uuid.uuid4().hex[:6]
 
-    # Đảm bảo role_id=3 (TREASURER) tồn tại
     treasurer_role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
     if not treasurer_role:
         treasurer_role = Role(id=3, code="TREASURER", name="Thủ quỹ", description="Quản lý thu chi")
         db_session.add(treasurer_role)
         db_session.commit()
 
+    role_map = {r.code: r.id for r in db_session.scalars(select(Role)).all()}
+    hh = Household(household_code=f"HH-US31-{suffix}", status="ACTIVE")
+    db_session.add(hh)
+    db_session.flush()
+
     u_acc = User(
         username=f"u31_acc_{suffix}",
         password_hash=password_hash,
         full_name="Kế Toán Kiểm Thử US31",
         email=f"acc_{suffix}@bluemoon.local",
-        role_id=2,
+        role_id=role_map["ACCOUNTANT"],
         is_active=True,
         must_change_password=False,
     )
@@ -77,7 +83,7 @@ def test_staff_users(db_session):
         password_hash=password_hash,
         full_name="Thủ Quỹ Kiểm Thử US31",
         email=f"tre_{suffix}@bluemoon.local",
-        role_id=3,
+        role_id=role_map["TREASURER"],
         is_active=True,
         must_change_password=False,
     )
@@ -86,7 +92,7 @@ def test_staff_users(db_session):
         password_hash=password_hash,
         full_name="Admin Phụ Kiểm Thử US31",
         email=f"adm_{suffix}@bluemoon.local",
-        role_id=1,
+        role_id=role_map["ADMIN"],
         is_active=True,
         must_change_password=False,
     )
@@ -95,8 +101,8 @@ def test_staff_users(db_session):
         password_hash=password_hash,
         full_name="Cư Dân Kiểm Thử US31",
         email=f"res_{suffix}@bluemoon.local",
-        role_id=4,
-        household_id=201,
+        role_id=role_map["RESIDENT"],
+        household_id=hh.id,
         is_active=True,
         must_change_password=False,
     )
@@ -113,13 +119,17 @@ def test_staff_users(db_session):
         "treasurer": u_tre,
         "secondary_admin": u_adm,
         "resident": u_res,
+        "roles": role_map,
     }
 
+    if IS_POSTGRES_TEST:
+        return
     try:
         db_session.delete(u_acc)
         db_session.delete(u_tre)
         db_session.delete(u_adm)
         db_session.delete(u_res)
+        db_session.delete(hh)
         db_session.commit()
     except Exception:
         db_session.rollback()
@@ -208,77 +218,85 @@ def test_09_list_roles_exact_four_standard_roles(client, auth_headers_admin):
 def test_10_set_user_role_accountant_to_treasurer_success(client, auth_headers_admin, test_staff_users):
     """Admin chuyển vai trò Kế toán sang Thủ quỹ thành công (200 OK)."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    tre_id = test_staff_users["roles"]["TREASURER"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 3
+    assert data["role"]["id"] == tre_id
     assert data["role"]["code"] == "TREASURER"
 
 
 def test_11_set_user_role_treasurer_to_accountant_success(client, auth_headers_admin, test_staff_users):
     """Admin chuyển vai trò Thủ quỹ sang Kế toán thành công (200 OK)."""
     user = test_staff_users["treasurer"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 2})
+    acc_id = test_staff_users["roles"]["ACCOUNTANT"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": acc_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 2
+    assert data["role"]["id"] == acc_id
     assert data["role"]["code"] == "ACCOUNTANT"
 
 
 def test_12_set_user_role_accountant_to_admin_success(client, auth_headers_admin, test_staff_users):
     """Admin thăng quyền nhân viên Kế toán lên Admin phụ thành công (200 OK)."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 1})
+    adm_id = test_staff_users["roles"]["ADMIN"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": adm_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 1
+    assert data["role"]["id"] == adm_id
     assert data["role"]["code"] == "ADMIN"
 
 
 def test_13_set_user_role_secondary_admin_to_accountant_success(client, auth_headers_admin, test_staff_users):
     """Admin hạ quyền Admin phụ xuống Kế toán thành công (200 OK)."""
     user = test_staff_users["secondary_admin"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 2})
+    acc_id = test_staff_users["roles"]["ACCOUNTANT"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": acc_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 2
+    assert data["role"]["id"] == acc_id
     assert data["role"]["code"] == "ACCOUNTANT"
 
 
 def test_14_set_user_role_secondary_admin_to_treasurer_success(client, auth_headers_admin, test_staff_users):
     """Admin chuyển Admin phụ sang Thủ quỹ thành công (200 OK)."""
     user = test_staff_users["secondary_admin"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    tre_id = test_staff_users["roles"]["TREASURER"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 3
+    assert data["role"]["id"] == tre_id
     assert data["role"]["code"] == "TREASURER"
 
 
 def test_15_set_user_role_treasurer_to_admin_success(client, auth_headers_admin, test_staff_users):
     """Admin thăng quyền Thủ quỹ lên Admin phụ thành công (200 OK)."""
     user = test_staff_users["treasurer"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 1})
+    adm_id = test_staff_users["roles"]["ADMIN"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": adm_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 1
+    assert data["role"]["id"] == adm_id
     assert data["role"]["code"] == "ADMIN"
 
 
 def test_16_set_user_role_same_role_idempotent_success(client, auth_headers_admin, test_staff_users):
     """Admin gán lại vai trò trùng với vai trò hiện tại (tính lũy thừa - idempotent) thành công (200 OK)."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 2})
+    acc_id = test_staff_users["roles"]["ACCOUNTANT"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": acc_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 2
+    assert data["role"]["id"] == acc_id
     assert data["role"]["code"] == "ACCOUNTANT"
 
 
 def test_17_set_user_role_response_schema_fields(client, auth_headers_admin, test_staff_users):
     """Phản hồi PUT /{userId}/role tuân thủ đầy đủ cấu trúc UserResponse."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    tre_id = test_staff_users["roles"]["TREASURER"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
     data = res.json()
     assert data["id"] == user.id
@@ -292,19 +310,21 @@ def test_17_set_user_role_response_schema_fields(client, auth_headers_admin, tes
 def test_18_set_user_role_updates_database_state_immediately(client, auth_headers_admin, db_session, test_staff_users):
     """Trạng thái vai trò người dùng trong CSDL được cập nhật tức thì."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    tre_id = test_staff_users["roles"]["TREASURER"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
 
     db_session.expire_all()
     updated_user = db_session.scalar(select(User).where(User.id == user.id))
-    assert updated_user.role_id == 3
+    assert updated_user.role_id == tre_id
     assert updated_user.role.code == "TREASURER"
 
 
 def test_19_set_user_role_creates_audit_log_record(client, auth_headers_admin, db_session, test_staff_users):
     """Ghi nhận AuditLog với action='CHANGE_ROLE' khi đổi vai trò người dùng thành công."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    tre_id = test_staff_users["roles"]["TREASURER"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
 
     log = db_session.scalar(
@@ -318,7 +338,9 @@ def test_19_set_user_role_creates_audit_log_record(client, auth_headers_admin, d
 def test_20_set_user_role_audit_log_tracks_old_and_new_values(client, auth_headers_admin, db_session, test_staff_users):
     """AuditLog ghi nhận đầy đủ old_value và new_value của vai trò."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    acc_id = test_staff_users["roles"]["ACCOUNTANT"]
+    tre_id = test_staff_users["roles"]["TREASURER"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
 
     log = db_session.scalar(
@@ -326,15 +348,16 @@ def test_20_set_user_role_audit_log_tracks_old_and_new_values(client, auth_heade
     )
     assert log.old_value["role_code"] == "ACCOUNTANT"
     assert log.new_value["role_code"] == "TREASURER"
-    assert log.old_value["role_id"] == 2
-    assert log.new_value["role_id"] == 3
+    assert log.old_value["role_id"] == acc_id
+    assert log.new_value["role_id"] == tre_id
 
 
 def test_21_set_user_role_audit_log_captures_client_meta(client, auth_headers_admin, db_session, test_staff_users):
     """AuditLog ghi nhận User-Agent khi Admin thực hiện đổi vai trò."""
     user = test_staff_users["accountant"]
+    tre_id = test_staff_users["roles"]["TREASURER"]
     custom_headers = {**auth_headers_admin, "User-Agent": "BlueMoon-AdminPortal/1.0"}
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=custom_headers, json={"role_id": 3})
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=custom_headers, json={"role_id": tre_id})
     assert res.status_code == 200
 
     log = db_session.scalar(
@@ -369,14 +392,15 @@ def test_22_ac31_1_promoted_staff_immediately_accesses_admin_routes(client, auth
 def test_23_ac31_1_demoted_staff_immediately_loses_admin_routes(client, auth_headers_admin, test_staff_users):
     """AC-31.1: Admin phụ sau khi bị giáng quyền xuống Kế toán lập tức bị từ chối truy cập endpoint Admin."""
     user = test_staff_users["secondary_admin"]
+    acc_id = test_staff_users["roles"]["ACCOUNTANT"]
     headers_admin = make_auth_headers(user.id, user.username, "ADMIN")
 
     # Trước khi giáng quyền: gọi endpoint admin-only thành công 200 OK
     res_before = client.get(ROLES_URL, headers=headers_admin)
     assert res_before.status_code == 200
 
-    # Admin thực hiện hạ quyền xuống ACCOUNTANT (role_id=2)
-    res_demote = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 2})
+    # Admin thực hiện hạ quyền xuống ACCOUNTANT
+    res_demote = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": acc_id})
     assert res_demote.status_code == 200
 
     # Ngay request tiếp theo: Token cũ lập tức bị chặn 403 FORBIDDEN do hệ thống nạp role trực tiếp từ CSDL
@@ -486,7 +510,8 @@ def test_34_set_role_zero_role_id_returns_400(client, auth_headers_admin, test_s
 def test_35_prohibit_staff_accountant_to_resident_returns_400(client, auth_headers_admin, test_staff_users):
     """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Kế toán (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["accountant"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 4})
+    res_id = test_staff_users["roles"]["RESIDENT"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": res_id})
     assert res.status_code == 409
     assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
@@ -494,7 +519,8 @@ def test_35_prohibit_staff_accountant_to_resident_returns_400(client, auth_heade
 def test_36_prohibit_staff_treasurer_to_resident_returns_400(client, auth_headers_admin, test_staff_users):
     """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Thủ quỹ (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["treasurer"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 4})
+    res_id = test_staff_users["roles"]["RESIDENT"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": res_id})
     assert res.status_code == 409
     assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
@@ -502,7 +528,8 @@ def test_36_prohibit_staff_treasurer_to_resident_returns_400(client, auth_header
 def test_37_prohibit_staff_secondary_admin_to_resident_returns_400(client, auth_headers_admin, test_staff_users):
     """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Admin phụ (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["secondary_admin"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 4})
+    res_id = test_staff_users["roles"]["RESIDENT"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": res_id})
     assert res.status_code == 409
     assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
@@ -510,7 +537,8 @@ def test_37_prohibit_staff_secondary_admin_to_resident_returns_400(client, auth_
 def test_38_prohibit_resident_to_admin_returns_400(client, auth_headers_admin, test_staff_users):
     """Ràng buộc cô lập: Không được gán vai trò ADMIN cho tài khoản Cư dân (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["resident"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 1})
+    adm_id = test_staff_users["roles"]["ADMIN"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": adm_id})
     assert res.status_code == 409
     assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
@@ -518,7 +546,8 @@ def test_38_prohibit_resident_to_admin_returns_400(client, auth_headers_admin, t
 def test_39_prohibit_resident_to_accountant_returns_400(client, auth_headers_admin, test_staff_users):
     """Ràng buộc cô lập: Không được gán vai trò ACCOUNTANT cho tài khoản Cư dân (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["resident"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 2})
+    acc_id = test_staff_users["roles"]["ACCOUNTANT"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": acc_id})
     assert res.status_code == 409
     assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
@@ -526,7 +555,8 @@ def test_39_prohibit_resident_to_accountant_returns_400(client, auth_headers_adm
 def test_40_prohibit_resident_to_treasurer_returns_400(client, auth_headers_admin, test_staff_users):
     """Ràng buộc cô lập: Không được gán vai trò TREASURER cho tài khoản Cư dân (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["resident"]
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    tre_id = test_staff_users["roles"]["TREASURER"]
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 409
     assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
@@ -832,13 +862,14 @@ def test_71_set_user_role_method_not_allowed_get(client, auth_headers_admin, tes
 def test_72_set_user_role_with_extra_fields_in_payload_succeeds(client, auth_headers_admin, test_staff_users):
     """Payload chứa trường dư thừa ngoài role_id vẫn được xử lý an toàn (200 OK) và cập nhật đúng vai trò."""
     user = test_staff_users["accountant"]
+    tre_id = test_staff_users["roles"]["TREASURER"]
     res = client.put(
         f"{USERS_URL}/{user.id}/role",
         headers=auth_headers_admin,
-        json={"role_id": 3, "hacked": True, "extra_note": "malicious injection"},
+        json={"role_id": tre_id, "hacked": True, "extra_note": "malicious injection"},
     )
     assert res.status_code == 200
-    assert res.json()["role"]["id"] == 3
+    assert res.json()["role"]["id"] == tre_id
 
 
 def test_73_set_user_role_array_payload_returns_400(client, auth_headers_admin, test_staff_users):
@@ -868,26 +899,28 @@ def test_74_set_user_role_empty_raw_body_returns_400(client, auth_headers_admin,
 def test_75_set_user_role_for_inactive_user_preserves_inactive_status(client, auth_headers_admin, db_session, test_staff_users):
     """Đổi vai trò của người dùng đang INACTIVE thì trạng thái is_active=False vẫn được bảo toàn."""
     user = test_staff_users["accountant"]
+    tre_id = test_staff_users["roles"]["TREASURER"]
     user.is_active = False
     db_session.commit()
 
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 3
+    assert data["role"]["id"] == tre_id
     assert data["is_active"] is False
 
 
 def test_76_set_user_role_preserves_must_change_password_flag(client, auth_headers_admin, db_session, test_staff_users):
     """Đổi vai trò của người dùng có flag must_change_password=True thì cờ này vẫn được giữ nguyên."""
     user = test_staff_users["accountant"]
+    tre_id = test_staff_users["roles"]["TREASURER"]
     user.must_change_password = True
     db_session.commit()
 
-    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
+    res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": tre_id})
     assert res.status_code == 200
     data = res.json()
-    assert data["role"]["id"] == 3
+    assert data["role"]["id"] == tre_id
     assert data["must_change_password"] is True
 
 
@@ -895,14 +928,16 @@ def test_77_ac31_1_demoted_admin_cannot_mutate_roles_on_next_request(client, aut
     """AC-31.1: Admin phụ sau khi bị hạ xuống Kế toán lập tức không thể gọi PUT /users/{userId}/role của người khác."""
     sub_admin = test_staff_users["secondary_admin"]
     victim = test_staff_users["accountant"]
+    acc_id = test_staff_users["roles"]["ACCOUNTANT"]
+    tre_id = test_staff_users["roles"]["TREASURER"]
     sub_admin_headers = make_auth_headers(sub_admin.id, sub_admin.username, "ADMIN")
 
     # Trước khi bị hạ: sub_admin có thể đổi role
-    res_can = client.put(f"{USERS_URL}/{victim.id}/role", headers=sub_admin_headers, json={"role_id": 3})
+    res_can = client.put(f"{USERS_URL}/{victim.id}/role", headers=sub_admin_headers, json={"role_id": tre_id})
     assert res_can.status_code == 200
 
-    # Super admin hạ sub_admin xuống ACCOUNTANT (role_id=2)
-    res_demote = client.put(f"{USERS_URL}/{sub_admin.id}/role", headers=auth_headers_admin, json={"role_id": 2})
+    # Super admin hạ sub_admin xuống ACCOUNTANT
+    res_demote = client.put(f"{USERS_URL}/{sub_admin.id}/role", headers=auth_headers_admin, json={"role_id": acc_id})
     assert res_demote.status_code == 200
 
     # Ngay request tiếp theo: sub_admin dùng token cũ gọi PUT /role lập tức bị chặn 403 FORBIDDEN

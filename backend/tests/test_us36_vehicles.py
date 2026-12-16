@@ -20,6 +20,7 @@ from app.core.security import create_access_token, get_password_hash
 from app.models.property import Household
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
+from tests.conftest import IS_POSTGRES_TEST
 
 # [THÊM] Danh sách mã hộ gia đình riêng của suite US-36 để dọn dẹp an toàn khi chạy hồi quy
 US36_HOUSEHOLD_CODES = ("H_US36_01", "H_US36_02", "H_INACTIVE_36")
@@ -56,6 +57,8 @@ def make_headers(
 def clean_vehicle_tables(db_session):
     """Đảm bảo các bảng liên quan sạch sẽ trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         # [SỬA] Chỉ xóa AuditLog của VEHICLE và Household thuộc phạm vi US-36
         # để tránh lỗi khóa ngoại (IntegrityError) với dữ liệu tồn dư của các suite test khác
         db_session.query(AuditLog).filter(AuditLog.entity_type == "VEHICLE").delete(
@@ -319,8 +322,8 @@ class TestListVehicles:
         assert data["items"][0]["plate_number"] == "29A-001"
 
     def test_sorted_by_id_desc(self, client, auth_headers_bqt, sample_household, db_session):
-        v1 = Vehicle(id=10, household_id=sample_household.id, plate_number="29A-10", vehicle_type="CAR")
-        v2 = Vehicle(id=20, household_id=sample_household.id, plate_number="29A-20", vehicle_type="CAR")
+        v1 = Vehicle(household_id=sample_household.id, plate_number="29A-10", vehicle_type="CAR")
+        v2 = Vehicle(household_id=sample_household.id, plate_number="29A-20", vehicle_type="CAR")
         db_session.add_all([v1, v2])
         db_session.commit()
 
@@ -328,8 +331,8 @@ class TestListVehicles:
         assert res.status_code == 200
         items = res.json()["items"]
         assert len(items) == 2
-        assert items[0]["id"] == 20
-        assert items[1]["id"] == 10
+        assert items[0]["id"] == v2.id
+        assert items[1]["id"] == v1.id
 
 
 # ==============================================================================

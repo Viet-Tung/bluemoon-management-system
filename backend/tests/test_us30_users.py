@@ -40,6 +40,11 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import AuditLog, Role, User
+from tests.conftest import IS_POSTGRES_TEST
+
+
+def _role_id(db_session, code: str) -> int:
+    return db_session.scalar(select(Role.id).where(Role.code == code))
 
 USERS_URL = f"{settings.API_V1_STR}/users"
 LOGIN_URL = f"{settings.API_V1_STR}/auth/login"
@@ -103,7 +108,8 @@ def cleanup_users_and_logs(db_session):
             u4.locked_until = None
             u4.must_change_password = False
 
-        db_session.query(AuditLog).delete()
+        if not IS_POSTGRES_TEST:
+            db_session.query(AuditLog).delete()
         db_session.commit()
     except Exception:
         db_session.rollback()
@@ -123,16 +129,16 @@ def auth_headers_accountant(db_session):
 
 @pytest.fixture
 def auth_headers_treasurer(db_session):
-    """Generate auth headers for a persistent treasurer user (Role TREASURER, user_id=5)."""
-    user = db_session.get(User, 5)
+    """Generate auth headers for a persistent treasurer user."""
+    user = db_session.scalar(select(User).where(User.username == "treasurer_test"))
     if not user:
+        tre_role_id = _role_id(db_session, "TREASURER")
         user = User(
-            id=5,
             username="treasurer_test",
             password_hash=HASH_TREASURER,
             full_name="Thủ Quỹ Test",
             email="treasurer@bluemoon.local",
-            role_id=3,
+            role_id=tre_role_id,
             is_active=True,
             must_change_password=False,
         )
@@ -144,7 +150,7 @@ def auth_headers_treasurer(db_session):
         db_session.commit()
 
     token = create_access_token({
-        "sub": "5",
+        "sub": str(user.id),
         "username": "treasurer_test",
         "role": "TREASURER",
         "must_change_password": False,
@@ -421,7 +427,7 @@ def test_create_user_accountant_success(client, auth_headers_admin, db_session):
         "full_name": "Nguyễn Văn Kế Toán",
         "email": "acc_staff@bluemoon.local",
         "phone": "0988776655",
-        "role_id": 2,
+        "role_id": _role_id(db_session, "ACCOUNTANT"),
     }
     res = client.post(USERS_URL, headers=auth_headers_admin, json=payload)
     assert res.status_code == 201
@@ -442,7 +448,7 @@ def test_create_user_treasurer_success(client, auth_headers_admin, db_session):
         "full_name": "Lê Thị Thủ Quỹ",
         "email": "treasurer_staff@bluemoon.local",
         "phone": "0933445566",
-        "role_id": 3,
+        "role_id": _role_id(db_session, "TREASURER"),
     }
     res = client.post(USERS_URL, headers=auth_headers_admin, json=payload)
     assert res.status_code == 201
@@ -459,7 +465,7 @@ def test_create_user_minimal_fields(client, auth_headers_admin, db_session):
     payload = {
         "username": "minimal_user",
         "full_name": "Minimal Staff",
-        "role_id": 2,
+        "role_id": _role_id(db_session, "ACCOUNTANT"),
     }
     res = client.post(USERS_URL, headers=auth_headers_admin, json=payload)
     assert res.status_code == 201
@@ -562,7 +568,8 @@ def test_get_user_resident_by_id(client, auth_headers_admin):
     assert data["id"] == 3
     assert data["username"] == "resident_101"
     assert data["role"]["code"] == "RESIDENT"
-    assert data["household_id"] == 101
+    expected_hh = None if IS_POSTGRES_TEST else 101
+    assert data["household_id"] == expected_hh
 
 
 # =====================================================================
@@ -920,12 +927,12 @@ def test_create_user_nonexistent_role_id(client, auth_headers_admin):
     assert "9999" in data["message"]
 
 
-def test_create_user_forbidden_resident_role(client, auth_headers_admin):
+def test_create_user_forbidden_resident_role(client, auth_headers_admin, db_session):
     """Edge Case: Manual creation of RESIDENT role via endpoint returns 409 ROLE_TYPE_MISMATCH."""
     payload = {
         "username": "resident_manual",
         "full_name": "Cư Dân Tạo Thủ Công",
-        "role_id": 4,  # RESIDENT role id
+        "role_id": _role_id(db_session, "RESIDENT"),  # RESIDENT role id
     }
     res = client.post(USERS_URL, headers=auth_headers_admin, json=payload)
     assert res.status_code == 409

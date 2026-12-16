@@ -28,6 +28,7 @@ from app.models.fee import FeeExemption, FeeRate, FeeType
 from app.models.property import Apartment, ApartmentOccupancy, Household
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
+from tests.conftest import IS_POSTGRES_TEST
 
 US17_HOUSEHOLD_CODES = (
     "HH_US17_FULL",
@@ -69,6 +70,8 @@ US17_APT_CODES = ("APT_US17_101", "APT_US17_102", "APT_US17_103", "APT_US17_104"
 def clean_us17_tables(db_session):
     """Dọn dẹp sạch sẽ dữ liệu của suite test US-17 trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         db_session.query(AuditLog).filter(
             AuditLog.entity_type.in_(("BILLING_PERIOD", "INVOICE", "UTILITY_READING"))
         ).delete(synchronize_session=False)
@@ -142,8 +145,8 @@ def setup_us17_environment(db_session):
     ft_moto = FeeType(code="FEE_US17_MOTO", name="Phí gửi xe máy", fee_group="PARKING", calc_method="PER_VEHICLE", vehicle_type="MOTORBIKE", unit_label="xe", status="ACTIVE")
     ft_car = FeeType(code="FEE_US17_CAR", name="Phí gửi ô tô", fee_group="PARKING", calc_method="PER_VEHICLE", vehicle_type="CAR", unit_label="xe", status="ACTIVE")
     ft_bike = FeeType(code="FEE_US17_BIKE", name="Phí gửi xe đạp", fee_group="PARKING", calc_method="PER_VEHICLE", vehicle_type="BICYCLE", unit_label="xe", status="ACTIVE")
-    ft_elec = FeeType(code="FEE_US17_ELEC", name="Tiền điện", fee_group="ELECTRICITY", calc_method="METERED", is_pass_through=True, unit_label="kWh", status="ACTIVE")
-    ft_water = FeeType(code="FEE_US17_WATER", name="Tiền nước", fee_group="WATER", calc_method="METERED", is_pass_through=True, unit_label="m³", status="ACTIVE")
+    ft_elec = FeeType(code="FEE_US17_ELEC", name="Tiền điện", fee_group="UTILITY", calc_method="METERED", is_pass_through=True, unit_label="kWh", status="ACTIVE")
+    ft_water = FeeType(code="FEE_US17_WATER", name="Tiền nước", fee_group="UTILITY", calc_method="METERED", is_pass_through=True, unit_label="m³", status="ACTIVE")
     ft_fixed = FeeType(code="FEE_US17_FIXED", name="Phí an ninh trật tự", fee_group="OTHER", calc_method="PER_HOUSEHOLD", unit_label="hộ", status="ACTIVE")
 
     all_fees = [ft_mgt, ft_moto, ft_car, ft_bike, ft_elec, ft_water, ft_fixed]

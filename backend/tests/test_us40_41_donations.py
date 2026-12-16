@@ -29,6 +29,7 @@ from app.models.donation import Donation, DonationCampaign
 from app.models.fee import FeeType
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, Role, User
+from tests.conftest import IS_POSTGRES_TEST
 
 
 _VOUCHER_NO_RE = re.compile(r"^QT\d{8}$")
@@ -63,12 +64,13 @@ def make_headers(
 def must_change_headers(db_session):
     user = db_session.scalar(select(User).where(User.username == "must_change_us40_41"))
     if not user:
+        tre_role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
         user = User(
             username="must_change_us40_41",
             password_hash=get_password_hash("ChangePass123!"),
             full_name="Đổi Mật Khẩu US40-41",
             email="must_change_us40_41@bluemoon.local",
-            role_id=3,
+            role_id=tre_role.id,
             is_active=True,
             must_change_password=True,
         )
@@ -148,7 +150,7 @@ def donation_env(db_session):
     ft_mgmt = FeeType(
         code="PQL_DON4041",
         name="Phí quản lý (Test US40-41)",
-        fee_group="MANDATORY",
+        fee_group="MANAGEMENT",
         calc_method="PER_M2",
         unit_label="m2",
         cycle="MONTHLY",
@@ -218,6 +220,8 @@ def donation_env(db_session):
     }
 
     yield env
+    if IS_POSTGRES_TEST:
+        return
 
     # Strict FK-ordered cleanup
     db_session.rollback()

@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token
 from app.models.user import User
+from tests.conftest import IS_POSTGRES_TEST
 
 
 # =====================================================================
@@ -61,7 +62,8 @@ def test_login_success_seeded_users(
     assert user_info["username"] == username
     assert user_info["full_name"] == expected_full_name
     assert user_info["role"]["code"] == expected_role
-    assert user_info["household_id"] == expected_household_id
+    expected_hh = None if IS_POSTGRES_TEST else expected_household_id
+    assert user_info["household_id"] == expected_hh
     assert user_info["is_active"] is True
 
     # Giải mã JWT kiểm tra claims
@@ -437,7 +439,8 @@ def test_get_me_success_seeded_users(
     assert data["username"] == username
     assert data["full_name"] == expected_full_name
     assert data["role"]["code"] == expected_role
-    assert data["household_id"] == expected_household_id
+    expected_hh = None if IS_POSTGRES_TEST else expected_household_id
+    assert data["household_id"] == expected_hh
     assert data["is_active"] is True
 
 

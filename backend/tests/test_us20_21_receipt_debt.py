@@ -27,6 +27,7 @@ from app.models.payment import Payment, PaymentAllocation
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, Role, User
 from app.services.receipt_pdf import amount_to_vietnamese_words
+from tests.conftest import IS_POSTGRES_TEST
 
 
 # ==============================================================================
@@ -62,12 +63,13 @@ def _with_idem(headers: dict, key: str | None = None) -> dict:
 def must_change_headers(db_session):
     user = db_session.scalar(select(User).where(User.username == "must_change_us20_21"))
     if not user:
+        tre_role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
         user = User(
             username="must_change_us20_21",
             password_hash=get_password_hash("ChangePass123!"),
             full_name="Đổi Mật Khẩu US20-21",
             email="must_change_us20_21@bluemoon.local",
-            role_id=3,
+            role_id=tre_role.id,
             is_active=True,
             must_change_password=True,
         )
@@ -91,7 +93,7 @@ def receipt_debt_env(db_session):
     ft_mgmt = FeeType(
         code="PQL_RPT2021",
         name="Phí quản lý (Test US20-21)",
-        fee_group="MANDATORY",
+        fee_group="MANAGEMENT",
         calc_method="PER_M2",
         unit_label="m2",
         cycle="MONTHLY",
@@ -101,7 +103,7 @@ def receipt_debt_env(db_session):
     ft_park = FeeType(
         code="PGX_RPT2021",
         name="Phí gửi xe (Test US20-21)",
-        fee_group="MANDATORY",
+        fee_group="PARKING",
         calc_method="PER_VEHICLE",
         vehicle_type="MOTORBIKE",
         unit_label="xe",
@@ -344,6 +346,8 @@ def receipt_debt_env(db_session):
     yield env
 
     # Strict FK-ordered cleanup
+    if IS_POSTGRES_TEST:
+        return
     db_session.rollback()
     all_hh_ids = [hh1.id, hh2.id, hh3.id] + env["extra_hh_ids"]
     all_apt_ids = [apt1.id, apt2.id, apt3.id] + env["extra_apt_ids"]

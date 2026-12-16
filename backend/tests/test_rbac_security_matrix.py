@@ -171,6 +171,14 @@ def test_five_role_rbac_matrix_enforced_with_audit_across_all_128_operations(cli
 
     # 2. Tối thiểu 1 vai trò ĐƯỢC PHÉP vượt qua lớp bảo vệ JWT/RBAC và Pydantic (không trả 401/403/422)
     sample_allowed_role = sorted(allowed)[0]
+    if sample_allowed_role == "RESIDENT":
+        res_user = db_session.scalar(select(User).where(User.id == 3))
+        if res_user is not None and res_user.household_id is None:
+            hh = Household(household_code="HO-RBAC-RES", status="ACTIVE", contact_phone="0901000003")
+            db_session.add(hh)
+            db_session.flush()
+            res_user.household_id = hh.id
+            db_session.commit()
     ok_res = _send_op(client, method, path_tmpl, headers=_headers_for_role(sample_allowed_role))
     assert ok_res.status_code not in (401, 403, 422), (
         f"Allowed role={sample_allowed_role} bị chặn tại {method.upper()} {path_tmpl}: "

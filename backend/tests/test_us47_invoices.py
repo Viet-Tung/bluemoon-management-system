@@ -24,6 +24,7 @@ from app.models.fee import FeeExemption, FeeRate, FeeType
 from app.models.property import Apartment, ApartmentOccupancy, Household
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
+from tests.conftest import IS_POSTGRES_TEST
 
 US47_HOUSEHOLD_CODES = (
     "HH_US47_FULL",
@@ -63,6 +64,8 @@ US47_APT_CODES = ("APT_US47_101", "APT_US47_102", "APT_US47_103")
 def clean_us47_tables(db_session):
     """Dọn dẹp sạch sẽ dữ liệu của suite test US-47 trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         db_session.query(AuditLog).filter(
             AuditLog.entity_type.in_(("BILLING_PERIOD", "INVOICE", "UTILITY_READING"))
         ).delete(synchronize_session=False)
@@ -135,8 +138,8 @@ def setup_us47_environment(client, auth_headers_accountant, db_session):
     ft_mgt = FeeType(code="FEE_US47_MGT", name="Phí quản lý", fee_group="MANAGEMENT", calc_method="PER_M2", unit_label="m²", status="ACTIVE")
     ft_moto = FeeType(code="FEE_US47_MOTO", name="Phí gửi xe máy", fee_group="PARKING", calc_method="PER_VEHICLE", vehicle_type="MOTORBIKE", unit_label="xe", status="ACTIVE")
     ft_car = FeeType(code="FEE_US47_CAR", name="Phí gửi ô tô", fee_group="PARKING", calc_method="PER_VEHICLE", vehicle_type="CAR", unit_label="xe", status="ACTIVE")
-    ft_elec = FeeType(code="FEE_US47_ELEC", name="Tiền điện", fee_group="ELECTRICITY", calc_method="METERED", is_pass_through=True, unit_label="kWh", status="ACTIVE")
-    ft_water = FeeType(code="FEE_US47_WATER", name="Tiền nước", fee_group="WATER", calc_method="METERED", is_pass_through=True, unit_label="m³", status="ACTIVE")
+    ft_elec = FeeType(code="FEE_US47_ELEC", name="Tiền điện", fee_group="UTILITY", calc_method="METERED", is_pass_through=True, unit_label="kWh", status="ACTIVE")
+    ft_water = FeeType(code="FEE_US47_WATER", name="Tiền nước", fee_group="UTILITY", calc_method="METERED", is_pass_through=True, unit_label="m³", status="ACTIVE")
     ft_fixed = FeeType(code="FEE_US47_FIXED", name="Phí an ninh", fee_group="OTHER", calc_method="PER_HOUSEHOLD", unit_label="hộ", status="ACTIVE")
     db_session.add_all([ft_mgt, ft_moto, ft_car, ft_elec, ft_water, ft_fixed])
     db_session.flush()

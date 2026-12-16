@@ -18,6 +18,7 @@ from app.models.property import Apartment, ApartmentOccupancy, Household, Reside
 from app.models.residency import ResidencyEvent, TemporaryAbsence, TemporaryResidence
 from app.models.user import AuditLog, User
 from app.models.utility import UtilityBill, UtilityPayment, UtilityPaymentAllocation
+from tests.conftest import IS_POSTGRES_TEST
 
 
 def _token_headers(user: User, role_code: str) -> dict[str, str]:
@@ -42,8 +43,8 @@ def _seed_sprint4_world(db_session):
     db_session.add_all([apt1, apt2])
     db_session.flush()
 
-    hh1 = Household(id=101, household_code="HH-S4-101", contact_phone="0911000101", status="ACTIVE")
-    hh2 = Household(id=102, household_code="HH-S4-102", contact_phone="0911000102", status="ACTIVE")
+    hh1 = Household(household_code="HH-S4-101", contact_phone="0911000101", status="ACTIVE")
+    hh2 = Household(household_code="HH-S4-102", contact_phone="0911000102", status="ACTIVE")
     db_session.add_all([hh1, hh2])
     db_session.flush()
 
@@ -141,6 +142,13 @@ def _seed_sprint4_world(db_session):
             reason="Chuyển đi kỳ báo cáo",
         ),
     ])
+
+    u3 = db_session.get(User, 3)
+    if u3:
+        u3.household_id = hh1.id
+    u4 = db_session.get(User, 4)
+    if u4:
+        u4.household_id = hh2.id
 
     db_session.add(
         ProfileChangeRequest(
@@ -308,10 +316,21 @@ def _seed_sprint4_world(db_session):
         billing_month=month_cur,
         consumption=Decimal("100"),
         amount=Decimal("200000"),
-        paid_amount=Decimal("200000"),
-        status="PAID",
+        paid_amount=Decimal("0") if IS_POSTGRES_TEST else Decimal("200000"),
+        status="UNPAID" if IS_POSTGRES_TEST else "PAID",
     )
-    db_session.add(ub1)
+    ub2_cancel = UtilityBill(
+        household_id=hh2.id,
+        provider_id=prov.id,
+        fee_type_id=ft_elec.id,
+        service_type="ELECTRIC",
+        billing_month=month_cur,
+        consumption=Decimal("75"),
+        amount=Decimal("150000"),
+        paid_amount=Decimal("0"),
+        status="UNPAID",
+    )
+    db_session.add_all([ub1, ub2_cancel])
     db_session.flush()
 
     up1 = UtilityPayment(
@@ -336,15 +355,25 @@ def _seed_sprint4_world(db_session):
         amount=Decimal("150000"),
         method="CASH",
         collected_by=6,
-        status="CANCELLED",
-        cancel_reason="Hủy thử",
-        cancelled_by=2,
-        cancelled_at=now_utc,
+        status="VALID" if IS_POSTGRES_TEST else "CANCELLED",
+        cancel_reason=None if IS_POSTGRES_TEST else "Hủy thử",
+        cancelled_by=None if IS_POSTGRES_TEST else 2,
+        cancelled_at=None if IS_POSTGRES_TEST else now_utc,
         print_count=0,
     )
     db_session.add_all([up1, up2_cancel])
     db_session.flush()
-    db_session.add(UtilityPaymentAllocation(utility_payment_id=up1.id, utility_bill_id=ub1.id, amount=Decimal("200000")))
+    db_session.add_all([
+        UtilityPaymentAllocation(utility_payment_id=up1.id, utility_bill_id=ub1.id, amount=Decimal("200000")),
+        UtilityPaymentAllocation(utility_payment_id=up2_cancel.id, utility_bill_id=ub2_cancel.id, amount=Decimal("150000")),
+    ])
+    db_session.flush()
+    if IS_POSTGRES_TEST:
+        up2_cancel.status = "CANCELLED"
+        up2_cancel.cancel_reason = "Hủy thử"
+        up2_cancel.cancelled_by = 2
+        up2_cancel.cancelled_at = now_utc
+        db_session.flush()
 
     # Donations stream
     camp = DonationCampaign(
@@ -608,7 +637,7 @@ class TestResidentPortalFinanceSprint4:
         )
         assert r_up.status_code == 201
         assert r_up.json()["file_name"] == "cmnd.png"
-        assert "/uploads/evidence/hh_101/" in r_up.json()["file_url"]
+        assert f"/uploads/evidence/hh_{env['hh1'].id}/" in r_up.json()["file_url"]
 
         r_bad_up = client.post(
             "/api/v1/portal/change-requests/evidence",

@@ -28,6 +28,7 @@ from app.models.fee import FeeExemption, FeeRate, FeeType
 from app.models.property import Apartment, ApartmentOccupancy, Household
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
+from tests.conftest import IS_POSTGRES_TEST
 
 US37_HOUSEHOLD_CODES = ("HH_US37_01", "HH_US37_02", "HH_US37_03", "HH_US37_NO_VEHICLE")
 US37_FEE_CODES = ("FEE_US37_MOTO", "FEE_US37_MOTO_EXTRA", "FEE_US37_CAR", "FEE_US37_BIKE", "FEE_US37_MGT")
@@ -52,6 +53,8 @@ US37_APT_CODES = ("APT_US37_101", "APT_US37_102", "APT_US37_103")
 def clean_us37_tables(db_session):
     """Dọn dẹp sạch sẽ dữ liệu của suite test US-37 trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         db_session.query(AuditLog).filter(
             AuditLog.entity_type.in_(("BILLING_PERIOD", "INVOICE"))
         ).delete(synchronize_session=False)

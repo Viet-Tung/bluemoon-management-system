@@ -31,7 +31,7 @@ class TestValidatorsUnit:
         assert clean_optional_str("  Hộ 101  ") == "Hộ 101"
 
         assert normalize_vietnamese_text("Đặng Hoàng Đại") == "dang hoang dai"
-        assert normalize_vietnamese_text("   Nguyễn Thanh Hải  ") == "nguyen thanh hai"
+        assert normalize_vietnamese_text("   Nguyễn Văn Nam  ") == "nguyen van nam"
 
         assert canonical_plate(None) is None
         assert canonical_plate("   ") is None

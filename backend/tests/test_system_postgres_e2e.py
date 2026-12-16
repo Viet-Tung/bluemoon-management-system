@@ -41,7 +41,28 @@ def _find_free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _write_pg_tool_wrappers(bin_dir: Path, container_name: str, host_backup_dir: Path) -> dict[str, str]:
+def _read_root_dotenv() -> dict[str, str]:
+    """Đọc biến POSTGRES_* từ .env ở thư mục gốc nếu tồn tại."""
+    env_path = _REPO_ROOT / ".env"
+    values: dict[str, str] = {}
+    if not env_path.exists():
+        return values
+    for raw in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        values[k.strip()] = v.strip().strip('"').strip("'")
+    return values
+
+
+def _write_pg_tool_wrappers(
+    bin_dir: Path,
+    container_name: str,
+    host_backup_dir: Path,
+    *,
+    has_backups_mount: bool = False,
+) -> dict[str, str]:
     """Tạo wrapper đa nền tảng chuyển tiếp lệnh pg_dump/pg_restore/createdb/psql vào container Docker."""
     bridge_py = bin_dir / "pg_docker_bridge.py"
     bridge_py.write_text(
@@ -49,14 +70,24 @@ def _write_pg_tool_wrappers(bin_dir: Path, container_name: str, host_backup_dir:
 from pathlib import Path
 import subprocess
 import sys
+import uuid
 
 tool = sys.argv[1]
 args = sys.argv[2:]
 container = os.environ["SYS_PG_CONTAINER"]
-host_bdir = os.path.normcase(str(Path(os.environ["SYS_PG_BACKUP_DIR"]).resolve()))
+host_root = Path(os.environ["SYS_PG_BACKUP_DIR"]).resolve()
+host_bdir = os.path.normcase(str(host_root))
+has_mount = os.environ.get("SYS_PG_HAS_MOUNT", "0") == "1"
 
 translated = []
-skip_host_port = False
+copy_out = None
+container_tmp_files = []
+tag = uuid.uuid4().hex[:8]
+
+def _is_under_backup_dir(path_str: str) -> bool:
+    norm = os.path.normcase(path_str)
+    return norm.startswith(host_bdir)
+
 i = 0
 while i < len(args):
     a = args[i]
@@ -67,10 +98,22 @@ while i < len(args):
         translated.append(a)
         i += 1
         continue
-    norm = os.path.normcase(a)
-    if norm.startswith(host_bdir):
-        rel = Path(a).resolve().relative_to(Path(os.environ["SYS_PG_BACKUP_DIR"]).resolve())
-        translated.append("/backups/" + rel.as_posix())
+    if _is_under_backup_dir(a):
+        host_p = Path(a).resolve()
+        rel = host_p.relative_to(host_root)
+        if has_mount:
+            translated.append("/backups/" + rel.as_posix())
+        else:
+            c_path = f"/tmp/sys_pg_{tag}_{rel.name}"
+            container_tmp_files.append(c_path)
+            if tool == "pg_dump":
+                copy_out = (c_path, host_p)
+            elif host_p.exists():
+                cp_in = subprocess.run(["docker", "cp", str(host_p), f"{container}:{c_path}"], capture_output=True, text=True)
+                if cp_in.returncode != 0:
+                    sys.stderr.write(cp_in.stderr)
+                    sys.exit(cp_in.returncode)
+            translated.append(c_path)
     else:
         translated.append(a)
     i += 1
@@ -80,8 +123,19 @@ if os.environ.get("PGPASSWORD"):
     cmd.extend(["-e", f"PGPASSWORD={os.environ['PGPASSWORD']}"])
 cmd.extend([container, tool, "-h", "127.0.0.1", "-p", "5432", *translated])
 
-proc = subprocess.run(cmd)
-sys.exit(proc.returncode)
+try:
+    proc = subprocess.run(cmd)
+    if proc.returncode == 0 and copy_out is not None:
+        c_src, h_dst = copy_out
+        h_dst.parent.mkdir(parents=True, exist_ok=True)
+        cp_out = subprocess.run(["docker", "cp", f"{container}:{c_src}", str(h_dst)], capture_output=True, text=True)
+        if cp_out.returncode != 0:
+            sys.stderr.write(cp_out.stderr)
+            sys.exit(cp_out.returncode)
+    sys.exit(proc.returncode)
+finally:
+    if container_tmp_files:
+        subprocess.run(["docker", "exec", container, "rm", "-f", *container_tmp_files], capture_output=True)
 ''',
         encoding="utf-8",
     )
@@ -107,18 +161,13 @@ sys.exit(proc.returncode)
 
 @pytest.fixture(scope="module")
 def live_system_env():
-    """Khởi chạy Docker PostgreSQL 16 (nạp từ 01_schema.sql) + Uvicorn thật trên port riêng."""
+    """Sử dụng container compose `bluemoon-postgres` nếu đang chạy (hoặc tạo container PG16 tạm) + Uvicorn thật."""
     docker_chk = subprocess.run(["docker", "info"], capture_output=True, text=True)
     if docker_chk.returncode != 0:
         pytest.fail(f"Docker daemon is not available for Tier 4 system tests: {docker_chk.stderr}")
 
     uid = uuid.uuid4().hex[:8]
-    container_name = f"bluemoon-sys-pg-{uid}"
-    pg_port = _find_free_port()
     http_port = _find_free_port()
-    pg_user = "bluemoon_sys"
-    pg_pass = "SysTestPass123!"
-    pg_db = "bluemoon_sys_db"
 
     tmp_root = Path(tempfile.mkdtemp(prefix=f"bluemoon_sys_{uid}_"))
     backups_dir = tmp_root / "backups"
@@ -128,24 +177,51 @@ def live_system_env():
     uploads_dir.mkdir(parents=True, exist_ok=True)
     bin_dir.mkdir(parents=True, exist_ok=True)
 
-    run_pg = subprocess.run(
-        [
-            "docker", "run", "-d", "--rm",
-            "--name", container_name,
-            "-e", f"POSTGRES_USER={pg_user}",
-            "-e", f"POSTGRES_PASSWORD={pg_pass}",
-            "-e", f"POSTGRES_DB={pg_db}",
-            "-p", f"127.0.0.1:{pg_port}:5432",
-            "-v", f"{backups_dir.resolve()}:/backups",
-            "postgres:16",
-            "-c", "max_connections=120",
-        ],
+    compose_probe = subprocess.run(
+        ["docker", "inspect", "-f", "{{.State.Running}}", "bluemoon-postgres"],
         capture_output=True,
         text=True,
     )
-    if run_pg.returncode != 0:
-        shutil.rmtree(tmp_root, ignore_errors=True)
-        pytest.fail(f"Failed to start postgres:16 container: {run_pg.stderr}")
+    use_compose_pg = compose_probe.returncode == 0 and compose_probe.stdout.strip().lower() == "true"
+
+    pre_existing_restored: set[str] = set()
+    if use_compose_pg:
+        dotenv_vars = _read_root_dotenv()
+        container_name = "bluemoon-postgres"
+        pg_port = 5432
+        pg_user = dotenv_vars.get("POSTGRES_USER") or os.getenv("POSTGRES_USER", "bluemoon")
+        pg_pass = dotenv_vars.get("POSTGRES_PASSWORD") or os.getenv("POSTGRES_PASSWORD", "bluemoon123")
+        pg_db = f"bluemoon_sys_{uid}"
+        admin_dsn = f"postgresql://{pg_user}:{pg_pass}@127.0.0.1:{pg_port}/postgres"
+        with psycopg.connect(admin_dsn, autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT datname FROM pg_database WHERE datname LIKE 'bluemoon_restored_%'")
+                pre_existing_restored = {row[0] for row in cur.fetchall()}
+                cur.execute(f'CREATE DATABASE "{pg_db}" TEMPLATE template0')
+    else:
+        container_name = f"bluemoon-sys-pg-{uid}"
+        pg_port = _find_free_port()
+        pg_user = "bluemoon_sys"
+        pg_pass = "SysTestPass123!"
+        pg_db = "bluemoon_sys_db"
+        run_pg = subprocess.run(
+            [
+                "docker", "run", "-d", "--rm",
+                "--name", container_name,
+                "-e", f"POSTGRES_USER={pg_user}",
+                "-e", f"POSTGRES_PASSWORD={pg_pass}",
+                "-e", f"POSTGRES_DB={pg_db}",
+                "-p", f"127.0.0.1:{pg_port}:5432",
+                "-v", f"{backups_dir.resolve()}:/backups",
+                "postgres:16",
+                "-c", "max_connections=120",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if run_pg.returncode != 0:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+            pytest.fail(f"Failed to start postgres:16 container: {run_pg.stderr}")
 
     uvicorn_proc = None
     try:
@@ -197,7 +273,12 @@ def live_system_env():
                         (uname, phash, fname, mail, rcode),
                     )
 
-        tool_paths = _write_pg_tool_wrappers(bin_dir, container_name, backups_dir)
+        tool_paths = _write_pg_tool_wrappers(
+            bin_dir,
+            container_name,
+            backups_dir,
+            has_backups_mount=(not use_compose_pg),
+        )
         env = os.environ.copy()
         env.update({
             "DATABASE_URL": sa_dsn,
@@ -209,6 +290,7 @@ def live_system_env():
             "PSQL_PATH": tool_paths["psql"],
             "SYS_PG_CONTAINER": container_name,
             "SYS_PG_BACKUP_DIR": str(backups_dir.resolve()),
+            "SYS_PG_HAS_MOUNT": "0" if use_compose_pg else "1",
             "APP_ENV": "system_test",
             "DEBUG": "False",
             "PYTHONUNBUFFERED": "1",
@@ -259,7 +341,23 @@ def live_system_env():
                 uvicorn_proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 uvicorn_proc.kill()
-        subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, text=True)
+        if use_compose_pg:
+            admin_dsn = f"postgresql://{pg_user}:{pg_pass}@127.0.0.1:{pg_port}/postgres"
+            try:
+                with psycopg.connect(admin_dsn, autocommit=True) as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT datname FROM pg_database WHERE datname LIKE 'bluemoon_restored_%'")
+                        new_restored = [row[0] for row in cur.fetchall() if row[0] not in pre_existing_restored]
+                        for target_db in [pg_db, *new_restored]:
+                            cur.execute(
+                                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()",
+                                (target_db,),
+                            )
+                            cur.execute(f'DROP DATABASE IF EXISTS "{target_db}"')
+            except Exception:
+                pass
+        else:
+            subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, text=True)
         shutil.rmtree(tmp_root, ignore_errors=True)
 
 

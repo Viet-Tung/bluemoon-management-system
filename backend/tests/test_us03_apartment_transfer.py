@@ -12,7 +12,7 @@ from app.core.security import get_password_hash
 from app.models.billing import BillingPeriod, HouseholdCreditLedger, Invoice, InvoiceItem
 from app.models.fee import FeeType, ServiceProvider
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
-from app.models.user import AuditLog, User
+from app.models.user import AuditLog, Role, User
 from app.models.utility import UtilitySubscription
 
 
@@ -29,9 +29,10 @@ def _seed_transfer_source(db_session, suffix: str = "1", debt: int = 0, credit: 
         gender="NAM", cccd=f"001080{cccd_tail}", permanent_address="Hà Nội",
         relationship_to_head="CHỦ HỘ", is_head=True, residence_status="THUONG_TRU",
     )
+    res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
     old_user = User(
         username=f"old_{suffix.lower()}", password_hash=get_password_hash("OldPass123!"),
-        full_name="Chủ Cũ", role_id=4, household_id=hh.id, is_active=True, must_change_password=False,
+        full_name="Chủ Cũ", role_id=res_role.id, household_id=hh.id, is_active=True, must_change_password=False,
     )
     db_session.add_all([occ, head, old_user])
 
@@ -96,7 +97,7 @@ class TestApartmentTransferOneStepUS03:
     def test_transfer_one_step_happy_path_closes_old_opens_new_and_logs_audit(self, client, db_session, auth_headers_bqt):
         apt, hh, occ, head, old_user = _seed_transfer_source(db_session, suffix="OK01")
         prov = ServiceProvider(name="FPT", service_type="INTERNET", is_active=True)
-        fee = FeeType(code="FPT_T", name="FPT T", fee_group="UTILITY", calc_method="PER_HOUSEHOLD", unit_label="tháng", is_pass_through=True, is_mandatory=False, status="ACTIVE")
+        fee = FeeType(code="FPT_T", name="FPT T", fee_group="UTILITY", calc_method="PER_HOUSEHOLD", unit_label="tháng", is_pass_through=True, is_mandatory=True, status="ACTIVE")
         db_session.add_all([prov, fee])
         db_session.flush()
         sub = UtilitySubscription(household_id=hh.id, provider_id=prov.id, fee_type_id=fee.id, monthly_fee=Decimal("180000"), effective_from=date(2026, 1, 1), status="ACTIVE")

@@ -18,7 +18,8 @@ Specifications & Invariants (SSOT):
 from datetime import datetime, timezone
 import pytest
 from app.core.security import create_access_token
-from app.models.user import AuditLog, BackupJob, User
+from app.models.user import AuditLog, BackupJob, Role, User
+from tests.conftest import IS_POSTGRES_TEST
 
 
 # ============================================================================
@@ -58,21 +59,22 @@ def accountant_headers():
 @pytest.fixture
 def treasurer_headers(db_session):
     """Seed treasurer user in db and generate auth headers."""
-    treasurer = db_session.query(User).filter(User.id == 5).first()
+    treasurer = db_session.query(User).filter(User.username == "treasurer_test").first()
     if not treasurer:
+        tre_role = db_session.query(Role).filter(Role.code == "TREASURER").first()
         treasurer = User(
             id=5,
             username="treasurer_test",
             password_hash="hashed_pw_treasurer",
             full_name="Thủ Quỹ Test",
             email="treasurer@bluemoon.local",
-            role_id=3,
+            role_id=tre_role.id if tre_role else 3,
             is_active=True,
             must_change_password=False
         )
         db_session.add(treasurer)
         db_session.commit()
-    return make_auth_headers(sub="5", username="treasurer_test", role="TREASURER")
+    return make_auth_headers(sub=str(treasurer.id), username=treasurer.username, role="TREASURER")
 
 
 @pytest.fixture
@@ -285,8 +287,9 @@ def test_post_backup_forbidden_when_must_change_password(client, admin_must_chan
 
 def test_post_backup_forbidden_records_audit_log_access_denied(client, resident_headers, db_session):
     """Theo SSOT (Chương 1.2 & 1.3), mọi vi phạm 403 phải tự động ghi nhận Audit Log ACCESS_DENIED."""
-    db_session.query(AuditLog).delete()
-    db_session.commit()
+    if not IS_POSTGRES_TEST:
+        db_session.query(AuditLog).delete()
+        db_session.commit()
 
     response = client.post("/api/v1/system/backups", headers=resident_headers)
     assert response.status_code == 403
@@ -524,8 +527,9 @@ def test_get_backups_forbidden_when_must_change_password(client, admin_must_chan
 
 def test_get_backups_forbidden_records_audit_log_access_denied(client, resident_headers, db_session):
     """GET bị 403 phải tự động ghi nhận Audit Log ACCESS_DENIED."""
-    db_session.query(AuditLog).delete()
-    db_session.commit()
+    if not IS_POSTGRES_TEST:
+        db_session.query(AuditLog).delete()
+        db_session.commit()
 
     response = client.get("/api/v1/system/backups", headers=resident_headers)
     assert response.status_code == 403

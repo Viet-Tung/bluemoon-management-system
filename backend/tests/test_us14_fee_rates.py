@@ -14,6 +14,7 @@ from sqlalchemy import select  # [SỬA] Bỏ import thừa func
 from app.core.security import create_access_token, get_password_hash
 from app.models.fee import FeeRate, FeeType
 from app.models.user import AuditLog, User  # [SỬA] Bỏ import thừa Role
+from tests.conftest import IS_POSTGRES_TEST
 
 
 # ==============================================================================
@@ -35,6 +36,8 @@ from app.models.user import AuditLog, User  # [SỬA] Bỏ import thừa Role
 def clean_fee_tables(db_session):
     """Đảm bảo bảng fee_rates, fee_types và audit_logs sạch sẽ trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         db_session.query(AuditLog).delete()
         db_session.query(FeeRate).delete()
         db_session.query(FeeType).delete()

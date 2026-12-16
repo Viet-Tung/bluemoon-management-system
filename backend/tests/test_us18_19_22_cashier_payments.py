@@ -29,6 +29,7 @@ from app.models.fee import FeeRate, FeeType, ProviderSettlement, ServiceProvider
 from app.models.payment import Payment, PaymentAllocation
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, Role, User
+from tests.conftest import IS_POSTGRES_TEST
 
 
 _RECEIPT_NO_RE = re.compile(r"^BL\d{8}$")
@@ -96,12 +97,13 @@ def treasurer_headers(treasurer_user):
 def must_change_headers(db_session):
     user = db_session.scalar(select(User).where(User.username == "must_change_cashier_test"))
     if not user:
+        tre_role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
         user = User(
             username="must_change_cashier_test",
             password_hash=get_password_hash("ChangePass123!"),
             full_name="Đổi Mật Khẩu Cashier",
             email="must_change_cashier@bluemoon.local",
-            role_id=3,
+            role_id=tre_role.id,
             is_active=True,
             must_change_password=True,
         )
@@ -134,7 +136,7 @@ def cashier_env(db_session):
     ft_mgmt = FeeType(
         code="PQL_CSH_T",
         name="Phí quản lý (Cashier Test)",
-        fee_group="MANDATORY",
+        fee_group="MANAGEMENT",
         calc_method="PER_M2",
         unit_label="m2",
         cycle="MONTHLY",
@@ -144,7 +146,7 @@ def cashier_env(db_session):
     ft_park = FeeType(
         code="PGX_CSH_T",
         name="Phí gửi xe (Cashier Test)",
-        fee_group="MANDATORY",
+        fee_group="PARKING",
         calc_method="PER_VEHICLE",
         vehicle_type="MOTORBIKE",
         unit_label="xe",
@@ -154,13 +156,13 @@ def cashier_env(db_session):
     )
     ft_elec = FeeType(
         code="DIEN_CSH_T",
-        name="Tiền điện thu hộ (Cashier Test)",
-        fee_group="MANDATORY",
+        name="Phí dịch vụ điện chung (Cashier Test)",
+        fee_group="UTILITY",
         calc_method="METERED",
         unit_label="kWh",
         cycle="MONTHLY",
-        is_pass_through=True,
-        provider_id=prov_elec.id,
+        is_mandatory=True,
+        is_pass_through=False,
         status="ACTIVE",
     )
     db_session.add_all([ft_mgmt, ft_park, ft_elec])
@@ -408,6 +410,8 @@ def cashier_env(db_session):
     }
 
     yield env
+    if IS_POSTGRES_TEST:
+        return
 
     # Strict FK-ordered cleanup so shared test DB stays completely clean
     db_session.rollback()

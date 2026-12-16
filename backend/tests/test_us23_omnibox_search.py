@@ -2,7 +2,7 @@
 Kiểm thử US-23: Công cụ Tìm kiếm đa tiêu chí (Omnibox) theo BQT & ACCOUNTANT (NFR-011, AC-23.4/23.5).
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 import time
 import pytest
 
@@ -14,40 +14,41 @@ from app.schemas.search import SearchEntityType
 
 @pytest.fixture(autouse=True)
 def setup_us23_data(db_session):
-    apt1 = Apartment(id=101, code="APT_US23_101", address="Tầng 1, P101", floor=1, area_m2=85.5, status="ACTIVE")
-    apt2 = Apartment(id=102, code="APT_US23_102", address="Tầng 2, P102", floor=2, area_m2=60.0, status="ACTIVE")
-    apt_vacant = Apartment(id=103, code="APT_US23_VACANT", address="Tầng 3, P103", floor=3, area_m2=100.0, status="ACTIVE")
-    apt_special = Apartment(id=104, code="APT_US23_X01", address="Tầng 4, P104", floor=4, area_m2=75.0, status="ACTIVE")
-    db_session.add_all([apt1, apt2, apt_vacant, apt_special])
+    apt1 = Apartment(code="APT_US23_101", address="Tầng 1, P101", floor=1, area_m2=85.5, status="ACTIVE")
+    apt2 = Apartment(code="APT_US23_102", address="Tầng 2, P102", floor=2, area_m2=60.0, status="ACTIVE")
+    apt_vacant = Apartment(code="APT_US23_VACANT", address="Tầng 3, P103", floor=3, area_m2=100.0, status="ACTIVE")
+    apt_special = Apartment(code="APT_US23_X01", address="Tầng 4, P104", floor=4, area_m2=75.0, status="ACTIVE")
 
-    hh1 = Household(id=101, household_code="HH_US23_001", contact_phone="0911223344", status="ACTIVE")
-    hh2 = Household(id=102, household_code="HH_US23_002", contact_phone="0988776655", status="ACTIVE")
-    hh_inactive = Household(id=103, household_code="HH_US23_INACTIVE", contact_phone="0933445566", status="INACTIVE")
-    hh_wildcard = Household(id=104, household_code="HH_US23X001", contact_phone="0977889900", status="ACTIVE")
-    db_session.add_all([hh1, hh2, hh_inactive, hh_wildcard])
+    hh1 = Household(household_code="HH_US23_001", contact_phone="0911223344", status="ACTIVE")
+    hh2 = Household(household_code="HH_US23_002", contact_phone="0988776655", status="ACTIVE")
+    hh_inactive = Household(household_code="HH_US23_INACTIVE", contact_phone="0933445566", status="INACTIVE")
+    hh_wildcard = Household(household_code="HH_US23X001", contact_phone="0977889900", status="ACTIVE")
+    db_session.add_all([apt1, apt2, apt_vacant, apt_special, hh1, hh2, hh_inactive, hh_wildcard])
+    db_session.flush()
 
     db_session.add_all([
-        ApartmentOccupancy(id=101, apartment_id=101, household_id=101, start_date=date(2025, 1, 1)),
-        ApartmentOccupancy(id=102, apartment_id=102, household_id=102, start_date=date(2025, 1, 1)),
+        ApartmentOccupancy(apartment_id=apt1.id, household_id=hh1.id, start_date=date(2025, 1, 1)),
+        ApartmentOccupancy(apartment_id=apt2.id, household_id=hh2.id, start_date=date(2025, 1, 1)),
     ])
 
     db_session.add_all([
-        Resident(id=101, household_id=101, full_name="Nguyễn Văn An", date_of_birth=date(1985, 5, 20), gender="NAM", cccd="001202000001", phone="0911223344", is_head=True, relationship_to_head="Chủ hộ", residence_status="THUONG_TRU", is_deleted=False),
-        Resident(id=102, household_id=101, full_name="Trần Thị Bình", date_of_birth=date(1988, 8, 15), gender="NU", cccd="001202000002", phone="0922334455", is_head=False, relationship_to_head="Vợ", residence_status="THUONG_TRU", is_deleted=False),
-        Resident(id=103, household_id=102, full_name="Lê Văn Cường", date_of_birth=date(1990, 10, 10), gender="NAM", cccd="001202000003", phone="0988776655", is_head=True, relationship_to_head="Chủ hộ", residence_status="THUONG_TRU", is_deleted=False),
-        Resident(id=104, household_id=101, full_name="Phạm Đã Xóa", date_of_birth=date(1992, 1, 1), gender="NAM", cccd="001202999999", phone="0999999999", is_head=False, relationship_to_head="Em trai", residence_status="DA_CHUYEN_DI", is_deleted=True),
+        Resident(household_id=hh1.id, full_name="Nguyễn Văn An", date_of_birth=date(1985, 5, 20), gender="NAM", cccd="001202000001", phone="0911223344", is_head=True, relationship_to_head="Chủ hộ", residence_status="THUONG_TRU", is_deleted=False),
+        Resident(household_id=hh1.id, full_name="Trần Thị Bình", date_of_birth=date(1988, 8, 15), gender="NU", cccd="001202000002", phone="0922334455", is_head=False, relationship_to_head="Vợ", residence_status="THUONG_TRU", is_deleted=False),
+        Resident(household_id=hh2.id, full_name="Lê Văn Cường", date_of_birth=date(1990, 10, 10), gender="NAM", cccd="001202000003", phone="0988776655", is_head=True, relationship_to_head="Chủ hộ", residence_status="THUONG_TRU", is_deleted=False),
+        Resident(household_id=hh1.id, full_name="Phạm Đã Xóa", date_of_birth=date(1992, 1, 1), gender="NAM", cccd="001202999999", phone="0999999999", is_head=False, relationship_to_head="Em trai", residence_status="DA_CHUYEN_DI", is_deleted=True, deleted_at=datetime(2025, 1, 2, tzinfo=timezone.utc)),
     ])
 
     db_session.add_all([
-        Vehicle(id=101, household_id=101, plate_number="29A-888.88", vehicle_type="CAR", brand="Toyota", color="Đen", status="ACTIVE"),
-        Vehicle(id=102, household_id=102, plate_number="29B-999.99", vehicle_type="MOTORBIKE", brand="Honda", color="Đỏ", status="ACTIVE"),
-        Vehicle(id=103, household_id=101, plate_number="30F-111.11", vehicle_type="CAR", brand="Mazda", color="Trắng", status="INACTIVE"),
+        Vehicle(household_id=hh1.id, plate_number="29A-888.88", vehicle_type="CAR", brand="Toyota", color="Đen", status="ACTIVE"),
+        Vehicle(household_id=hh2.id, plate_number="29B-999.99", vehicle_type="MOTORBIKE", brand="Honda", color="Đỏ", status="ACTIVE"),
+        Vehicle(household_id=hh1.id, plate_number="30F-111.11", vehicle_type="CAR", brand="Mazda", color="Trắng", status="INACTIVE"),
     ])
 
     db_session.add(
         FeeType(code="PHI_VS_23", name="Phí Vệ Sinh Tìm Kiếm", fee_group="MANAGEMENT", calc_method="PER_M2", unit_label="m2", is_mandatory=True, status="ACTIVE")
     )
     db_session.commit()
+    return {"hh1_id": hh1.id}
 
 
 @pytest.mark.parametrize("bad_query", ["", "?q=", "?q=%20%20%20", "?q=Nguyen&limit=0", "?q=Nguyen&limit=51"])
@@ -57,13 +58,13 @@ def test_search_validation_errors_400(client, auth_headers_bqt, bad_query):
     assert res.json()["code"] == "VALIDATION_ERROR"
 
 
-def test_search_bqt_finds_residents_cccd_phone_and_excludes_soft_deleted(client, auth_headers_bqt):
+def test_search_bqt_finds_residents_cccd_phone_and_excludes_soft_deleted(client, auth_headers_bqt, setup_us23_data):
     # Tìm theo tên nhân khẩu (chủ hộ có thể khớp cả HOUSEHOLD và RESIDENT)
     res = client.get("/api/v1/search?q=Nguyễn Văn An", headers=auth_headers_bqt)
     assert res.status_code == 200
     res_hits = [h for h in res.json()["items"] if h["entity_type"] == SearchEntityType.RESIDENT]
     assert res_hits
-    assert res_hits[0]["household_id"] == 101
+    assert res_hits[0]["household_id"] == setup_us23_data["hh1_id"]
     assert "001202000001" in res_hits[0]["subtitle"]
 
     # Tìm theo CCCD và SĐT
@@ -123,24 +124,25 @@ def test_search_households_apartments_vehicles_ranking_and_wildcard_escaping(cli
 
 def test_search_performance_benchmark_scale_dataset(client, db_session, auth_headers_bqt):
     """AC-23.1 & NFR-005: Tốc độ phản hồi <= 1.0 giây trên tập dữ liệu 1.000 hộ & 5.000 nhân khẩu."""
-    db_session.bulk_save_objects([
-        Household(id=1000 + i, household_code=f"HH_BENCH_{i:04d}", contact_phone=f"09{i:08d}", status="ACTIVE")
+    bulk_households = [
+        Household(household_code=f"HH_BENCH_{i:04d}", contact_phone=f"09{i:08d}", status="ACTIVE")
         for i in range(1000)
-    ])
+    ]
+    db_session.add_all(bulk_households)
+    db_session.flush()
     bulk_residents = []
-    res_id = 10000
-    for h_idx in range(1000):
-        hh_id = 1000 + h_idx
+    res_seq = 10000
+    for hh_obj in bulk_households:
         for r_idx in range(5):
-            res_id += 1
+            res_seq += 1
             bulk_residents.append(Resident(
-                id=res_id, household_id=hh_id, full_name=f"Cư Dân Bench {res_id}",
+                household_id=hh_obj.id, full_name=f"Cư Dân Bench {res_seq}",
                 date_of_birth=date(1990, 1, 1), gender="NAM" if r_idx % 2 == 0 else "NU",
-                cccd=f"001{res_id:09d}", phone=f"08{res_id:08d}",
+                cccd=f"001{res_seq:09d}", phone=f"08{res_seq:08d}",
                 is_head=(r_idx == 0), relationship_to_head="Chủ hộ" if r_idx == 0 else "Thành viên",
                 residence_status="THUONG_TRU", is_deleted=False,
             ))
-    db_session.bulk_save_objects(bulk_residents)
+    db_session.add_all(bulk_residents)
     db_session.commit()
 
     for q in ["BENCH_0500", "001000012500", "0900000500", "Cư Dân Bench 10500"]:

@@ -17,6 +17,7 @@ from app.models.fee import FeeType, ProviderSettlement, ServiceProvider
 from app.models.property import Apartment, ApartmentOccupancy, Household
 from app.models.user import AuditLog
 from app.models.utility import UtilityBill, UtilityPayment, UtilityPaymentAllocation
+from tests.conftest import IS_POSTGRES_TEST
 
 
 @pytest.fixture
@@ -51,18 +52,22 @@ def us39_env(db_session):
     db_session.flush()
 
     b_month = date(2039, 1, 1)
-    # Seed UtilityBills & UtilityPayments (VALID + CANCELLED)
+    # Seed UtilityBills & UtilityPayments (VALID + CANCELLED).
+    # Trên PG, trigger trg_utility_payment_allocations_apply tự cộng/trừ paid_amount nên khởi tạo paid=0 trước khi phân bổ rồi mới hủy.
+    init_e1_paid, init_e1_status = (Decimal("0"), "UNPAID") if IS_POSTGRES_TEST else (Decimal("350000"), "PAID")
+    init_e2_paid, init_e2_status = (Decimal("0"), "UNPAID") if IS_POSTGRES_TEST else (Decimal("200000"), "PARTIAL")
+    init_w1_paid, init_w1_status = (Decimal("0"), "UNPAID") if IS_POSTGRES_TEST else (Decimal("250000"), "PAID")
     ub_e1 = UtilityBill(
         household_id=hh1.id, provider_id=prov_elec.id, fee_type_id=fee_elec.id,
-        service_type="ELECTRIC", billing_month=b_month, amount=Decimal("350000"), paid_amount=Decimal("350000"), status="PAID",
+        service_type="ELECTRIC", billing_month=b_month, amount=Decimal("350000"), paid_amount=init_e1_paid, status=init_e1_status,
     )
     ub_e2 = UtilityBill(
         household_id=hh2.id, provider_id=prov_elec.id, fee_type_id=fee_elec.id,
-        service_type="ELECTRIC", billing_month=b_month, amount=Decimal("400000"), paid_amount=Decimal("200000"), status="PARTIAL",
+        service_type="ELECTRIC", billing_month=b_month, amount=Decimal("400000"), paid_amount=init_e2_paid, status=init_e2_status,
     )
     ub_w1 = UtilityBill(
         household_id=hh1.id, provider_id=prov_water.id, fee_type_id=fee_water.id,
-        service_type="WATER", billing_month=b_month, amount=Decimal("250000"), paid_amount=Decimal("250000"), status="PAID",
+        service_type="WATER", billing_month=b_month, amount=Decimal("250000"), paid_amount=init_w1_paid, status=init_w1_status,
     )
     db_session.add_all([ub_e1, ub_e2, ub_w1])
     db_session.flush()
@@ -81,8 +86,12 @@ def us39_env(db_session):
     up_e_canc = UtilityPayment(
         receipt_no="TH39000003", household_id=hh2.id, provider_id=prov_elec.id,
         billing_month=b_month, paid_at=now, amount=Decimal("100000"), method="CASH",
-        collected_by=3, status="CANCELLED", idempotency_key="us39-up-e3-canc",
-        cancel_reason="Thu nhầm", cancelled_by=2, cancelled_at=now,
+        collected_by=3,
+        status="VALID" if IS_POSTGRES_TEST else "CANCELLED",
+        idempotency_key="us39-up-e3-canc",
+        cancel_reason=None if IS_POSTGRES_TEST else "Thu nhầm",
+        cancelled_by=None if IS_POSTGRES_TEST else 2,
+        cancelled_at=None if IS_POSTGRES_TEST else now,
     )
     up_w1 = UtilityPayment(
         receipt_no="TH39000004", household_id=hh1.id, provider_id=prov_water.id,
@@ -98,6 +107,13 @@ def us39_env(db_session):
         UtilityPaymentAllocation(utility_payment_id=up_e_canc.id, utility_bill_id=ub_e2.id, amount=Decimal("100000")),
         UtilityPaymentAllocation(utility_payment_id=up_w1.id, utility_bill_id=ub_w1.id, amount=Decimal("250000")),
     ])
+    db_session.flush()
+    if IS_POSTGRES_TEST:
+        up_e_canc.status = "CANCELLED"
+        up_e_canc.cancel_reason = "Thu nhầm"
+        up_e_canc.cancelled_by = 2
+        up_e_canc.cancelled_at = now
+        db_session.flush()
 
     # Hóa đơn bắt buộc không thu hộ (không được lẫn vào đối soát thu hộ)
     bp = BillingPeriod(period_month=b_month, name="Kỳ 01/2039 MGT", due_date=date(2039, 1, 25), status="OPEN")
@@ -129,6 +145,8 @@ def us39_env(db_session):
         "created_provider_ids": created_provider_ids,
     }
 
+    if IS_POSTGRES_TEST:
+        return
     db_session.rollback()
     db_session.execute(delete(AuditLog).where(AuditLog.entity_type.in_(("SERVICE_PROVIDER", "PROVIDER_SETTLEMENT"))))
     db_session.execute(delete(UtilityPaymentAllocation))

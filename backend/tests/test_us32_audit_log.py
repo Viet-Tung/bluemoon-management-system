@@ -338,7 +338,6 @@ class TestAuditLogAuthenticationAndRBAC:
     def test_12_audit_logs_inactive_user_returns_401_or_403(self, client, db_session):
         """Inactive user account (is_active=False) must be denied access."""
         inactive_admin = User(
-            id=107,
             username="admin_inactive",
             password_hash="dummy_hash_inactive",
             full_name="Admin Inactive Test",
@@ -350,7 +349,7 @@ class TestAuditLogAuthenticationAndRBAC:
         db_session.add(inactive_admin)
         db_session.commit()
 
-        token = make_token(sub="107", username="admin_inactive", role="ADMIN")
+        token = make_token(sub=str(inactive_admin.id), username="admin_inactive", role="ADMIN")
         res = client.get("/api/v1/audit-logs", headers=auth_headers(token))
         assert res.status_code in [401, 403]
         data = res.json()
@@ -359,7 +358,6 @@ class TestAuditLogAuthenticationAndRBAC:
     def test_13_audit_logs_admin_must_change_password_returns_403_password_change_required(self, client, db_session):
         """Admin with must_change_password=True must receive 403 PASSWORD_CHANGE_REQUIRED."""
         admin_must_change = User(
-            id=106,
             username="admin_must_change",
             password_hash="dummy_hash_must_change",
             full_name="Admin Cần Đổi Mật Khẩu",
@@ -371,7 +369,7 @@ class TestAuditLogAuthenticationAndRBAC:
         db_session.add(admin_must_change)
         db_session.commit()
 
-        token = make_token(sub="106", username="admin_must_change", role="ADMIN", must_change_password=True)
+        token = make_token(sub=str(admin_must_change.id), username="admin_must_change", role="ADMIN", must_change_password=True)
         res = client.get("/api/v1/audit-logs", headers=auth_headers(token))
         assert res.status_code == 403
         data = res.json()

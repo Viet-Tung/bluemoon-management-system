@@ -13,7 +13,7 @@ from app.models.billing import BillingPeriod, HouseholdCreditLedger, Invoice, In
 from app.models.fee import FeeExemption, FeeType, ServiceProvider
 from app.models.portal import ProfileChangeRequest
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
-from app.models.user import AuditLog, User
+from app.models.user import AuditLog, Role, User
 from app.models.utility import UtilitySubscription
 from app.models.vehicle import Vehicle
 
@@ -25,19 +25,21 @@ def _seed_occupied_household(db_session, suffix: str = "01", debt: int = 0, cred
     db_session.flush()
 
     db_session.add(ApartmentOccupancy(apartment_id=apt.id, household_id=hh.id, start_date=date(2026, 1, 1)))
+    suffix_digits = f"{sum(ord(c) * (idx + 1) for idx, c in enumerate(suffix)) % 10000:04d}"
     head = Resident(
         household_id=hh.id, full_name=f"Chủ Hộ {suffix}", date_of_birth=date(1985, 1, 1),
-        gender="NAM", cccd=f"00108500{suffix.zfill(4)[-4:]}", permanent_address="Hà Nội",
+        gender="NAM", cccd=f"00108500{suffix_digits}", permanent_address="Hà Nội",
         relationship_to_head="CHỦ HỘ", is_head=True, residence_status="THUONG_TRU",
     )
     member = Resident(
         household_id=hh.id, full_name=f"Thành Viên {suffix}", date_of_birth=date(1990, 2, 2),
-        gender="NU", cccd=f"00109000{suffix.zfill(4)[-4:]}", permanent_address="Hà Nội",
+        gender="NU", cccd=f"00109000{suffix_digits}", permanent_address="Hà Nội",
         relationship_to_head="VỢ", is_head=False, residence_status="THUONG_TRU",
     )
+    res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
     res_user = User(
         username=f"ho_{suffix.lower()}", password_hash=get_password_hash("ResPass123!"),
-        full_name=head.full_name, role_id=4, household_id=hh.id, is_active=True, must_change_password=False,
+        full_name=head.full_name, role_id=res_role.id, household_id=hh.id, is_active=True, must_change_password=False,
     )
     db_session.add_all([head, member, res_user])
 
@@ -142,7 +144,7 @@ class TestHouseholdDeactivateAndQueriesUS02:
         apt, hh, _, _, res_user = _seed_occupied_household(db_session, suffix="DC01", debt=300000, credit=100000)
 
         prov = ServiceProvider(name="VNPT Test", service_type="INTERNET", is_active=True)
-        fee = FeeType(code="NET_DC", name="Internet DC", fee_group="UTILITY", calc_method="PER_HOUSEHOLD", unit_label="tháng", is_pass_through=True, is_mandatory=False, status="ACTIVE")
+        fee = FeeType(code="NET_DC", name="Internet DC", fee_group="UTILITY", calc_method="PER_HOUSEHOLD", unit_label="tháng", is_pass_through=True, is_mandatory=True, status="ACTIVE")
         db_session.add_all([prov, fee])
         db_session.flush()
         sub = UtilitySubscription(household_id=hh.id, provider_id=prov.id, fee_type_id=fee.id, monthly_fee=Decimal("200000"), effective_from=date(2026, 1, 1), status="ACTIVE")

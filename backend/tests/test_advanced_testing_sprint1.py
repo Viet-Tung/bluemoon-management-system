@@ -536,25 +536,28 @@ class TestSecurityPenetrationAndFuzzing:
         from decimal import Decimal
         from app.models.billing import BillingPeriod, Invoice
 
-        apt101 = Apartment(id=101, code="P101-IDOR", address="Tầng 1, P101", floor=1, area_m2=70.0, status="ACTIVE")
-        apt102 = Apartment(id=102, code="P102-IDOR", address="Tầng 1, P102", floor=1, area_m2=70.0, status="ACTIVE")
-        hh101 = Household(id=101, household_code="HO-101-IDOR", status="ACTIVE")
-        hh102 = Household(id=102, household_code="HO-102-IDOR", status="ACTIVE")
+        apt101 = Apartment(code="P101-IDOR", address="Tầng 1, P101", floor=1, area_m2=70.0, status="ACTIVE")
+        apt102 = Apartment(code="P102-IDOR", address="Tầng 1, P102", floor=1, area_m2=70.0, status="ACTIVE")
+        hh101 = Household(household_code="HO-101-IDOR", status="ACTIVE")
+        hh102 = Household(household_code="HO-102-IDOR", status="ACTIVE")
         db_session.add_all([apt101, apt102, hh101, hh102])
         db_session.flush()
+
+        db_session.get(User, 3).household_id = hh101.id
+        db_session.get(User, 4).household_id = hh102.id
 
         bp = BillingPeriod(period_month=date(2026, 11, 1), name="Kỳ 11/2026", cycle="MONTHLY", due_date=date(2026, 11, 20), status="OPEN")
         db_session.add(bp)
         db_session.flush()
 
         inv101 = Invoice(
-            billing_period_id=bp.id, household_id=101, apartment_id=101,
+            billing_period_id=bp.id, household_id=hh101.id, apartment_id=apt101.id,
             apartment_area=Decimal("70"), fee_amount=Decimal("500000"),
             discount_amount=Decimal("0"), previous_debt=Decimal("0"), credit_applied=Decimal("0"),
             total_due=Decimal("500000"), paid_amount=Decimal("0"), status="UNPAID",
         )
         inv102 = Invoice(
-            billing_period_id=bp.id, household_id=102, apartment_id=102,
+            billing_period_id=bp.id, household_id=hh102.id, apartment_id=apt102.id,
             apartment_area=Decimal("70"), fee_amount=Decimal("600000"),
             discount_amount=Decimal("0"), previous_debt=Decimal("0"), credit_applied=Decimal("0"),
             total_due=Decimal("600000"), paid_amount=Decimal("0"), status="UNPAID",
@@ -565,7 +568,7 @@ class TestSecurityPenetrationAndFuzzing:
         # 1. Cư dân 101 truy cập hộ chính chủ 101 qua Portal -> Được phép (200 OK)
         res_own = client.get("/api/v1/portal/household", headers=resident_101_headers)
         assert res_own.status_code == 200
-        assert res_own.json()["household"]["id"] == 101
+        assert res_own.json()["household"]["id"] == hh101.id
 
         # 2. Cư dân 101 cố tình truy cập hóa đơn hộ 102 -> 403 FORBIDDEN
         res_other = client.get(f"/api/v1/portal/invoices/{inv102.id}", headers=resident_101_headers)
@@ -578,7 +581,7 @@ class TestSecurityPenetrationAndFuzzing:
         assert res_cross.json()["code"] == "FORBIDDEN"
 
         # 4. Cư dân truy cập endpoint quản trị dành riêng cho BQT/ACCOUNTANT (/households/{id}) -> 403 FORBIDDEN
-        res_admin_route = client.get("/api/v1/households/102", headers=resident_101_headers)
+        res_admin_route = client.get(f"/api/v1/households/{hh102.id}", headers=resident_101_headers)
         assert res_admin_route.status_code == 403
         assert res_admin_route.json()["code"] == "FORBIDDEN"
 

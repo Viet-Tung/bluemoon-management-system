@@ -23,6 +23,7 @@ from app.models.portal import ProfileChangeRequest
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, Role, User
 from app.models.vehicle import Vehicle
+from tests.conftest import IS_POSTGRES_TEST
 
 
 # ==============================================================================
@@ -54,12 +55,13 @@ def make_headers(
 def must_change_auth_headers_resident_101(db_session):
     user = db_session.scalar(select(User).where(User.username == "must_change_res_us3334"))
     if not user:
+        res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
         user = User(
             username="must_change_res_us3334",
             password_hash=get_password_hash("ChangePass123!"),
             full_name="Cư Dân Đổi MK US3334",
             email="must_change_res_us3334@bluemoon.local",
-            role_id=4,
+            role_id=res_role.id,
             household_id=None,
             is_active=True,
             must_change_password=True,
@@ -73,12 +75,13 @@ def must_change_auth_headers_resident_101(db_session):
 def orphan_auth_headers_resident_101(db_session):
     user = db_session.scalar(select(User).where(User.username == "orphan_res_us3334"))
     if not user:
+        res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
         user = User(
             username="orphan_res_us3334",
             password_hash=get_password_hash("ResPass123!"),
             full_name="Cư Dân Chưa Gắn Hộ",
             email="orphan_res_us3334@bluemoon.local",
-            role_id=4,
+            role_id=res_role.id,
             household_id=None,
             is_active=True,
             must_change_password=False,
@@ -219,12 +222,13 @@ def portal_env(db_session):
     def _upsert_res_user(username: str, full_name: str, hh_id: int) -> User:
         u = db_session.scalar(select(User).where(User.username == username))
         if not u:
+            res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
             u = User(
                 username=username,
                 password_hash=get_password_hash("ResPass123!"),
                 full_name=full_name,
                 email=f"{username}@bluemoon.local",
-                role_id=4,
+                role_id=res_role.id,
                 household_id=hh_id,
                 is_active=True,
                 must_change_password=False,
@@ -263,6 +267,8 @@ def portal_env(db_session):
         "res_off_headers": make_headers(role="RESIDENT", sub=str(u_res_off.id), username=u_res_off.username),
     }
 
+    if IS_POSTGRES_TEST:
+        return
     # Cleanup in strict FK order
     hh_ids = [hh1.id, hh2.id, hh_inactive.id]
     apt_ids = [apt1.id, apt2.id]
@@ -395,7 +401,7 @@ class TestPortalChangeRequestsUS34:
             json={
                 "request_type": "UPDATE_RESIDENT",
                 "resident_id": portal_env["res1_member"].id,
-                "proposed_data": {"phone": "0999888777", "email": "tv1.new@bluemoon.local"},
+                "proposed_data": {"phone": "0999888777", "email": "resident.new@bluemoon.local"},
                 "evidence_files": ["  cccd_front.jpg  ", ""],
             },
             headers=h1,

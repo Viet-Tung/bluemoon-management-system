@@ -20,6 +20,7 @@ from app.core.security import create_access_token, get_password_hash
 from app.models.fee import FeeExemption, FeeRate, FeeType
 from app.models.property import Household
 from app.models.user import AuditLog, User
+from tests.conftest import IS_POSTGRES_TEST
 
 
 # ==============================================================================
@@ -40,6 +41,8 @@ from app.models.user import AuditLog, User
 def clean_exemption_tables(db_session):
     """Đảm bảo các bảng liên quan sạch sẽ trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         db_session.query(AuditLog).delete()
         db_session.query(FeeExemption).delete()
         db_session.query(FeeRate).delete()
@@ -60,7 +63,6 @@ def clean_exemption_tables(db_session):
 def sample_household(db_session):
     """Tạo 1 hộ gia đình mẫu để gắn chính sách miễn giảm."""
     hh = Household(
-        id=1,
         household_code="H_US15_01",
         status="ACTIVE",
         contact_phone="0912345678",
@@ -75,7 +77,6 @@ def sample_household(db_session):
 def sample_household_2(db_session):
     """Tạo hộ gia đình thứ 2 để kiểm thử phân biệt hộ."""
     hh = Household(
-        id=2,
         household_code="H_US15_02",
         status="ACTIVE",
         contact_phone="0987654321",
@@ -90,7 +91,6 @@ def sample_household_2(db_session):
 def sample_fee_type_fixed(db_session):
     """Tạo 1 khoản thu cố định theo hộ (PER_HOUSEHOLD) kèm đơn giá gốc 50,000 VNĐ."""
     fee = FeeType(
-        id=1,
         code="P_AN_NINH_15",
         name="Phí an ninh US-15",
         fee_group="MANAGEMENT",
@@ -117,7 +117,6 @@ def sample_fee_type_fixed(db_session):
 def sample_fee_type_metered(db_session):
     """Tạo khoản thu theo m2 (PER_M2) để kiểm thử miễn giảm không bị ràng buộc đơn giá hộ."""
     fee = FeeType(
-        id=2,
         code="PQL_TEST_15",
         name="Phí quản lý test US-15",
         fee_group="MANAGEMENT",
@@ -144,7 +143,6 @@ def sample_fee_type_metered(db_session):
 def inactive_fee_type(db_session):
     """Tạo khoản thu đã ngừng áp dụng (INACTIVE)."""
     fee = FeeType(
-        id=3,
         code="P_CU_INACTIVE",
         name="Phí cũ ngừng áp dụng",
         fee_group="OTHER",
@@ -320,7 +318,6 @@ class TestListFeeExemptions:
         self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, db_session
     ):
         ex1 = FeeExemption(
-            id=10,
             household_id=sample_household.id,
             fee_type_id=sample_fee_type_fixed.id,
             discount_type="PERCENT",
@@ -331,7 +328,6 @@ class TestListFeeExemptions:
             status="ACTIVE",
         )
         ex2 = FeeExemption(
-            id=20,
             household_id=sample_household.id,
             fee_type_id=sample_fee_type_fixed.id,
             discount_type="PERCENT",
@@ -348,8 +344,8 @@ class TestListFeeExemptions:
         assert res.status_code == 200
         items = res.json()["items"]
         assert len(items) == 2
-        assert items[0]["id"] == 20
-        assert items[1]["id"] == 10
+        assert items[0]["id"] == ex2.id
+        assert items[1]["id"] == ex1.id
 
 
 # ==============================================================================
@@ -972,7 +968,7 @@ class TestApproveExemptionAndPeriodReport:
         db_session.add(bp)
         db_session.flush()
         inv = Invoice(
-            billing_period_id=bp.id, household_id=sample_household.id,
+            billing_period_id=bp.id, household_id=sample_household.id, apartment_area=Decimal("100"),
             fee_amount=Decimal("1000000"), discount_amount=Decimal("500000"),
             previous_debt=Decimal("0"), credit_applied=Decimal("0"), total_due=Decimal("500000"),
             paid_amount=Decimal("0"), status="UNPAID",

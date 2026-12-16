@@ -17,6 +17,7 @@ from app.models.fee import FeeRate, FeeType, ProviderSettlement, ServiceProvider
 from app.models.property import Apartment, ApartmentOccupancy, Household
 from app.models.user import AuditLog, User
 from app.models.utility import UtilityBill, UtilityPayment, UtilityPaymentAllocation, UtilitySubscription
+from tests.conftest import IS_POSTGRES_TEST
 
 
 _TH_RE = re.compile(r"^TH\d{8}$")
@@ -26,6 +27,8 @@ _TH_RE = re.compile(r"^TH\d{8}$")
 def clean_us38_tables(db_session):
     """Dọn sạch dữ liệu thu hộ theo đúng thứ tự khóa ngoại trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         db_session.rollback()
         db_session.execute(delete(AuditLog).where(
             AuditLog.entity_type.in_(("UTILITY_READING", "UTILITY_SUBSCRIPTION", "UTILITY_BILL", "UTILITY_PAYMENT", "PROVIDER_SETTLEMENT"))

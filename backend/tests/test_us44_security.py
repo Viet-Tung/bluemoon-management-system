@@ -23,7 +23,7 @@ from app.core.security import (
 )
 from app.models.billing import BillingPeriod, Invoice
 from app.models.property import Apartment, ApartmentOccupancy, Household
-from app.models.user import AuditLog
+from app.models.user import AuditLog, User
 
 
 # =====================================================================
@@ -442,10 +442,16 @@ def test_rbac_guard_audit_log_recorded_on_access_denied(client, auth_headers_res
 def _seed_two_households_and_invoices(db_session):
     apt1 = Apartment(code="SEC-101", address="101 BlueMoon", floor=1, area_m2=Decimal("80"), status="ACTIVE")
     apt2 = Apartment(code="SEC-102", address="102 BlueMoon", floor=1, area_m2=Decimal("75"), status="ACTIVE")
-    hh1 = Household(id=101, household_code="HH-SEC-101", contact_phone="0901000101", status="ACTIVE")
-    hh2 = Household(id=102, household_code="HH-SEC-102", contact_phone="0901000102", status="ACTIVE")
+    hh1 = Household(household_code="HH-SEC-101", contact_phone="0901000101", status="ACTIVE")
+    hh2 = Household(household_code="HH-SEC-102", contact_phone="0901000102", status="ACTIVE")
     db_session.add_all([apt1, apt2, hh1, hh2])
     db_session.flush()
+    u3 = db_session.get(User, 3)
+    if u3:
+        u3.household_id = hh1.id
+    u4 = db_session.get(User, 4)
+    if u4:
+        u4.household_id = hh2.id
     db_session.add_all([
         ApartmentOccupancy(apartment_id=apt1.id, household_id=hh1.id, start_date=date(2025, 1, 1)),
         ApartmentOccupancy(apartment_id=apt2.id, household_id=hh2.id, start_date=date(2025, 1, 1)),
@@ -453,23 +459,24 @@ def _seed_two_households_and_invoices(db_session):
     bp = BillingPeriod(period_month=date(2026, 6, 1), name="Kỳ 06/2026", cycle="MONTHLY", due_date=date(2026, 6, 15), status="OPEN")
     db_session.add(bp)
     db_session.flush()
-    inv1 = Invoice(id=1001, billing_period_id=bp.id, household_id=101, apartment_id=apt1.id, apartment_area=Decimal("80"), fee_amount=Decimal("500000"), total_due=Decimal("500000"), status="UNPAID")
-    inv2 = Invoice(id=1002, billing_period_id=bp.id, household_id=102, apartment_id=apt2.id, apartment_area=Decimal("75"), fee_amount=Decimal("400000"), total_due=Decimal("400000"), status="UNPAID")
+    inv1 = Invoice(billing_period_id=bp.id, household_id=hh1.id, apartment_id=apt1.id, apartment_area=Decimal("80"), fee_amount=Decimal("500000"), total_due=Decimal("500000"), status="UNPAID")
+    inv2 = Invoice(billing_period_id=bp.id, household_id=hh2.id, apartment_id=apt2.id, apartment_area=Decimal("75"), fee_amount=Decimal("400000"), total_due=Decimal("400000"), status="UNPAID")
     db_session.add_all([inv1, inv2])
     db_session.commit()
+    return hh1.id, hh2.id, inv1.id, inv2.id
 
 
 def test_ac44_2_idor_defense_matrix_resident_101(client, db_session, auth_headers_resident_101):
     """Kiểm thử toàn diện chống rò rỉ IDOR cho cư dân hộ 101: trả 403 FORBIDDEN khi truy cập hộ 102 và ghi log."""
-    _seed_two_households_and_invoices(db_session)
-    assert client.get("/api/v1/portal/invoices/1001", headers=auth_headers_resident_101).status_code == 200
+    _, _, inv1_id, inv2_id = _seed_two_households_and_invoices(db_session)
+    assert client.get(f"/api/v1/portal/invoices/{inv1_id}", headers=auth_headers_resident_101).status_code == 200
 
-    res_cross = client.get("/api/v1/portal/invoices/1002", headers=auth_headers_resident_101)
+    res_cross = client.get(f"/api/v1/portal/invoices/{inv2_id}", headers=auth_headers_resident_101)
     assert res_cross.status_code == 403
     assert res_cross.json()["code"] == "FORBIDDEN"
 
     log = db_session.scalar(
-        select(AuditLog).where(AuditLog.action == "ACCESS_DENIED", AuditLog.entity_type == "INVOICE", AuditLog.entity_id == "1002")
+        select(AuditLog).where(AuditLog.action == "ACCESS_DENIED", AuditLog.entity_type == "INVOICE", AuditLog.entity_id == str(inv2_id))
     )
     assert log is not None
 
@@ -478,18 +485,19 @@ def test_ac44_2_idor_defense_matrix_resident_101(client, db_session, auth_header
 
 def test_ac44_2_idor_defense_matrix_resident_102(client, db_session, auth_headers_resident_102):
     """Kiểm thử toàn diện chống rò rỉ IDOR cho cư dân hộ 102: chỉ được xem hộ 102."""
-    _seed_two_households_and_invoices(db_session)
-    assert client.get("/api/v1/portal/invoices/1002", headers=auth_headers_resident_102).status_code == 200
-    res_cross = client.get("/api/v1/portal/invoices/1001", headers=auth_headers_resident_102)
+    _, _, inv1_id, inv2_id = _seed_two_households_and_invoices(db_session)
+    assert client.get(f"/api/v1/portal/invoices/{inv2_id}", headers=auth_headers_resident_102).status_code == 200
+    res_cross = client.get(f"/api/v1/portal/invoices/{inv1_id}", headers=auth_headers_resident_102)
     assert res_cross.status_code == 403
     assert res_cross.json()["code"] == "FORBIDDEN"
     assert client.get("/api/v1/portal/invoices/999999", headers=auth_headers_resident_102).status_code == 404
 
 
-@pytest.mark.parametrize("household_id", [101, 102])
-def test_bqt_and_accountant_can_access_all_households(client, db_session, auth_headers_bqt, auth_headers_accountant, household_id):
+@pytest.mark.parametrize("hh_idx", [0, 1])
+def test_bqt_and_accountant_can_access_all_households(client, db_session, auth_headers_bqt, auth_headers_accountant, hh_idx):
     """BQT và Kế toán được phép tra cứu thông tin hộ qua endpoint nội bộ mà không bị giới hạn IDOR cư dân."""
-    _seed_two_households_and_invoices(db_session)
+    hh1_id, hh2_id, _, _ = _seed_two_households_and_invoices(db_session)
+    household_id = (hh1_id, hh2_id)[hh_idx]
     assert client.get(f"/api/v1/households/{household_id}", headers=auth_headers_bqt).status_code == 200
     assert client.get(f"/api/v1/households/{household_id}", headers=auth_headers_accountant).status_code == 200
 
