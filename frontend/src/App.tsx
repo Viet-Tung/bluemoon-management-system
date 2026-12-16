@@ -11,6 +11,7 @@ import { VehiclesPage } from './pages/vehicles/VehiclesPage';
 import { FeeCatalogPage } from './pages/billing/FeeCatalogPage';
 import { FeeExemptionsPage } from './pages/billing/FeeExemptionsPage';
 import { BillingPage } from './pages/billing/BillingPage';
+import { UtilitiesPage } from './pages/utilities/UtilitiesPage';
 import { TemporaryStaysPage } from './pages/residents/TemporaryStaysPage';
 import { PoliceReportPage } from './pages/residents/PoliceReportPage';
 import { ServiceProvidersPage } from './pages/billing/ServiceProvidersPage';
@@ -132,6 +133,14 @@ export const AppContent: React.FC = () => {
           }
         />
         <Route
+          path="utilities"
+          element={
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
+              <UtilitiesPage />
+            </RoleRoute>
+          }
+        />
+        <Route
           path="temporary-stays"
           element={
             <RoleRoute roles={['BQT']}>
@@ -150,7 +159,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="service-providers"
           element={
-            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT', 'TREASURER']}>
               <ServiceProvidersPage />
             </RoleRoute>
           }
