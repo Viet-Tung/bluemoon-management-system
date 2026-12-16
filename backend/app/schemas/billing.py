@@ -8,6 +8,7 @@ from typing import Any, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.common import PageMeta
+from app.schemas.fee import FeeCycle
 
 
 # [THÊM] Helper làm tròn VNĐ nguyên trước khi ép kiểu int trong Pydantic v2,
@@ -34,6 +35,7 @@ class InvoiceStatus(str, Enum):
     UNPAID = "UNPAID"
     PARTIAL = "PARTIAL"
     PAID = "PAID"
+    OVERDUE = "OVERDUE"
 
 
 class BillingPeriodCreate(BaseModel):
@@ -52,11 +54,12 @@ class BillingPeriodCreate(BaseModel):
         description="Tên kỳ thu (VD: Kỳ thu tháng 11/2026)",
         json_schema_extra={"example": "Kỳ thu phí tháng 11/2026"},
     )
-    due_date: Optional[date] = Field(
-        default=None,
-        description="Hạn nộp phí của kỳ",
+    due_date: date = Field(
+        ...,
+        description="Hạn nộp phí của kỳ (bắt buộc >= period_month)",
         json_schema_extra={"example": "2026-11-20"},
     )
+    cycle: FeeCycle = Field(default=FeeCycle.MONTHLY, description="Chu kỳ thu phí (MONTHLY, QUARTERLY, YEARLY)")
 
     @field_validator("period_month")
     @classmethod
@@ -73,10 +76,9 @@ class BillingPeriodCreate(BaseModel):
             raise ValueError("Tên kỳ thu không được để trống hoặc chỉ chứa khoảng trắng.")
         return s
 
-    # [THÊM] Chặn hạn nộp phí nhỏ hơn ngày bắt đầu kỳ thu
     @model_validator(mode="after")
     def validate_due_date(self) -> "BillingPeriodCreate":
-        if self.due_date is not None and self.due_date < self.period_month:
+        if self.due_date < self.period_month:
             raise ValueError(
                 "Hạn nộp phí (due_date) không được nhỏ hơn ngày bắt đầu kỳ thu (period_month)."
             )
@@ -90,7 +92,8 @@ class BillingPeriod(BaseModel):
     id: int = Field(..., description="ID kỳ thu")
     period_month: date = Field(..., description="Ngày 1 của tháng")
     name: str = Field(..., description="Tên kỳ thu")
-    due_date: Optional[date] = Field(default=None, description="Hạn nộp phí")
+    cycle: FeeCycle = Field(default=FeeCycle.MONTHLY, description="Chu kỳ thu phí")
+    due_date: date = Field(..., description="Hạn nộp phí")
     status: BillingPeriodStatus = Field(
         default=BillingPeriodStatus.DRAFT,
         description="Trạng thái kỳ thu (DRAFT, OPEN, CLOSED)",
@@ -140,18 +143,20 @@ class InvoiceItem(BaseModel):
     gross_amount: int = Field(..., ge=0, description="Thành tiền trước miễn giảm (VNĐ)")
     discount_amount: int = Field(default=0, ge=0, description="Số tiền được miễn giảm (VNĐ)")
     net_amount: int = Field(..., ge=0, description="Số tiền thực tế phải nộp (VNĐ)")
-    paid_amount: int = Field(default=0, ge=0, description="Số tiền đã thanh toán (VNĐ)")
+    credit_applied: int = Field(default=0, ge=0, description="Phần Số dư có bù trừ trực tiếp cho khoản này (AC-17.1)")
+    paid_amount: int = Field(default=0, ge=0, description="Số tiền thực nộp đã gạch nợ (VNĐ)")
     description: Optional[str] = Field(
         default=None,
         description="Diễn giải cách tính (VD: '2 Xe máy × 70.000 đ', '85,5 m² × 7.000 đ')",
     )
+    exemption_reason: Optional[str] = Field(default=None, description="Lý do miễn giảm đã áp dụng (AC-16.1, AC-47.1)")
 
-    # [THÊM] Chuẩn hóa các cột Numeric(14, 2) từ ORM sang int VNĐ an toàn
     @field_validator(
         "unit_price",
         "gross_amount",
         "discount_amount",
         "net_amount",
+        "credit_applied",
         "paid_amount",
         mode="before",
     )
@@ -165,7 +170,7 @@ class Invoice(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     id: int = Field(..., description="ID giấy báo nộp phí")
-    billing_period_id: Optional[int] = Field(None, description="ID kỳ thu")
+    billing_period_id: int = Field(..., description="ID kỳ thu")
     household_id: int = Field(..., description="ID hộ gia đình")
     household_code: str = Field(default="", description="Mã hộ gia đình")
     apartment_id: Optional[int] = Field(default=None, description="ID căn hộ")
@@ -183,8 +188,10 @@ class Invoice(BaseModel):
     paid_amount: int = Field(default=0, ge=0, description="Số tiền đã thanh toán (VNĐ)")
     status: InvoiceStatus = Field(
         default=InvoiceStatus.UNPAID,
-        description="Trạng thái thanh toán (UNPAID, PARTIAL, PAID)",
+        description="Trạng thái thanh toán (UNPAID, PARTIAL, PAID, OVERDUE)",
     )
+    due_date: Optional[date] = Field(default=None, description="Hạn nộp phí")
+    days_overdue: int = Field(default=0, ge=0, description="Số ngày quá hạn (0 nếu chưa quá hạn)")
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -217,92 +224,9 @@ class InvoicePage(PageMeta):
     total_pages: Optional[int] = Field(default=None, description="Tổng số trang")
 
 
-# ==============================================================================
-# SCHEMAS CHO CHỈ SỐ ĐIỆN / NƯỚC (US-38)
-# ==============================================================================
-
-class UtilityReadingBase(BaseModel):
-    """Schema cơ sở cho chỉ số điện/nước (US-38)."""
-    household_id: int = Field(..., description="ID hộ gia đình")
-    fee_type_id: int = Field(..., description="ID loại phí (điện, nước)")
-    billing_period_id: int = Field(..., description="ID kỳ tính phí")
-    previous_index: float = Field(..., ge=0, description="Chỉ số đầu kỳ")
-    current_index: float = Field(..., ge=0, description="Chỉ số cuối kỳ")
-
-
-class UtilityReadingCreate(UtilityReadingBase):
-    """Schema tạo chỉ số điện/nước mới (POST /utility-readings)."""
-    model_config = ConfigDict(extra="ignore")
-
-    unit_price: Optional[int] = Field(
-        default=None,
-        ge=0,
-        description="Tùy chọn; mặc định lấy đơn giá hiệu lực của khoản thu",
-    )
-
-    @model_validator(mode="after")
-    def validate_indexes(self) -> "UtilityReadingCreate":
-        if self.current_index < self.previous_index:
-            raise ValueError(
-                "Chỉ số cuối kỳ (current_index) phải lớn hơn hoặc bằng chỉ số đầu kỳ (previous_index)."
-            )
-        return self
-
-
-class UtilityReadingUpdate(BaseModel):
-    """Schema sửa chỉ số điện/nước (PATCH /utility-readings/{id})."""
-    model_config = ConfigDict(extra="ignore")
-
-    previous_index: Optional[float] = Field(default=None, ge=0, description="Chỉ số đầu kỳ mới")
-    current_index: Optional[float] = Field(default=None, ge=0, description="Chỉ số cuối kỳ mới")
-    unit_price: Optional[int] = Field(default=None, ge=0, description="Đơn giá mới (VNĐ)")
-
-    @model_validator(mode="after")
-    def validate_indexes(self) -> "UtilityReadingUpdate":
-        if (
-            self.current_index is not None
-            and self.previous_index is not None
-            and self.current_index < self.previous_index
-        ):
-            raise ValueError(
-                "Chỉ số cuối kỳ (current_index) phải lớn hơn hoặc bằng chỉ số đầu kỳ (previous_index)."
-            )
-        return self
-
-
-class UtilityReading(BaseModel):
-    """Schema thông tin chỉ số điện/nước trả về cho client."""
-    model_config = ConfigDict(from_attributes=True, extra="ignore")
-
-    id: int = Field(..., description="ID bản ghi chỉ số điện/nước")
-    household_id: int = Field(..., description="ID hộ gia đình")
-    household_code: str = Field(default="", description="Mã hộ gia đình")
-    fee_type_id: int = Field(..., description="ID khoản thu")
-    fee_name: str = Field(default="", description="Tên khoản thu (VD: Tiền điện, Tiền nước)")
-    billing_period_id: int = Field(..., description="ID kỳ thu")
-    previous_index: float = Field(..., ge=0, description="Chỉ số đầu kỳ")
-    current_index: float = Field(..., ge=0, description="Chỉ số cuối kỳ")
-    consumption: float = Field(..., ge=0, description="Lượng tiêu thụ (current_index - previous_index)")
-    unit_price: int = Field(..., ge=0, description="Đơn giá áp dụng (VNĐ)")
-    amount: int = Field(..., ge=0, description="Thành tiền = consumption * unit_price (VNĐ)")
-    recorded_by: Optional[int] = Field(default=None, description="ID nhân viên ghi nhận")
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-
-    @field_validator("unit_price", "amount", mode="before")
-    @classmethod
-    def coerce_money_fields(cls, v: Any) -> Any:
-        return _round_vnd(v)
-
-    @field_validator("previous_index", "current_index", "consumption", mode="before")
-    @classmethod
-    def coerce_index_fields(cls, v: Any) -> Any:
-        if isinstance(v, Decimal):
-            return float(v)
-        return v
-
-
-class UtilityReadingPage(PageMeta):
-    """Phân trang danh sách chỉ số điện/nước (GET /utility-readings)."""
-    items: List[UtilityReading] = Field(default_factory=list, description="Danh sách chỉ số điện/nước")
-    total_pages: Optional[int] = Field(default=None, description="Tổng số trang")
+from app.schemas.utility import (  # noqa: E402, F401
+    UtilityReading,
+    UtilityReadingCreate,
+    UtilityReadingPage,
+    UtilityReadingUpdate,
+)

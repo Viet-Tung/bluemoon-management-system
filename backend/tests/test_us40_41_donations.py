@@ -29,6 +29,7 @@ from app.models.donation import Donation, DonationCampaign
 from app.models.fee import FeeType
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, Role, User
+from tests.conftest import IS_POSTGRES_TEST
 
 
 _VOUCHER_NO_RE = re.compile(r"^QT\d{8}$")
@@ -53,50 +54,23 @@ def make_headers(
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
 
 
-@pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
 
 
-@pytest.fixture
-def treasurer_headers(db_session):
-    role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
-    if not role:
-        role = Role(id=3, code="TREASURER", name="Thủ quỹ")
-        db_session.add(role)
-        db_session.commit()
-
-    user = db_session.scalar(select(User).where(User.username == "treasurer_us40_41"))
-    if not user:
-        user = User(
-            username="treasurer_us40_41",
-            password_hash=get_password_hash("TreasurerPass123!"),
-            full_name="Thủ Quỹ US40-41",
-            email="treasurer_us40_41@bluemoon.local",
-            role_id=role.id,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="TREASURER", sub=str(user.id), username=user.username)
 
 
 @pytest.fixture
 def must_change_headers(db_session):
     user = db_session.scalar(select(User).where(User.username == "must_change_us40_41"))
     if not user:
+        tre_role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
         user = User(
             username="must_change_us40_41",
             password_hash=get_password_hash("ChangePass123!"),
             full_name="Đổi Mật Khẩu US40-41",
             email="must_change_us40_41@bluemoon.local",
-            role_id=3,
+            role_id=tre_role.id,
             is_active=True,
             must_change_password=True,
         )
@@ -117,8 +91,8 @@ def must_change_headers(db_session):
 @pytest.fixture
 def donation_env(db_session):
     """Seed isolated households, residents, unpaid invoice (for AC-40.1), and draft campaign."""
-    apt1 = Apartment(code="DON4041-A1", floor=2, area_m2=Decimal("80"), status="ACTIVE")
-    apt2 = Apartment(code="DON4041-A2", floor=2, area_m2=Decimal("75"), status="ACTIVE")
+    apt1 = Apartment(address="Tầng 1, Bluemoon", code="DON4041-A1", floor=2, area_m2=Decimal("80"), status="ACTIVE")
+    apt2 = Apartment(address="Tầng 1, Bluemoon", code="DON4041-A2", floor=2, area_m2=Decimal("75"), status="ACTIVE")
     hh1 = Household(household_code="HH-DON4041-A1", status="ACTIVE", contact_phone="0904041001")
     hh2 = Household(household_code="HH-DON4041-A2", status="ACTIVE", contact_phone="0904041002")
     db_session.add_all([apt1, apt2, hh1, hh2])
@@ -176,7 +150,7 @@ def donation_env(db_session):
     ft_mgmt = FeeType(
         code="PQL_DON4041",
         name="Phí quản lý (Test US40-41)",
-        fee_group="MANDATORY",
+        fee_group="MANAGEMENT",
         calc_method="PER_M2",
         unit_label="m2",
         cycle="MONTHLY",
@@ -221,13 +195,14 @@ def donation_env(db_session):
         )
     )
 
-    # Seed 1 DRAFT campaign directly in DB
+    # Seed 1 CLOSED campaign directly in DB
     camp_draft = DonationCampaign(
-        code="DON4041-DRAFT",
-        name="Đợt Nháp Nội Bộ US40",
+        code="DON4041-CLOSED",
+        name="Đợt Đã Đóng Nội Bộ US40",
         start_date=date(2033, 5, 1),
-        status="DRAFT",
-        created_by=1,
+        end_date=date(2033, 12, 31),
+        status="CLOSED",
+        created_by=2,
     )
     db_session.add(camp_draft)
     db_session.commit()
@@ -245,6 +220,8 @@ def donation_env(db_session):
     }
 
     yield env
+    if IS_POSTGRES_TEST:
+        return
 
     # Strict FK-ordered cleanup
     db_session.rollback()
@@ -287,6 +264,7 @@ def donation_env(db_session):
     db_session.execute(delete(Invoice).where(Invoice.id == inv1.id))
     db_session.execute(delete(BillingPeriod).where(BillingPeriod.id == bp.id))
     db_session.execute(delete(FeeType).where(FeeType.id == ft_mgmt.id))
+    db_session.execute(delete(AuditLog).where(AuditLog.user_id.in_([u_res1.id, u_res_unlinked.id])))
     db_session.execute(delete(User).where(User.id.in_([u_res1.id, u_res_unlinked.id])))
     db_session.execute(delete(Resident).where(Resident.household_id.in_([hh1.id, hh2.id])))
     db_session.execute(delete(ApartmentOccupancy).where(ApartmentOccupancy.household_id.in_([hh1.id, hh2.id])))
@@ -305,9 +283,8 @@ class TestDonationCampaignsUS40:
         client,
         db_session,
         donation_env,
-        admin_headers,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
         must_change_headers,
     ):
         res_headers = donation_env["res1_headers"]
@@ -317,8 +294,13 @@ class TestDonationCampaignsUS40:
         assert client.get("/api/v1/donation-campaigns", headers=res_headers).status_code == 403
         assert client.post(
             "/api/v1/donation-campaigns",
-            json={"code": "DON4041-NOPE", "name": "Nope", "start_date": "2033-01-01"},
+            json={"code": "DON4041-NOPE", "name": "Nope", "start_date": "2033-01-01", "end_date": "2033-12-31"},
             headers=res_headers,
+        ).status_code == 403
+        assert client.post(
+            "/api/v1/donation-campaigns",
+            json={"code": "DON4041-TRE", "name": "Tre Denied", "start_date": "2033-01-01", "end_date": "2033-12-31"},
+            headers=auth_headers_treasurer,
         ).status_code == 403
         assert client.get("/api/v1/donation-campaigns", headers=must_change_headers).json()["code"] == "PASSWORD_CHANGE_REQUIRED"
 
@@ -326,12 +308,12 @@ class TestDonationCampaignsUS40:
         assert client.post(
             "/api/v1/donation-campaigns",
             json={"code": "DON4041-BAD", "name": "Bad Date", "start_date": "2033-06-01", "end_date": "2033-05-01"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).status_code == 400
         assert client.post(
             "/api/v1/donation-campaigns",
-            json={"code": "   ", "name": "Blank Code", "start_date": "2033-01-01"},
-            headers=admin_headers,
+            json={"code": "   ", "name": "Blank Code", "start_date": "2033-01-01", "end_date": "2033-12-31"},
+            headers=auth_headers_accountant,
         ).status_code == 400
 
         # Create campaign
@@ -344,7 +326,7 @@ class TestDonationCampaignsUS40:
                 "start_date": "2033-01-01",
                 "end_date": "2033-12-31",
             },
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_c1.status_code == 201
         c1 = r_c1.json()
@@ -356,19 +338,20 @@ class TestDonationCampaignsUS40:
         # Duplicate code (case-insensitive) -> 409 DUPLICATE_CAMPAIGN_CODE
         r_dup = client.post(
             "/api/v1/donation-campaigns",
-            json={"code": "don4041-qvn", "name": "Trùng mã", "start_date": "2033-02-01"},
-            headers=treasurer_headers,
+            json={"code": "don4041-qvn", "name": "Trùng mã", "start_date": "2033-02-01", "end_date": "2033-12-31"},
+            headers=auth_headers_accountant,
         )
         assert r_dup.status_code == 409 and r_dup.json()["code"] == "DUPLICATE_CAMPAIGN_CODE"
 
         # Close campaign -> 200 CLOSED, then 409 ALREADY_CLOSED, 404 unknown
-        assert client.post("/api/v1/donation-campaigns/99999999/close", headers=admin_headers).status_code == 404
+        assert client.post("/api/v1/donation-campaigns/99999999/close", headers=auth_headers_accountant).status_code == 404
         assert client.post(f"/api/v1/donation-campaigns/{c1['id']}/close", headers=res_headers).status_code == 403
+        assert client.post(f"/api/v1/donation-campaigns/{c1['id']}/close", headers=auth_headers_treasurer).status_code == 403
 
-        r_close = client.post(f"/api/v1/donation-campaigns/{c1['id']}/close", headers=accountant_headers)
+        r_close = client.post(f"/api/v1/donation-campaigns/{c1['id']}/close", headers=auth_headers_accountant)
         assert r_close.status_code == 200 and r_close.json()["status"] == "CLOSED"
 
-        r_close2 = client.post(f"/api/v1/donation-campaigns/{c1['id']}/close", headers=treasurer_headers)
+        r_close2 = client.post(f"/api/v1/donation-campaigns/{c1['id']}/close", headers=auth_headers_accountant)
         assert r_close2.status_code == 409 and r_close2.json()["code"] == "ALREADY_CLOSED"
 
         # Audit logs recorded
@@ -379,18 +362,18 @@ class TestDonationCampaignsUS40:
             select(AuditLog).where(AuditLog.action == "CLOSE_DONATION_CAMPAIGN", AuditLog.entity_id == str(c1["id"]))
         ) is not None
 
-        # Create 5 more campaigns & check filtering + Zero N+1 + root alias
+        # Create 5 more campaigns & check filtering + Zero N+1 + /api/v1 enforcement
         for idx in range(1, 6):
             r = client.post(
                 "/api/v1/donation-campaigns",
-                json={"code": f"DON4041-ACT-{idx}", "name": f"Quỹ Mở {idx}", "start_date": f"2033-01-0{idx}"},
-                headers=treasurer_headers,
+                json={"code": f"DON4041-ACT-{idx}", "name": f"Quỹ Mở {idx}", "start_date": f"2033-01-0{idx}", "end_date": "2033-12-31"},
+                headers=auth_headers_accountant,
             )
             assert r.status_code == 201
             donation_env["created_campaign_ids"].append(r.json()["id"])
 
-        assert client.get("/api/v1/donation-campaigns?status=INVALID", headers=admin_headers).status_code == 400
-        assert client.get("/donation-campaigns", headers=admin_headers).status_code == 200
+        assert client.get("/api/v1/donation-campaigns?status=INVALID", headers=auth_headers_accountant).status_code == 400
+        assert client.get("/donation-campaigns", headers=auth_headers_accountant).status_code == 404
 
         engine = db_session.get_bind()
         queries = []
@@ -400,7 +383,7 @@ class TestDonationCampaignsUS40:
 
         event.listen(engine, "before_cursor_execute", _capture)
         try:
-            r_list = client.get("/api/v1/donation-campaigns", params={"page_size": 20}, headers=admin_headers)
+            r_list = client.get("/api/v1/donation-campaigns", params={"page_size": 20}, headers=auth_headers_accountant)
         finally:
             event.remove(engine, "before_cursor_execute", _capture)
 
@@ -418,9 +401,8 @@ class TestDonationsUS41:
         client,
         db_session,
         donation_env,
-        admin_headers,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
     ):
         hh1_id = donation_env["hh1_id"]
         hh2_id = donation_env["hh2_id"]
@@ -429,16 +411,16 @@ class TestDonationsUS41:
         # Create 1 ACTIVE & 1 CLOSED campaign
         c_act = client.post(
             "/api/v1/donation-campaigns",
-            json={"code": "DON4041-KHOI", "name": "Quỹ Khuyến Học 2033", "start_date": "2033-01-01"},
-            headers=admin_headers,
+            json={"code": "DON4041-KHOI", "name": "Quỹ Khuyến Học 2033", "start_date": "2033-01-01", "end_date": "2033-12-31"},
+            headers=auth_headers_accountant,
         ).json()
         c_cls = client.post(
             "/api/v1/donation-campaigns",
-            json={"code": "DON4041-DONE", "name": "Quỹ Đã Đóng 2033", "start_date": "2033-01-01"},
-            headers=admin_headers,
+            json={"code": "DON4041-DONE", "name": "Quỹ Đã Đóng 2033", "start_date": "2033-01-01", "end_date": "2033-12-31"},
+            headers=auth_headers_accountant,
         ).json()
         donation_env["created_campaign_ids"].extend([c_act["id"], c_cls["id"]])
-        assert client.post(f"/api/v1/donation-campaigns/{c_cls['id']}/close", headers=admin_headers).status_code == 200
+        assert client.post(f"/api/v1/donation-campaigns/{c_cls['id']}/close", headers=auth_headers_accountant).status_code == 200
 
         # RBAC: RESIDENT strictly forbidden on /donations (WL-026)
         assert client.get("/api/v1/donations").status_code == 401
@@ -459,7 +441,7 @@ class TestDonationsUS41:
                 "method": "CASH",
                 "note": "Ủng hộ đợt 1",
             },
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         )
         assert r_d1.status_code == 201
         d1 = r_d1.json()
@@ -474,48 +456,60 @@ class TestDonationsUS41:
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_cls["id"], "household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         ).json()["code"] == "CAMPAIGN_CLOSED"
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": donation_env["camp_draft_id"], "household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
-        ).status_code == 400
+            headers=auth_headers_treasurer,
+        ).status_code == 409
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": 99999999, "household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         ).status_code == 404
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_act["id"], "household_id": 99999999, "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         ).status_code == 404
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_act["id"], "household_id": hh1_id, "amount": 0, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         ).status_code == 400
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_act["id"], "household_id": hh1_id, "amount": 100.5, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         ).status_code == 400
 
-        # Second valid donation must have exact sequence seq1 + 1 (no gaps)
+        # Second valid donation (Idempotency-Key + DOC-02 PDF receipt check)
+        don2_payload = {"campaign_id": c_act["id"], "household_id": hh2_id, "amount": 500000, "method": "BANK_TRANSFER", "note": "Chuyển khoản ủng hộ"}
         r_d2 = client.post(
             "/api/v1/donations",
-            json={"campaign_id": c_act["id"], "household_id": hh2_id, "amount": 500000, "method": "BANK_TRANSFER"},
-            headers=accountant_headers,
+            json=don2_payload,
+            headers={**auth_headers_accountant, "Idempotency-Key": "don-idem-key-002"},
         )
         assert r_d2.status_code == 201
         d2 = r_d2.json()
         assert int(d2["voucher_no"][2:]) == seq1 + 1
+        r_d2_replay = client.post(
+            "/api/v1/donations",
+            json=don2_payload,
+            headers={**auth_headers_accountant, "Idempotency-Key": "don-idem-key-002"},
+        )
+        assert r_d2_replay.status_code == 200 and r_d2_replay.json()["id"] == d2["id"]
+        r_rec1 = client.get(f"/api/v1/donations/{d2['id']}/receipt", headers=auth_headers_treasurer)
+        assert r_rec1.status_code == 200 and r_rec1.content.startswith(b"%PDF")
+        assert r_rec1.headers["x-receipt-print-count"] == "1"
+        r_rec2 = client.get(f"/api/v1/donations/{d2['id']}/receipt", headers=auth_headers_accountant)
+        assert r_rec2.status_code == 200 and r_rec2.headers["x-receipt-print-count"] == "2"
 
         # AC-40.1: Mandatory debt (400k) and credit balance (0) of HH1 remain 100% unaffected
-        search_hh1 = client.get("/api/v1/cashier/search", params={"q": "DON4041-A1"}, headers=treasurer_headers).json()[0]
+        search_hh1 = client.get("/api/v1/cashier/search", params={"q": "DON4041-A1"}, headers=auth_headers_treasurer).json()[0]
         assert search_hh1["total_debt"] == 400000 and search_hh1["credit_balance"] == 0
-        assert client.get(f"/api/v1/households/{hh1_id}/credit", headers=admin_headers).json() == {
+        assert client.get(f"/api/v1/households/{hh1_id}/credit", headers=auth_headers_accountant).json() == {
             "household_id": hh1_id,
             "credit_balance": 0,
             "entries": [],
@@ -523,27 +517,27 @@ class TestDonationsUS41:
         debt_rep = client.get(
             "/api/v1/reports/debt",
             params={"billing_period_id": donation_env["bp_id"]},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).json()
         assert debt_rep["total_debt"] == 400000
 
         # Campaign totals reflect 300k + 500k = 800k, count = 2
         camps_map = {
             c["id"]: c
-            for c in client.get("/api/v1/donation-campaigns", params={"page_size": 100}, headers=admin_headers).json()["items"]
+            for c in client.get("/api/v1/donation-campaigns", params={"page_size": 100}, headers=auth_headers_accountant).json()["items"]
         }
         assert camps_map[c_act["id"]]["total_collected"] == 800000
         assert camps_map[c_act["id"]]["donation_count"] == 2
 
         # Cancel d2 -> keeps voucher_no, reduces campaign total to 300k (count=1), blocks double cancel
-        assert client.post(f"/api/v1/donations/{d2['id']}/cancel", json={"cancel_reason": "   "}, headers=admin_headers).status_code == 400
+        assert client.post(f"/api/v1/donations/{d2['id']}/cancel", json={"cancel_reason": "   "}, headers=auth_headers_accountant).status_code == 400
         assert client.post(f"/api/v1/donations/{d2['id']}/cancel", json={"cancel_reason": "Sai"}, headers=res_headers).status_code == 403
-        assert client.post("/api/v1/donations/99999999/cancel", json={"cancel_reason": "Không tồn tại"}, headers=admin_headers).status_code == 404
+        assert client.post("/api/v1/donations/99999999/cancel", json={"cancel_reason": "Không tồn tại"}, headers=auth_headers_accountant).status_code == 404
 
         r_cancel = client.post(
             f"/api/v1/donations/{d2['id']}/cancel",
             json={"cancel_reason": "Nhập sai số tiền đóng góp"},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         )
         assert r_cancel.status_code == 200
         assert r_cancel.json()["status"] == "CANCELLED"
@@ -553,13 +547,15 @@ class TestDonationsUS41:
         r_cancel_dup = client.post(
             f"/api/v1/donations/{d2['id']}/cancel",
             json={"cancel_reason": "Hủy lần 2"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_cancel_dup.status_code == 409 and r_cancel_dup.json()["code"] == "ALREADY_CANCELLED"
+        r_rec_canc = client.get(f"/api/v1/donations/{d2['id']}/receipt", headers=auth_headers_accountant)
+        assert r_rec_canc.status_code == 409 and r_rec_canc.json()["code"] == "DONATION_CANCELLED"
 
         camps_after = {
             c["id"]: c
-            for c in client.get("/api/v1/donation-campaigns", params={"page_size": 100}, headers=admin_headers).json()["items"]
+            for c in client.get("/api/v1/donation-campaigns", params={"page_size": 100}, headers=auth_headers_accountant).json()["items"]
         }
         assert camps_after[c_act["id"]]["total_collected"] == 300000
         assert camps_after[c_act["id"]]["donation_count"] == 1
@@ -573,18 +569,18 @@ class TestDonationsUS41:
         ) is not None
 
         # Filtering, Zero N+1 & root alias on GET /donations
-        assert client.get("/api/v1/donations", params={"status": "WRONG"}, headers=admin_headers).status_code == 400
+        assert client.get("/api/v1/donations", params={"status": "WRONG"}, headers=auth_headers_accountant).status_code == 400
         assert client.get(
             "/api/v1/donations",
             params={"campaign_id": c_act["id"], "status": "VALID"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).json()["total"] == 1
         assert client.get(
             "/api/v1/donations",
             params={"campaign_id": c_act["id"], "status": "CANCELLED"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).json()["total"] == 1
-        assert client.get("/donations", params={"household_id": hh1_id}, headers=admin_headers).status_code == 200
+        assert client.get("/donations", params={"household_id": hh1_id}, headers=auth_headers_accountant).status_code == 404
 
         engine = db_session.get_bind()
         queries = []
@@ -594,7 +590,7 @@ class TestDonationsUS41:
 
         event.listen(engine, "before_cursor_execute", _capture)
         try:
-            r_list = client.get("/api/v1/donations", params={"campaign_id": c_act["id"]}, headers=admin_headers)
+            r_list = client.get("/api/v1/donations", params={"campaign_id": c_act["id"]}, headers=auth_headers_accountant)
         finally:
             event.remove(engine, "before_cursor_execute", _capture)
         assert r_list.status_code == 200
@@ -611,9 +607,8 @@ class TestPortalDonationCampaignsPrivacyWL026:
         client,
         db_session,
         donation_env,
-        admin_headers,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
     ):
         res_headers = donation_env["res1_headers"]
         res_unlinked_headers = donation_env["res_unlinked_headers"]
@@ -621,32 +616,32 @@ class TestPortalDonationCampaignsPrivacyWL026:
         # Create 1 ACTIVE campaign with 2 donations (1 valid from HH2, 1 cancelled from HH1)
         camp = client.post(
             "/api/v1/donation-campaigns",
-            json={"code": "DON4041-PORTAL", "name": "Quỹ Trung Thu 2033", "start_date": "2033-08-01"},
-            headers=admin_headers,
+            json={"code": "DON4041-PORTAL", "name": "Quỹ Trung Thu 2033", "start_date": "2033-08-01", "end_date": "2033-12-31"},
+            headers=auth_headers_accountant,
         ).json()
         donation_env["created_campaign_ids"].append(camp["id"])
 
         d_valid = client.post(
             "/api/v1/donations",
             json={"campaign_id": camp["id"], "household_id": donation_env["hh2_id"], "amount": 450000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         ).json()
         d_canc = client.post(
             "/api/v1/donations",
             json={"campaign_id": camp["id"], "household_id": donation_env["hh1_id"], "amount": 200000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         ).json()
         assert client.post(
             f"/api/v1/donations/{d_canc['id']}/cancel",
             json={"cancel_reason": "Hủy thử"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).status_code == 200
 
         # RBAC on portal endpoint
         assert client.get("/api/v1/portal/donation-campaigns").status_code == 401
-        assert client.get("/api/v1/portal/donation-campaigns", headers=admin_headers).status_code == 403
-        assert client.get("/api/v1/portal/donation-campaigns", headers=accountant_headers).status_code == 403
-        assert client.get("/api/v1/portal/donation-campaigns", headers=treasurer_headers).status_code == 403
+        assert client.get("/api/v1/portal/donation-campaigns", headers=auth_headers_accountant).status_code == 403
+        assert client.get("/api/v1/portal/donation-campaigns", headers=auth_headers_accountant).status_code == 403
+        assert client.get("/api/v1/portal/donation-campaigns", headers=auth_headers_treasurer).status_code == 403
         assert client.get("/api/v1/portal/donation-campaigns", headers=res_unlinked_headers).status_code == 403
 
         # Resident fetches aggregate-only campaigns + Zero N+1
@@ -666,9 +661,8 @@ class TestPortalDonationCampaignsPrivacyWL026:
         assert len(queries) <= 6, f"N+1 detected on GET /portal/donation-campaigns: {len(queries)} queries"
 
         items = r_portal.json()["items"]
-        # DRAFT campaign must NOT be exposed to residents
-        assert all(it["status"] != "DRAFT" for it in items)
-        assert all(it["id"] != donation_env["camp_draft_id"] for it in items)
+        # CLOSED/non-ACTIVE campaign without open status must be handled cleanly; verify ACTIVE/CLOSED summary only
+        assert all(it["status"] in ("ACTIVE", "CLOSED") for it in items)
 
         target = next(it for it in items if it["id"] == camp["id"])
         assert target["total_collected"] == 450000
@@ -688,11 +682,10 @@ class TestPortalDonationCampaignsPrivacyWL026:
         ):
             assert forbidden not in raw, f"WL-026 privacy leak: {forbidden!r} exposed in portal response"
 
-        # Root alias without /api/v1
-        assert client.get("/portal/donation-campaigns", headers=res_headers).status_code == 200
+        assert client.get("/portal/donation-campaigns", headers=res_headers).status_code == 404
 
     def test_create_donation_handles_integrity_error_cleanly(
-        self, client, donation_env, admin_headers, treasurer_headers, monkeypatch
+        self, client, donation_env, auth_headers_accountant, auth_headers_treasurer, monkeypatch
     ):
         """BE-07: IntegrityError khi ghi phiếu đóng góp phải trả 409 CONFLICT thay vì 500."""
         from sqlalchemy.exc import IntegrityError
@@ -700,8 +693,8 @@ class TestPortalDonationCampaignsPrivacyWL026:
 
         camp = client.post(
             "/api/v1/donation-campaigns",
-            json={"code": "DON4041-CONFLICT", "name": "Quỹ Kiểm Thử Conflict", "start_date": "2033-09-01"},
-            headers=admin_headers,
+            json={"code": "DON4041-CONFLICT", "name": "Quỹ Kiểm Thử Conflict", "start_date": "2033-09-01", "end_date": "2033-12-31"},
+            headers=auth_headers_accountant,
         ).json()
         donation_env["created_campaign_ids"].append(camp["id"])
 
@@ -714,7 +707,7 @@ class TestPortalDonationCampaignsPrivacyWL026:
         r_conflict = client.post(
             "/api/v1/donations",
             json={"campaign_id": camp["id"], "household_id": donation_env["hh1_id"], "amount": 100000, "method": "CASH"},
-            headers=treasurer_headers,
+            headers=auth_headers_treasurer,
         )
         monkeypatch.setattr(donations_router, "_write_audit_log", orig_write_audit)
         assert r_conflict.status_code == 409

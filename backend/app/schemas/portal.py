@@ -3,8 +3,10 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.billing import Invoice as InvoiceSchema
 from app.schemas.common import PageMeta
 from app.schemas.household import Household
+from app.schemas.residency import ResidencyEvent, TemporaryAbsence, TemporaryStay
 from app.schemas.resident import ResidentResponse
 from app.schemas.vehicle import Vehicle
 
@@ -24,7 +26,7 @@ class ChangeRequestStatus(str, Enum):
 
 
 class PortalHousehold(BaseModel):
-    """Thông tin hộ gia đình, nhân khẩu và phương tiện của cư dân đang đăng nhập (US-33, ADR-005)."""
+    """Thông tin hộ gia đình, nhân khẩu, cư trú và phương tiện của cư dân đang đăng nhập (US-33, ADR-005)."""
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     household: Household = Field(..., description="Thông tin hộ gia đình và căn hộ đang cư trú")
@@ -32,10 +34,37 @@ class PortalHousehold(BaseModel):
         default_factory=list,
         description="Danh sách nhân khẩu thuộc hộ (không gồm bản ghi đã xóa mềm)",
     )
+    temporary_stays: List[TemporaryStay] = Field(
+        default_factory=list,
+        description="Danh sách tạm trú gắn với hộ/căn hộ (US-33, AC-33.1)",
+    )
+    temporary_absences: List[TemporaryAbsence] = Field(
+        default_factory=list,
+        description="Danh sách tạm vắng của nhân khẩu thuộc hộ (US-33, AC-33.1)",
+    )
+    residency_events: List[ResidencyEvent] = Field(
+        default_factory=list,
+        description="Lịch sử biến động cư trú của hộ (US-33, AC-33.1)",
+    )
     vehicles: List[Vehicle] = Field(
         default_factory=list,
         description="Danh sách phương tiện đang hoạt động (ACTIVE) đã đăng ký của hộ (ADR-005)",
     )
+
+
+class PortalInvoicePage(PageMeta):
+    """Trang danh sách giấy báo phí kèm tổng công nợ & số dư có của hộ (US-35)."""
+    items: List[InvoiceSchema] = Field(default_factory=list)
+    total_debt: int = Field(default=0, ge=0, description="Tổng nợ hiện tại của hộ (VNĐ)")
+    credit_balance: int = Field(default=0, ge=0, description="Số dư có hiện tại (VNĐ)")
+
+
+class EvidenceUploadResult(BaseModel):
+    """Kết quả tải lên tệp minh chứng cho đề nghị chỉnh sửa hồ sơ (US-34)."""
+    model_config = ConfigDict(extra="ignore")
+
+    file_url: str
+    file_name: str
 
 
 class ChangeRequestCreate(BaseModel):

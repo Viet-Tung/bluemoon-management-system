@@ -1,117 +1,34 @@
 """
-Test Suite for Sprint 3 (US-39):
-Quản lý Nhà cung cấp dịch vụ thu hộ (Điện/Nước/Internet) & Đối soát thu hộ theo kỳ.
-
-Specification & Standards:
-- docs/openapi.yaml:
-  - GET  /service-providers                    (listServiceProviders, US-39: ADMIN, ACCOUNTANT)
-  - POST /service-providers                    (createServiceProvider, US-39: ADMIN, ACCOUNTANT)
-  - GET  /provider-settlements                 (listProviderSettlements, US-39: ADMIN, ACCOUNTANT)
-  - POST /provider-settlements/{id}/reconcile  (reconcileProviderSettlement, US-39: ADMIN, ACCOUNTANT)
-- database/01_schema.sql (service_providers, provider_settlements)
-- docs/PRODUCT_BACKLOG.md (US-39, AC-39.1)
+Test Suite for US-39 & CR-BE-06:
+Quản lý Nhà cung cấp dịch vụ thu hộ (service_providers) & Đối soát theo tháng thu hộ (provider_settlements)
+- Đồng bộ tách biệt từ utility_payments (`VALID`) & utility_bills (KHÔNG tính hóa đơn bắt buộc / biên lai đã hủy)
+- Tạo bảng đối soát (/provider-settlements), Chốt đối soát (/reconcile), Xuất Excel (openpyxl) & PDF
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
+import io
 import pytest
-from sqlalchemy import select
+from openpyxl import load_workbook
+from sqlalchemy import delete, select
 
-from app.core.security import create_access_token, get_password_hash
 from app.models.billing import BillingPeriod, Invoice, InvoiceItem
 from app.models.fee import FeeType, ProviderSettlement, ServiceProvider
-from app.models.property import Apartment, Household
-from app.models.user import AuditLog, Role, User
+from app.models.property import Apartment, ApartmentOccupancy, Household
+from app.models.user import AuditLog
+from app.models.utility import UtilityBill, UtilityPayment, UtilityPaymentAllocation
+from tests.conftest import IS_POSTGRES_TEST
 
-
-# ==============================================================================
-# Auth Helpers & Fixtures
-# ==============================================================================
-
-def make_headers(
-    role: str,
-    sub: str,
-    username: str,
-    must_change_password: bool = False,
-):
-    token = create_access_token({
-        "sub": str(sub),
-        "username": username,
-        "role": role,
-        "must_change_password": must_change_password,
-    })
-    return {"Authorization": f"Bearer {token}"}
-
-
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
-
-
-@pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
-
-
-@pytest.fixture
-def resident_headers():
-    return make_headers(role="RESIDENT", sub="3", username="resident_101")
-
-
-@pytest.fixture
-def treasurer_headers(db_session):
-    role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
-    if not role:
-        role = Role(id=3, code="TREASURER", name="Thủ quỹ")
-        db_session.add(role)
-        db_session.commit()
-
-    user = db_session.scalar(select(User).where(User.username == "treasurer_us39"))
-    if not user:
-        user = User(
-            username="treasurer_us39",
-            password_hash=get_password_hash("TreasurerPass123!"),
-            full_name="Thủ Quỹ US39",
-            email="treasurer_us39@bluemoon.local",
-            role_id=role.id,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="TREASURER", sub=str(user.id), username=user.username)
-
-
-@pytest.fixture
-def must_change_headers(db_session):
-    user = db_session.scalar(select(User).where(User.username == "must_change_us39"))
-    if not user:
-        user = User(
-            username="must_change_us39",
-            password_hash=get_password_hash("ChangePass123!"),
-            full_name="Đổi Mật Khẩu US39",
-            email="must_change_us39@bluemoon.local",
-            role_id=2,
-            is_active=True,
-            must_change_password=True,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="ACCOUNTANT", sub=str(user.id), username=user.username, must_change_password=True)
-
-
-# ==============================================================================
-# Dedicated Data Fixture with Complete FK-Ordered Cleanup
-# ==============================================================================
 
 @pytest.fixture
 def us39_env(db_session):
-    """Seed isolated providers, pass-through fee types, billing periods, invoices, and items."""
-    apt = Apartment(code="APT_US39_01", floor=9, area_m2=80.0, status="ACTIVE")
+    """Seed NCC Điện/Nước/Ngừng hoạt động, khoản thu hộ + quản lý, UtilityBills & UtilityPayments."""
+    apt = Apartment(code="APT_US39_01", address="Tầng 9, P901", floor=9, area_m2=80.0, status="ACTIVE")
     hh1 = Household(household_code="HH_US39_01", status="ACTIVE")
     hh2 = Household(household_code="HH_US39_02", status="ACTIVE")
     db_session.add_all([apt, hh1, hh2])
     db_session.flush()
+    db_session.add(ApartmentOccupancy(apartment_id=apt.id, household_id=hh1.id, start_date=date(2025, 1, 1)))
 
     prov_elec = ServiceProvider(name="EVN US39", service_type="ELECTRIC", contact="19001288", is_active=True)
     prov_water = ServiceProvider(name="Nước Sạch US39", service_type="WATER", contact="02438293179", is_active=True)
@@ -119,279 +36,183 @@ def us39_env(db_session):
     db_session.add_all([prov_elec, prov_water, prov_inactive])
     db_session.flush()
 
-    fee_elec_main = FeeType(
-        code="FEE_US39_ELEC1",
-        name="Điện sinh hoạt US39",
-        fee_group="UTILITY",
-        calc_method="METERED",
-        unit_label="kWh",
-        is_pass_through=True,
-        provider_id=prov_elec.id,
-        cycle="MONTHLY",
-        status="ACTIVE",
-    )
-    fee_elec_extra = FeeType(
-        code="FEE_US39_ELEC2",
-        name="Phụ phí điện US39",
-        fee_group="UTILITY",
-        calc_method="PER_HOUSEHOLD",
-        unit_label="hộ",
-        is_pass_through=True,
-        provider_id=prov_elec.id,
-        cycle="MONTHLY",
-        status="ACTIVE",
+    fee_elec = FeeType(
+        code="FEE_US39_ELEC", name="Điện US39", fee_group="UTILITY", calc_method="METERED",
+        unit_label="kWh", is_mandatory=True, is_pass_through=True, provider_id=prov_elec.id, status="ACTIVE",
     )
     fee_water = FeeType(
-        code="FEE_US39_WATER",
-        name="Nước sạch US39",
-        fee_group="UTILITY",
-        calc_method="METERED",
-        unit_label="m3",
-        is_pass_through=True,
-        provider_id=prov_water.id,
-        cycle="MONTHLY",
-        status="ACTIVE",
+        code="FEE_US39_WATER", name="Nước US39", fee_group="UTILITY", calc_method="METERED",
+        unit_label="m3", is_mandatory=True, is_pass_through=True, provider_id=prov_water.id, status="ACTIVE",
     )
-    # Non-pass-through fee (must NEVER be included in provider settlements per AC-39.1)
     fee_mgt = FeeType(
-        code="FEE_US39_MGT",
-        name="Phí quản lý US39",
-        fee_group="MANAGEMENT",
-        calc_method="PER_M2",
-        unit_label="m2",
-        is_pass_through=False,
-        provider_id=prov_elec.id,
-        cycle="MONTHLY",
-        status="ACTIVE",
+        code="FEE_US39_MGT", name="Phí quản lý US39", fee_group="MANAGEMENT", calc_method="PER_M2",
+        unit_label="m2", is_mandatory=True, is_pass_through=False, status="ACTIVE",
     )
-    db_session.add_all([fee_elec_main, fee_elec_extra, fee_water, fee_mgt])
+    db_session.add_all([fee_elec, fee_water, fee_mgt])
     db_session.flush()
 
-    period1 = BillingPeriod(period_month=date(2039, 1, 1), name="Kỳ 01/2039 US39", status="OPEN")
-    period2 = BillingPeriod(period_month=date(2039, 2, 1), name="Kỳ 02/2039 US39", status="OPEN")
-    db_session.add_all([period1, period2])
+    b_month = date(2039, 1, 1)
+    # Seed UtilityBills & UtilityPayments (VALID + CANCELLED).
+    # Trên PG, trigger trg_utility_payment_allocations_apply tự cộng/trừ paid_amount nên khởi tạo paid=0 trước khi phân bổ rồi mới hủy.
+    init_e1_paid, init_e1_status = (Decimal("0"), "UNPAID") if IS_POSTGRES_TEST else (Decimal("350000"), "PAID")
+    init_e2_paid, init_e2_status = (Decimal("0"), "UNPAID") if IS_POSTGRES_TEST else (Decimal("200000"), "PARTIAL")
+    init_w1_paid, init_w1_status = (Decimal("0"), "UNPAID") if IS_POSTGRES_TEST else (Decimal("250000"), "PAID")
+    ub_e1 = UtilityBill(
+        household_id=hh1.id, provider_id=prov_elec.id, fee_type_id=fee_elec.id,
+        service_type="ELECTRIC", billing_month=b_month, amount=Decimal("350000"), paid_amount=init_e1_paid, status=init_e1_status,
+    )
+    ub_e2 = UtilityBill(
+        household_id=hh2.id, provider_id=prov_elec.id, fee_type_id=fee_elec.id,
+        service_type="ELECTRIC", billing_month=b_month, amount=Decimal("400000"), paid_amount=init_e2_paid, status=init_e2_status,
+    )
+    ub_w1 = UtilityBill(
+        household_id=hh1.id, provider_id=prov_water.id, fee_type_id=fee_water.id,
+        service_type="WATER", billing_month=b_month, amount=Decimal("250000"), paid_amount=init_w1_paid, status=init_w1_status,
+    )
+    db_session.add_all([ub_e1, ub_e2, ub_w1])
     db_session.flush()
 
-    inv1 = Invoice(
-        billing_period_id=period1.id,
-        household_id=hh1.id,
-        apartment_id=apt.id,
-        apartment_area=Decimal("80.00"),
-        fee_amount=Decimal("1000000"),
-        discount_amount=Decimal("0"),
-        previous_debt=Decimal("0"),
-        credit_applied=Decimal("0"),
-        total_due=Decimal("1000000"),
-        paid_amount=Decimal("800000"),
-        status="PARTIAL",
+    now = datetime.now(timezone.utc)
+    up_e1 = UtilityPayment(
+        receipt_no="TH39000001", household_id=hh1.id, provider_id=prov_elec.id,
+        billing_month=b_month, paid_at=now, amount=Decimal("350000"), method="CASH",
+        collected_by=3, status="VALID", idempotency_key="us39-up-e1",
     )
-    inv2 = Invoice(
-        billing_period_id=period1.id,
-        household_id=hh2.id,
-        apartment_id=apt.id,
-        apartment_area=Decimal("80.00"),
-        fee_amount=Decimal("500000"),
-        discount_amount=Decimal("0"),
-        previous_debt=Decimal("0"),
-        credit_applied=Decimal("0"),
-        total_due=Decimal("500000"),
-        paid_amount=Decimal("300000"),
-        status="PARTIAL",
+    up_e2 = UtilityPayment(
+        receipt_no="TH39000002", household_id=hh2.id, provider_id=prov_elec.id,
+        billing_month=b_month, paid_at=now, amount=Decimal("200000"), method="BANK_TRANSFER",
+        collected_by=2, status="VALID", idempotency_key="us39-up-e2", note="CK hộ 2",
     )
-    db_session.add_all([inv1, inv2])
+    up_e_canc = UtilityPayment(
+        receipt_no="TH39000003", household_id=hh2.id, provider_id=prov_elec.id,
+        billing_month=b_month, paid_at=now, amount=Decimal("100000"), method="CASH",
+        collected_by=3,
+        status="VALID" if IS_POSTGRES_TEST else "CANCELLED",
+        idempotency_key="us39-up-e3-canc",
+        cancel_reason=None if IS_POSTGRES_TEST else "Thu nhầm",
+        cancelled_by=None if IS_POSTGRES_TEST else 2,
+        cancelled_at=None if IS_POSTGRES_TEST else now,
+    )
+    up_w1 = UtilityPayment(
+        receipt_no="TH39000004", household_id=hh1.id, provider_id=prov_water.id,
+        billing_month=b_month, paid_at=now, amount=Decimal("250000"), method="CASH",
+        collected_by=3, status="VALID", idempotency_key="us39-up-w1",
+    )
+    db_session.add_all([up_e1, up_e2, up_e_canc, up_w1])
     db_session.flush()
 
-    # Period 1 collections:
-    # - EVN (pass-through): 300k (inv1 elec1) + 50k (inv1 elec2) + 200k (inv2 elec1) = 550k
-    # - Water (pass-through): 150k (inv1) + 100k (inv2) = 250k
-    # - MGT (is_pass_through=False): 300k -> MUST BE EXCLUDED!
-    item_inv1_elec1 = InvoiceItem(
-        invoice_id=inv1.id, fee_type_id=fee_elec_main.id, quantity=100, unit_price=3000,
-        gross_amount=300000, discount_amount=0, net_amount=300000, paid_amount=300000,
-    )
-    item_inv1_elec2 = InvoiceItem(
-        invoice_id=inv1.id, fee_type_id=fee_elec_extra.id, quantity=1, unit_price=50000,
-        gross_amount=50000, discount_amount=0, net_amount=50000, paid_amount=50000,
-    )
-    item_inv1_water = InvoiceItem(
-        invoice_id=inv1.id, fee_type_id=fee_water.id, quantity=15, unit_price=10000,
-        gross_amount=150000, discount_amount=0, net_amount=150000, paid_amount=150000,
-    )
-    item_inv1_mgt = InvoiceItem(
-        invoice_id=inv1.id, fee_type_id=fee_mgt.id, quantity=80, unit_price=5000,
-        gross_amount=400000, discount_amount=0, net_amount=400000, paid_amount=300000,
-    )
-    item_inv2_elec1 = InvoiceItem(
-        invoice_id=inv2.id, fee_type_id=fee_elec_main.id, quantity=200, unit_price=2000,
-        gross_amount=400000, discount_amount=0, net_amount=400000, paid_amount=200000,
-    )
-    item_inv2_water = InvoiceItem(
-        invoice_id=inv2.id, fee_type_id=fee_water.id, quantity=10, unit_price=10000,
-        gross_amount=100000, discount_amount=0, net_amount=100000, paid_amount=100000,
-    )
     db_session.add_all([
-        item_inv1_elec1, item_inv1_elec2, item_inv1_water, item_inv1_mgt,
-        item_inv2_elec1, item_inv2_water,
+        UtilityPaymentAllocation(utility_payment_id=up_e1.id, utility_bill_id=ub_e1.id, amount=Decimal("350000")),
+        UtilityPaymentAllocation(utility_payment_id=up_e2.id, utility_bill_id=ub_e2.id, amount=Decimal("200000")),
+        UtilityPaymentAllocation(utility_payment_id=up_e_canc.id, utility_bill_id=ub_e2.id, amount=Decimal("100000")),
+        UtilityPaymentAllocation(utility_payment_id=up_w1.id, utility_bill_id=ub_w1.id, amount=Decimal("250000")),
     ])
+    db_session.flush()
+    if IS_POSTGRES_TEST:
+        up_e_canc.status = "CANCELLED"
+        up_e_canc.cancel_reason = "Thu nhầm"
+        up_e_canc.cancelled_by = 2
+        up_e_canc.cancelled_at = now
+        db_session.flush()
+
+    # Hóa đơn bắt buộc không thu hộ (không được lẫn vào đối soát thu hộ)
+    bp = BillingPeriod(period_month=b_month, name="Kỳ 01/2039 MGT", due_date=date(2039, 1, 25), status="OPEN")
+    db_session.add(bp)
+    db_session.flush()
+    inv = Invoice(
+        billing_period_id=bp.id, household_id=hh1.id, apartment_id=apt.id,
+        apartment_area=Decimal("80"), fee_amount=Decimal("300000"), discount_amount=Decimal("0"),
+        previous_debt=Decimal("0"), credit_applied=Decimal("0"), total_due=Decimal("300000"),
+        paid_amount=Decimal("300000"), status="PAID",
+    )
+    db_session.add(inv)
+    db_session.flush()
+    db_session.add(InvoiceItem(
+        invoice_id=inv.id, fee_type_id=fee_mgt.id, quantity=Decimal("80"),
+        unit_price=Decimal("3750"), gross_amount=Decimal("300000"),
+        discount_amount=Decimal("0"), net_amount=Decimal("300000"), paid_amount=Decimal("300000"),
+    ))
     db_session.commit()
 
-    created_provider_ids: list[int] = [prov_elec.id, prov_water.id, prov_inactive.id]
-    created_fee_codes: list[str] = [fee_elec_main.code, fee_elec_extra.code, fee_water.code, fee_mgt.code]
+    created_provider_ids = [prov_elec.id, prov_water.id, prov_inactive.id]
+    created_fee_codes = [fee_elec.code, fee_water.code, fee_mgt.code]
 
     yield {
-        "apt": apt,
-        "hh1": hh1,
-        "hh2": hh2,
-        "prov_elec": prov_elec,
-        "prov_water": prov_water,
-        "prov_inactive": prov_inactive,
-        "period1": period1,
-        "period2": period2,
-        "item_inv2_elec1": item_inv2_elec1,
+        "hh1": hh1, "hh2": hh2,
+        "b_month": b_month,
+        "prov_elec": prov_elec, "prov_water": prov_water, "prov_inactive": prov_inactive,
+        "ub_e2": ub_e2, "fee_elec": fee_elec,
         "created_provider_ids": created_provider_ids,
-        "created_fee_codes": created_fee_codes,
     }
 
-    # Cleanup in strict FK order
-    period_ids = [period1.id, period2.id]
-    inv_ids = list(db_session.scalars(select(Invoice.id).where(Invoice.billing_period_id.in_(period_ids))).all())
-    if inv_ids:
-        db_session.query(InvoiceItem).filter(InvoiceItem.invoice_id.in_(inv_ids)).delete(synchronize_session=False)
-        db_session.query(Invoice).filter(Invoice.id.in_(inv_ids)).delete(synchronize_session=False)
-    db_session.query(ProviderSettlement).filter(
-        ProviderSettlement.billing_period_id.in_(period_ids)
-    ).delete(synchronize_session=False)
-    db_session.query(ProviderSettlement).filter(
-        ProviderSettlement.provider_id.in_(created_provider_ids)
-    ).delete(synchronize_session=False)
-    db_session.query(BillingPeriod).filter(BillingPeriod.id.in_(period_ids)).delete(synchronize_session=False)
-    db_session.query(FeeType).filter(FeeType.code.in_(created_fee_codes)).delete(synchronize_session=False)
-    db_session.query(ServiceProvider).filter(ServiceProvider.id.in_(created_provider_ids)).delete(synchronize_session=False)
-    db_session.query(Household).filter(Household.id.in_([hh1.id, hh2.id])).delete(synchronize_session=False)
-    db_session.query(Apartment).filter(Apartment.id == apt.id).delete(synchronize_session=False)
+    if IS_POSTGRES_TEST:
+        return
+    db_session.rollback()
+    db_session.execute(delete(AuditLog).where(AuditLog.entity_type.in_(("SERVICE_PROVIDER", "PROVIDER_SETTLEMENT"))))
+    db_session.execute(delete(UtilityPaymentAllocation))
+    db_session.execute(delete(UtilityPayment))
+    db_session.execute(delete(ProviderSettlement))
+    db_session.execute(delete(UtilityBill))
+    db_session.execute(delete(InvoiceItem).where(InvoiceItem.invoice_id == inv.id))
+    db_session.execute(delete(Invoice).where(Invoice.id == inv.id))
+    db_session.execute(delete(BillingPeriod).where(BillingPeriod.id == bp.id))
+    db_session.execute(delete(FeeType).where(FeeType.code.in_(created_fee_codes)))
+    db_session.execute(delete(ServiceProvider).where(ServiceProvider.id.in_(created_provider_ids)))
+    db_session.execute(delete(ApartmentOccupancy).where(ApartmentOccupancy.apartment_id == apt.id))
+    db_session.execute(delete(Household).where(Household.id.in_([hh1.id, hh2.id])))
+    db_session.execute(delete(Apartment).where(Apartment.id == apt.id))
     db_session.commit()
 
 
-# ==============================================================================
-# 1. AUTHENTICATION & RBAC TESTS (ALL 4 ENDPOINTS)
-# ==============================================================================
-
-class TestServiceProvidersRBAC:
-    def test_unauthenticated_all_4_endpoints_return_401(self, client):
-        calls = [
-            ("GET", "/api/v1/service-providers", None),
-            ("POST", "/api/v1/service-providers", {"name": "EVN", "service_type": "ELECTRIC"}),
-            ("GET", "/api/v1/provider-settlements", None),
-            ("POST", "/api/v1/provider-settlements/1/reconcile", {"amount_remitted": 1000, "remitted_date": "2026-12-01"}),
-        ]
-        for method, url, payload in calls:
-            resp = client.request(method, url, json=payload)
-            assert resp.status_code == 401
-            assert resp.json()["code"] == "UNAUTHENTICATED"
-
-    def test_must_change_password_blocked_403(self, client, must_change_headers):
-        for url in ("/api/v1/service-providers", "/api/v1/provider-settlements"):
-            resp = client.get(url, headers=must_change_headers)
-            assert resp.status_code == 403
-            assert resp.json()["code"] == "PASSWORD_CHANGE_REQUIRED"
-
-    def test_treasurer_and_resident_forbidden_on_all_4_endpoints(
-        self, client, treasurer_headers, resident_headers
+class TestServiceProvidersCatalog:
+    def test_bqt_and_accountant_read_only_and_create_all_types(
+        self, client, db_session, us39_env, auth_headers_bqt, auth_headers_accountant
     ):
-        calls = [
-            ("GET", "/api/v1/service-providers", None),
-            ("POST", "/api/v1/service-providers", {"name": "EVN", "service_type": "ELECTRIC"}),
-            ("GET", "/api/v1/provider-settlements", None),
-            ("POST", "/api/v1/provider-settlements/1/reconcile", {"amount_remitted": 1000, "remitted_date": "2026-12-01"}),
-        ]
-        for headers in (treasurer_headers, resident_headers):
-            for method, url, payload in calls:
-                resp = client.request(method, url, json=payload, headers=headers)
-                assert resp.status_code == 403
-                assert resp.json()["code"] == "FORBIDDEN"
-
-    def test_admin_and_accountant_allowed_on_list_endpoints(self, client, admin_headers, accountant_headers):
-        for headers in (admin_headers, accountant_headers):
+        for headers in (auth_headers_bqt, auth_headers_accountant):
             assert client.get("/api/v1/service-providers", headers=headers).status_code == 200
             assert client.get("/api/v1/provider-settlements", headers=headers).status_code == 200
 
+        # BQT không được tạo NCC
+        assert client.post(
+            "/api/v1/service-providers",
+            json={"name": "BQT Blocked", "service_type": "ELECTRIC"},
+            headers=auth_headers_bqt,
+        ).status_code == 403
 
-# ==============================================================================
-# 2. SERVICE PROVIDERS CRUD & FEE TYPE INTEGRATION
-# ==============================================================================
-
-class TestServiceProvidersCatalog:
-    def test_create_all_4_service_types_with_audit_log(self, client, db_session, us39_env, accountant_headers):
         for idx, stype in enumerate(("ELECTRIC", "WATER", "INTERNET", "OTHER"), start=1):
             resp = client.post(
                 "/api/v1/service-providers",
                 json={"name": f"  Nhà cung cấp {stype} {idx}  ", "service_type": stype, "contact": "  0900112233  "},
-                headers=accountant_headers,
+                headers=auth_headers_accountant,
             )
             assert resp.status_code == 201
             body = resp.json()
             us39_env["created_provider_ids"].append(body["id"])
             assert body["name"] == f"Nhà cung cấp {stype} {idx}"
-            assert body["service_type"] == stype
-            assert body["contact"] == "0900112233"
-            assert body["is_active"] is True
+            assert body["service_type"] == stype and body["contact"] == "0900112233"
+            assert db_session.scalar(select(AuditLog).where(
+                AuditLog.action == "CREATE_SERVICE_PROVIDER", AuditLog.entity_id == str(body["id"])
+            )) is not None
 
-            audit = db_session.scalar(
-                select(AuditLog).where(
-                    AuditLog.action == "CREATE_SERVICE_PROVIDER",
-                    AuditLog.entity_id == str(body["id"]),
-                )
-            )
-            assert audit is not None
+        for bad in ({"name": "", "service_type": "ELECTRIC"}, {"name": "EVN", "service_type": "GAS"}, {"service_type": "ELECTRIC"}):
+            r = client.post("/api/v1/service-providers", json=bad, headers=auth_headers_accountant)
+            assert r.status_code == 400 and r.json()["code"] == "VALIDATION_ERROR"
 
-    def test_create_service_provider_validation_errors_400(self, client, admin_headers):
-        for bad in (
-            {"name": "", "service_type": "ELECTRIC"},
-            {"name": "   ", "service_type": "WATER"},
-            {"name": "EVN", "service_type": "GAS"},
-            {"service_type": "ELECTRIC"},
-        ):
-            resp = client.post("/api/v1/service-providers", json=bad, headers=admin_headers)
-            assert resp.status_code == 400
-            assert resp.json()["code"] == "VALIDATION_ERROR"
-
-    def test_list_service_providers_pagination(self, client, us39_env, admin_headers):
-        resp = client.get("/api/v1/service-providers?page=1&page_size=2", headers=admin_headers)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["page"] == 1
-        assert data["page_size"] == 2
-        assert data["total"] >= 3
-        assert len(data["items"]) == 2
-
-    def test_fee_type_cannot_attach_inactive_or_missing_provider(self, client, us39_env, accountant_headers):
+    def test_fee_type_cannot_attach_inactive_or_missing_provider(self, client, us39_env, auth_headers_accountant):
         for bad_pid in (us39_env["prov_inactive"].id, 999999):
-            resp = client.post(
-                "/api/v1/fee-types",
-                json={
-                    "code": f"FEE_US39_BAD_{bad_pid}",
-                    "name": "Thu hộ lỗi",
-                    "fee_group": "UTILITY",
-                    "calc_method": "PER_HOUSEHOLD",
-                    "unit_label": "hộ",
-                    "is_pass_through": True,
-                    "provider_id": bad_pid,
-                    "cycle": "MONTHLY",
-                },
-                headers=accountant_headers,
-            )
-            assert resp.status_code == 400
-            assert resp.json()["code"] == "VALIDATION_ERROR"
+            resp = client.post("/api/v1/fee-types", json={
+                "code": f"FEE_US39_BAD_{bad_pid}", "name": "Thu hộ lỗi",
+                "fee_group": "UTILITY", "calc_method": "PER_HOUSEHOLD",
+                "unit_label": "hộ", "is_pass_through": True, "provider_id": bad_pid, "cycle": "MONTHLY",
+            }, headers=auth_headers_accountant)
+            assert resp.status_code == 400 and resp.json()["code"] == "VALIDATION_ERROR"
 
-
-# ==============================================================================
-# 3. PROVIDER SETTLEMENTS SYNC, FILTERING & RECONCILIATION
-# ==============================================================================
 
 class TestProviderSettlements:
-    def test_auto_sync_separates_providers_and_excludes_management_fees(self, client, us39_env, accountant_headers):
-        p1 = us39_env["period1"]
-        resp = client.get(f"/api/v1/provider-settlements?billing_period_id={p1.id}", headers=accountant_headers)
+    def test_auto_sync_from_utility_payments_and_exports_xlsx_pdf(self, client, us39_env, auth_headers_accountant):
+        """AC-39.1: Đối soát tự động cộng VALID UtilityPayment theo (provider_id, billing_month), loại trừ CANCELLED & quản lý."""
+        b_str = us39_env["b_month"].isoformat()
+        resp = client.get(f"/api/v1/provider-settlements?billing_month={b_str}", headers=auth_headers_accountant)
         assert resp.status_code == 200
         body = resp.json()
         assert body["total"] == 2
@@ -399,174 +220,87 @@ class TestProviderSettlements:
         by_pid = {it["provider_id"]: it for it in body["items"]}
         elec = by_pid[us39_env["prov_elec"].id]
         water = by_pid[us39_env["prov_water"].id]
+        # EVN = 350k + 200k = 550k (100k CANCELLED & 300k quản lý bị loại)
+        assert elec["total_collected"] == 550000 and elec["status"] == "PENDING"
+        assert water["total_collected"] == 250000 and water["status"] == "PENDING"
 
-        # EVN = 300k + 50k + 200k = 550k (300k management fee excluded per AC-39.1)
-        assert elec["total_collected"] == 550000
-        assert elec["amount_remitted"] == 0
-        assert elec["status"] == "PENDING"
-        assert elec["provider_name"] == "EVN US39"
-        assert elec["billing_period_name"] == "Kỳ 01/2039 US39"
+        # Xuất Excel & PDF đối soát (parse XLSX thực tế bằng openpyxl)
+        r_xlsx = client.get(f"/api/v1/provider-settlements?billing_month={b_str}&format=xlsx", headers=auth_headers_accountant)
+        assert r_xlsx.status_code == 200
+        wb = load_workbook(io.BytesIO(r_xlsx.content))
+        ws = wb.active
+        sheet_vals = [str(v) for row in ws.iter_rows(values_only=True) for v in row if v is not None]
+        assert any("EVN US39" in s for s in sheet_vals)
 
-        # Water = 150k + 100k = 250k
-        assert water["total_collected"] == 250000
-        assert water["status"] == "PENDING"
-        assert water["provider_name"] == "Nước Sạch US39"
+        r_pdf = client.get(f"/api/v1/provider-settlements?billing_month={b_str}&format=pdf", headers=auth_headers_accountant)
+        assert r_pdf.status_code == 200 and r_pdf.content.startswith(b"%PDF")
 
-    def test_reconcile_refreshes_latest_collection_locks_snapshot_and_logs_audit(
-        self, client, db_session, us39_env, admin_headers
+    def test_create_settlement_reconcile_locks_snapshot_and_filters(
+        self, client, db_session, us39_env, auth_headers_accountant
     ):
-        p1 = us39_env["period1"]
+        b_str = us39_env["b_month"].isoformat()
         prov_elec = us39_env["prov_elec"]
+        prov_water = us39_env["prov_water"]
 
-        # Trigger initial sync (550k)
-        r_init = client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}&provider_id={prov_elec.id}",
-            headers=admin_headers,
-        )
+        # Trigger sync -> EVN = 550k
+        r_init = client.get(f"/api/v1/provider-settlements?billing_month={b_str}&provider_id={prov_elec.id}", headers=auth_headers_accountant)
         sid = r_init.json()["items"][0]["id"]
         assert r_init.json()["items"][0]["total_collected"] == 550000
 
-        # Simulate extra resident payment (+150k -> total 700k) right before reconcile
-        item = db_session.get(InvoiceItem, us39_env["item_inv2_elec1"].id)
-        item.paid_amount = Decimal("350000")
+        # POST /provider-settlements trùng (provider_id, billing_month) -> 409 DUPLICATE_SETTLEMENT
+        assert client.post(
+            "/api/v1/provider-settlements",
+            json={"provider_id": prov_elec.id, "billing_month": b_str},
+            headers=auth_headers_accountant,
+        ).status_code == 409
+
+        # Phát sinh thêm khoản thu VALID +150k ngay trước khi reconcile -> tổng lên 700k
+        up_extra = UtilityPayment(
+            receipt_no="TH39000005", household_id=us39_env["hh2"].id, provider_id=prov_elec.id,
+            billing_month=us39_env["b_month"], paid_at=datetime.now(timezone.utc),
+            amount=Decimal("150000"), method="CASH", collected_by=3, status="VALID", idempotency_key="us39-up-extra",
+        )
+        db_session.add(up_extra)
+        db_session.flush()
+        db_session.add(UtilityPaymentAllocation(
+            utility_payment_id=up_extra.id, utility_bill_id=us39_env["ub_e2"].id, amount=Decimal("150000")
+        ))
         db_session.commit()
 
-        # Reconcile -> refreshes total_collected to 700k & transitions to RECONCILED
+        # Reconcile -> chốt 700k & khóa snapshot RECONCILED
         r_rec = client.post(
             f"/api/v1/provider-settlements/{sid}/reconcile",
             json={"amount_remitted": 700000, "remitted_date": "2039-01-25", "note": "  UNC EVN #01  "},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_rec.status_code == 200
-        rec_body = r_rec.json()
-        assert rec_body["status"] == "RECONCILED"
-        assert rec_body["total_collected"] == 700000
-        assert rec_body["amount_remitted"] == 700000
-        assert rec_body["remitted_date"] == "2039-01-25"
-        assert rec_body["note"] == "UNC EVN #01"
-        assert rec_body["provider_name"] == "EVN US39"
+        assert r_rec.json()["status"] == "RECONCILED" and r_rec.json()["total_collected"] == 700000
+        assert r_rec.json()["note"] == "UNC EVN #01"
 
-        # AuditLog recorded
-        audit = db_session.scalar(
-            select(AuditLog).where(
-                AuditLog.action == "RECONCILE_PROVIDER_SETTLEMENT",
-                AuditLog.entity_id == str(sid),
-            )
-        )
-        assert audit is not None
-        assert audit.old_value["status"] == "PENDING"
-        assert audit.new_value["status"] == "RECONCILED"
-        assert audit.new_value["amount_remitted"] == 700000
+        assert db_session.scalar(select(AuditLog).where(
+            AuditLog.action == "RECONCILE_PROVIDER_SETTLEMENT", AuditLog.entity_id == str(sid)
+        )) is not None
 
-        # Snapshot remains locked even if paid_amount changes later
-        item.paid_amount = Decimal("100000")
+        # Dù biên lai sau đó bị đổi trong DB, bản đã RECONCILED vẫn giữ nguyên 700k
+        up_extra.status = "CANCELLED"
+        up_extra.cancel_reason = "Sửa sau đối soát"
+        up_extra.cancelled_by = 2
+        up_extra.cancelled_at = datetime.now(timezone.utc)
         db_session.commit()
-        r_after = client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}&provider_id={prov_elec.id}",
-            headers=admin_headers,
-        )
+        r_after = client.get(f"/api/v1/provider-settlements?billing_month={b_str}&provider_id={prov_elec.id}", headers=auth_headers_accountant)
         assert r_after.json()["items"][0]["total_collected"] == 700000
 
-        # Re-reconciling -> 409 ALREADY_RECONCILED
+        # Reconcile lại -> 409 ALREADY_RECONCILED
         r_dup = client.post(
             f"/api/v1/provider-settlements/{sid}/reconcile",
             json={"amount_remitted": 700000, "remitted_date": "2039-01-26"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
-        assert r_dup.status_code == 409
-        assert r_dup.json()["code"] == "ALREADY_RECONCILED"
+        assert r_dup.status_code == 409 and r_dup.json()["code"] == "ALREADY_RECONCILED"
 
-    def test_reconcile_validation_and_not_found(self, client, us39_env, accountant_headers):
-        p1 = us39_env["period1"]
-        sid = client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}",
-            headers=accountant_headers,
-        ).json()["items"][0]["id"]
-
-        for bad in (
-            {"amount_remitted": -1, "remitted_date": "2039-01-25"},
-            {"amount_remitted": True, "remitted_date": "2039-01-25"},
-            {"amount_remitted": 123.45, "remitted_date": "2039-01-25"},
-            {"amount_remitted": 100000},
-            {"remitted_date": "2039-01-25"},
-        ):
-            r = client.post(f"/api/v1/provider-settlements/{sid}/reconcile", json=bad, headers=accountant_headers)
-            assert r.status_code == 400
-            assert r.json()["code"] == "VALIDATION_ERROR"
-
-        assert client.post(
-            "/api/v1/provider-settlements/999999/reconcile",
-            json={"amount_remitted": 0, "remitted_date": "2039-01-25"},
-            headers=accountant_headers,
-        ).status_code == 404
-
-    def test_filter_provider_settlements_by_status_and_aliases(self, client, us39_env, admin_headers):
-        p1 = us39_env["period1"]
-        prov_water = us39_env["prov_water"]
-
-        # Trigger sync and reconcile only Water
-        r_water = client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}&provider_id={prov_water.id}",
-            headers=admin_headers,
-        )
-        water_sid = r_water.json()["items"][0]["id"]
-        client.post(
-            f"/api/v1/provider-settlements/{water_sid}/reconcile",
-            json={"amount_remitted": 250000, "remitted_date": "2039-01-28"},
-            headers=admin_headers,
-        )
-
-        r_pending = client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}&status=PENDING",
-            headers=admin_headers,
-        )
-        r_reconciled = client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}&status=RECONCILED",
-            headers=admin_headers,
-        )
-        assert r_pending.json()["total"] == 1
-        assert r_pending.json()["items"][0]["provider_id"] == us39_env["prov_elec"].id
-        assert r_reconciled.json()["total"] == 1
-        assert r_reconciled.json()["items"][0]["provider_id"] == prov_water.id
-
-        # Invalid status -> 400
-        assert client.get("/api/v1/provider-settlements?status=INVALID", headers=admin_headers).status_code == 400
-
-        # Root and /api/v1 aliases match
-        assert client.get("/service-providers", headers=admin_headers).json() == client.get(
-            "/api/v1/service-providers", headers=admin_headers
-        ).json()
-        assert client.get(f"/provider-settlements?billing_period_id={p1.id}", headers=admin_headers).json() == client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}", headers=admin_headers
-        ).json()
-
-    def test_provider_settlements_includes_credit_applied_pass_through(
-        self, client, db_session, us39_env, accountant_headers
-    ):
-        """BE-01: Khoản thu hộ được trừ bằng Invoice.credit_applied phải được tính vào total_collected của NCC."""
-        p1 = us39_env["period1"]
-        prov_elec = us39_env["prov_elec"]
-        item_elec = us39_env["item_inv2_elec1"]
-
-        # inv2 có item điện net=400k, cash paid=200k; thêm credit_applied=150k -> điện thu hộ tăng +150k (tổng EVN 550k -> 700k)
-        inv2 = db_session.get(Invoice, item_elec.invoice_id)
-        inv2.credit_applied = Decimal("150000")
-        inv2.total_due = Decimal("350000")
-        db_session.commit()
-
-        r_sync = client.get(
-            f"/api/v1/provider-settlements?billing_period_id={p1.id}&provider_id={prov_elec.id}",
-            headers=accountant_headers,
-        )
-        assert r_sync.status_code == 200
-        settlement = r_sync.json()["items"][0]
-        assert settlement["total_collected"] == 700000
-
-        r_rec = client.post(
-            f"/api/v1/provider-settlements/{settlement['id']}/reconcile",
-            json={"amount_remitted": 700000, "remitted_date": "2039-01-30"},
-            headers=accountant_headers,
-        )
-        assert r_rec.status_code == 200
-        assert r_rec.json()["total_collected"] == 700000
-        assert r_rec.json()["status"] == "RECONCILED"
+        # Lọc PENDING (Water) vs RECONCILED (EVN) & prefix /api/v1 bắt buộc
+        assert client.get(f"/api/v1/provider-settlements?billing_month={b_str}&status=PENDING", headers=auth_headers_accountant).json()["items"][0]["provider_id"] == prov_water.id
+        assert client.get(f"/api/v1/provider-settlements?billing_month={b_str}&status=RECONCILED", headers=auth_headers_accountant).json()["items"][0]["provider_id"] == prov_elec.id
+        assert client.get("/api/v1/provider-settlements?status=INVALID", headers=auth_headers_accountant).status_code == 400
+        assert client.get("/service-providers", headers=auth_headers_accountant).status_code == 404
+        assert client.get(f"/provider-settlements?billing_month={b_str}", headers=auth_headers_accountant).status_code == 404

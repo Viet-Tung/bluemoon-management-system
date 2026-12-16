@@ -30,6 +30,7 @@ router = APIRouter(tags=["Auth"])
     status_code=status.HTTP_200_OK,
     summary="Đăng nhập",
     description="Xác thực người dùng, cấp JWT Token hạn 8h (US-28). Sai 5 lần liên tiếp tự khóa 15 phút (AC-28.2).",
+    operation_id="login",
 )
 def login(
     req: LoginRequest,
@@ -42,6 +43,13 @@ def login(
     - Nếu tài khoản is_active = False: trả về HTTP 403 ACCOUNT_DISABLED.
     """
     username = req.username.strip().lower()
+    # PostgreSQL rejects NUL bytes in text parameters with DataError; treat as invalid credentials.
+    if "\x00" in username:
+        raise AppAPIException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            code="INVALID_CREDENTIALS",
+            message="Tên đăng nhập hoặc mật khẩu không chính xác.",
+        )
     stmt = select(User).where(func.lower(User.username) == username)
     user = db.scalars(stmt).first()
 
@@ -128,6 +136,7 @@ def login(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Đăng xuất",
     description="Thu hồi phiên đăng nhập hiện tại (US-28).",
+    operation_id="logout",
 )
 def logout(
     request: Request,
@@ -148,6 +157,7 @@ def logout(
     status_code=status.HTTP_200_OK,
     summary="Thông tin tài khoản đang đăng nhập",
     description="Lấy thông tin profile người dùng và vai trò hiện tại (US-28).",
+    operation_id="getMe",
 )
 def get_me(
     current_user: User = Depends(get_current_user),
@@ -160,6 +170,7 @@ def get_me(
     "/change-password",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Đổi mật khẩu cá nhân",
+    operation_id="changePassword",
     description=(
         "Cho phép mọi tài khoản đã xác thực đổi mật khẩu cá nhân (US-29, AC-29.1). "
         "Hoạt động bình thường ngay cả khi must_change_password = True. "

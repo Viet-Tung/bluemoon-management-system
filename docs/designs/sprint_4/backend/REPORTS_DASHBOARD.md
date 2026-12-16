@@ -1,7 +1,7 @@
 # Thiết kế Backend cụm Báo cáo Điều hành
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -11,22 +11,21 @@
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Báo cáo Điều hành mở rộng `routers/reports.py` và bổ sung `routers/dashboard.py` (cùng các service tổng hợp tách biệt tại `services/revenue_report.py`, `services/demographics_report.py`, `services/dashboard_service.py`), sử dụng chung `services/credit_allocation.py` để đồng bộ công thức nợ và tỷ lệ thu:
+Cụm Báo cáo Điều hành mở rộng `routers/reports.py` (gồm cả `GET /dashboard` và `/reports/*`) cùng các service tổng hợp tách biệt tại `services/revenue_report.py`, `services/demographics_report.py`, `services/residency_report.py`, `services/dashboard_service.py`, sử dụng chung `services/credit_allocation.py` và `services/report_export.py`:
 
 ```text
 backend/app/
-├── main.py                           # Mount dashboard_router tại /api/v1
+├── main.py                           # Mount reports.router tại /api/v1
 ├── schemas/
-│   ├── report.py                     # RevenueCategory, RevenueRow, RevenueReport, CountBucket, DemographicsReport
-│   └── dashboard.py                  # Dashboard (nullable residential/alert fields cho ACCOUNTANT)
+│   └── report.py                     # Dashboard, RevenueCategory, RevenueRow, RevenueReport, CountBucket, DemographicsReport, ResidencyReport
 ├── services/
 │   ├── credit_allocation.py          # Nguồn dùng chung tính effective_outstanding & collection_rate_pct (AC-17.1)
-│   ├── revenue_report.py             # Tổng hợp 3 luồng thu + thống kê kỳ + xuất XLSX/PDF
-│   ├── demographics_report.py        # Thống kê nhân khẩu thường trú theo tuổi/giới tính + xuất XLSX/PDF
+│   ├── report_export.py              # Kết xuất tabular XLSX / PDF tiếng Việt có dấu (build_tabular_xlsx, build_tabular_pdf)
+│   ├── revenue_report.py             # Tổng hợp 3 luồng thu + thống kê kỳ
+│   ├── demographics_report.py        # Thống kê nhân khẩu thường trú theo tuổi/giới tính
 │   └── dashboard_service.py          # Tổng hợp Dashboard <= 2 giây & lọc PII theo vai trò
 └── routers/
-    ├── reports.py                    # /reports/revenue, /reports/debt, /reports/demographics
-    └── dashboard.py                  # GET /api/v1/dashboard?billing_period_id=...
+    └── reports.py                    # GET /api/v1/dashboard, /reports/revenue, /reports/debt, /reports/demographics, /reports/residency
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -34,28 +33,22 @@ backend/app/
 ```mermaid
 classDiagram
     class ReportsRouter {
+        +get_dashboard(billing_period_id, db, current_user) Dashboard
         +get_revenue_report(format, from_date, to_date, group_by, billing_period_id, db) Report_or_File
         +get_demographics_report(format, db) DemographicsReport_or_File
     }
-    class DashboardRouter {
-        +get_dashboard(billing_period_id, db, current_user) Dashboard
-    }
     class RevenueReportService {
         +build_revenue_report(db, from_date, to_date, group_by, billing_period_id) RevenueReport
-        +export_revenue_xlsx(report) bytes
-        +export_revenue_pdf(report) bytes
     }
     class DemographicsReportService {
         +build_demographics_report(db) DemographicsReport
-        +export_demographics_xlsx(report) bytes
-        +export_demographics_pdf(report) bytes
     }
     class DashboardService {
         +build_dashboard(db, billing_period_id, include_residency_alerts) Dashboard
     }
     ReportsRouter --> RevenueReportService : "US-24, US-25, US-26"
     ReportsRouter --> DemographicsReportService : "US-27 (BQT only)"
-    DashboardRouter --> DashboardService : "US-43 (PII guarded)"
+    ReportsRouter --> DashboardService : "US-43 (PII guarded)"
     DashboardService --> RevenueReportService : "shares collection metrics"
 ```
 
@@ -85,7 +78,7 @@ classDiagram
 #### DashboardService (`US-43`, `US-09`)
 
 ##### Thuộc tính
-- Bảo vệ ở `DashboardRouter` qua `require_roles("BQT", "ACCOUNTANT")` (`ADMIN`, `TREASURER`, `RESIDENT` $\rightarrow$ `403 FORBIDDEN`).
+- Bảo vệ ở `ReportsRouter` (`get_dashboard`) qua `require_roles("BQT", "ACCOUNTANT")` (`ADMIN`, `TREASURER`, `RESIDENT` $\rightarrow$ `403 FORBIDDEN`).
 
 ##### Phương thức
 - `build_dashboard(db, billing_period_id, include_residency_alerts)`: xác định kỳ mục tiêu (theo `billing_period_id` hoặc kỳ gần nhất, trả `404` nếu ID không tồn tại), tính KPI tài chính (`receivable_current_period`, `collected_current_period`, `total_debt`, `collection_rate_pct`) và chuỗi `monthly_revenue` theo truy vấn tổng hợp SQL tối ưu (`<= 2` giây trên 1.000 hộ).
@@ -96,7 +89,7 @@ classDiagram
 ```mermaid
 sequenceDiagram
     participant U as BQT / ACCOUNTANT
-    participant R as DashboardRouter
+    participant R as ReportsRouter
     participant S as DashboardService
     participant DB as PostgreSQL
 
@@ -140,3 +133,11 @@ erDiagram
 
 #### Nội dung mới
 - Thiết lập hoàn chỉnh thiết kế gói, sơ đồ lớp, sơ đồ trình tự và thiết kế truy vấn cho `US-24`, `US-25`, `US-26`, `US-27` và `US-43` đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql).
+
+### v2.1
+
+#### Nội dung cũ
+- Bản `v2.0` dự kiến tách `routers/dashboard.py` (`DashboardRouter`) và `schemas/dashboard.py` cùng hàm xuất riêng trên từng service.
+
+#### Nội dung mới
+- Đồng bộ ngược theo cài đặt thực tế (`3bdb557`): đặt `get_dashboard` trực tiếp trên `routers/reports.py`, gộp `Dashboard` vào `schemas/report.py` và dùng chung bộ kết xuất `services/report_export.py`.

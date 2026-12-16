@@ -11,6 +11,8 @@ class AuditLogResponse(BaseModel):
 
     id: int = Field(..., description="Định danh duy nhất của bản ghi nhật ký")
     user_id: Optional[int] = Field(default=None, description="ID người dùng thực hiện thao tác (null nếu là hệ thống)")
+    username: Optional[str] = Field(default=None, description="Tên đăng nhập của người dùng thực hiện")
+    user_full_name: Optional[str] = Field(default=None, description="Họ và tên người dùng thực hiện")
     action: str = Field(..., description="Mã hành động nghiệp vụ (ví dụ: CHANGE_ROLE, LOCK_USER, UNLOCK_USER, RESET_PASSWORD, ACCESS_DENIED)")
     entity_type: str = Field(..., description="Loại thực thể bị tác động (ví dụ: USER, HOUSEHOLD, APARTMENT)")
     entity_id: Optional[str] = Field(default=None, description="Định danh thực thể bị tác động")

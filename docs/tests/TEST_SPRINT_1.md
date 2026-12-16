@@ -1,38 +1,48 @@
 # Báo cáo kiểm thử Sprint 1
 
 ## Tester
-QA Agent, Backend Developer
+QA Agent, Backend Developer, Team
 
 ## Phạm vi kiểm thử
-Kiểm thử toàn diện 12 User Story thuộc phạm vi Sprint 1 (`US-44`, `US-45`, `US-46`, `US-28`, `US-29`, `US-30`, `US-31`, `US-01`, `US-02`, `US-03`, `US-12`, `US-13`), kiểm thử đối chiếu hợp đồng OpenAPI (`docs/openapi.yaml`) và kiểm tra kiểu tĩnh mã nguồn Frontend TypeScript:
+Kiểm thử `12` User Story thuộc phạm vi Sprint 1 (`US-44`, `US-45`, `US-46`, `US-28`, `US-29`, `US-30`, `US-31`, `US-01`, `US-02`, `US-03`, `US-12`, `US-13`) theo kiến trúc kiểm thử 4 tầng chuẩn hóa (`CR-BE-07`):
 
-- Cụm Xác thực Bảo mật (`AUTH_SECURITY`: `test_us44_security.py`, `test_us45_system_backups.py`)
-- Cụm Tài khoản Phân quyền (`USER_RBAC`: `test_us28_auth.py`, `test_us29_change_password.py`, `test_us30_users.py`, `test_us31_role_management.py`)
-- Cụm Căn hộ Hộ gia đình (`APARTMENTS_HOUSEHOLDS`: `test_us01_apartments_households.py`, `test_us02_household_management.py`, `test_us03_apartment_transfer.py`)
-- Cụm Danh mục Khoản thu (`FEE_CATALOG`: `test_us12_fee_catalog.py`, `test_us13_deactivate_fee.py`)
-- Bộ kiểm thử nâng cao đồng thời ACID bảo mật (`test_advanced_testing_sprint1.py`), kiểm tra lệch hợp đồng API (`test_contract_drift.py`), kiểm tra biên dịch tĩnh TypeScript (`npx tsc --noEmit`) và lint Frontend (`oxlint`).
+- **Tier 1 (Unit Test / White-box BVA)**: `test_unit_validators_tariffs.py` (logic mật khẩu/D-08) và `test_advanced_testing_sprint1.py` (race condition, JWT `alg:none`, SQLi/XSS, giới hạn biên, bất biến `audit_logs`).
+- **Tier 2 (Ma trận phân quyền 5 vai trò)**: `test_rbac_security_matrix.py` (tách ma trận RBAC tập trung cho `ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT` & `401` khỏi các suite nghiệp vụ).
+- **Tier 3A (API Functional / Feature Suites trên FastAPI — hỗ trợ chạy kép trên SQLite `:memory:` và Docker PostgreSQL 16 `--pg`)**:
+  - Cụm Xác thực & Sao lưu (`test_us44_security.py`, `test_us45_system_backups.py`)
+  - Cụm Tài khoản & Phân quyền (`test_us28_auth.py`, `test_us29_change_password.py`, `test_us30_users.py`, `test_us31_role_management.py`)
+  - Cụm Căn hộ & Hộ gia đình (`test_us01_apartments_households.py`, `test_us02_household_management.py`, `test_us03_apartment_transfer.py`)
+  - Cụm Danh mục Khoản thu (`test_us12_fee_catalog.py`, `test_us13_deactivate_fee.py`)
+- **Tier 3B & Tier 4 (Tích hợp E2E liên module & Hệ thống thực trên PostgreSQL 16 + Uvicorn)**: Chuyển nhượng 1 bước & khóa tài khoản (`E2E-04`), khóa đăng nhập 5 lần (`SYS-03`), quy trình Backup/Restore PA B (`SYS-04`), kiểm tra lệch hợp đồng OpenAPI 2 chiều (`test_contract_drift.py`).
 
 ## Môi trường chạy
-- **Hệ điều hành**: Windows
-- **Backend Runtime**: Python 3.14.2, FastAPI 0.162.0, SQLAlchemy 2.1.6, Pydantic 2.14.2, Pytest 9.2.0
-- **CSDL kiểm thử**: Toàn bộ `1.189` ca kiểm thử tự động `pytest` (`1.187` Sprint 1 + `2` contract drift) thực thi 100% trên SQLite `:memory:` (`StaticPool` theo `backend/tests/conftest.py`). Các cơ chế đặc thù PostgreSQL (`execute_pg_backup_job` + `pg_dump`, cột `INET`, ràng buộc `EXCLUDE USING gist '[)'`, `GENERATED ALWAYS AS IDENTITY`) không chạy tự động trong suite SQLite mà được kiểm chứng bằng kiểm thử tích hợp thủ công trên PostgreSQL 16 (`compose.yaml`, các commit `5fd8b3c`, `f88ab52`, `908061d`).
-- **Frontend Toolchain**: TypeScript ~7.0.2, React 19.3.1, Vite `8.3.8` (`package.json` khai báo `^8.3.6`), `npx tsc --noEmit` và `oxlint` (`npm run lint`).
+- **Hệ điều hành**: Windows (`cmd`/`PowerShell`) + Docker Engine `29.9.2` (`postgres:16`)
+- **Backend Runtime**: Python `3.14.2`, FastAPI, SQLAlchemy, Pydantic, Pytest `9.2.0`
+- **CSDL kiểm thử**:
+  - **Tier 1–3 (`pytest -m "not system"` trên SQLite `:memory:` `StaticPool` & `pytest --pg -m "not system"` trên Docker `bluemoon-postgres` `postgres:16`)**: `conftest.py` nạp thuần DDL từ `database/01_schema.sql` (không dùng `create_all`) vào DB mẫu `bluemoon_test_tpl` và nhân bản `bluemoon_test_run` giữa từng test, bảo đảm trigger bất biến và ràng buộc PostgreSQL được kích hoạt thật.
+  - **Tier 4 (`pytest -m system`)**: thực thi trực tiếp trên container `bluemoon-postgres` (`compose.yaml`, CSDL cô lập `bluemoon_sys_*`) nạp từ `database/01_schema.sql` kết hợp máy chủ `uvicorn` thật qua TCP socket và `httpx.Client`.
 
 ## Kết quả tổng quan
-- **Kiểm thử tự động Backend Sprint 1 (`12` suite)**: `1.187` ca kiểm thử đạt `passed` (`1187 passed, 2 warnings`, 0 thất bại, 0 bỏ qua; chạy trên SQLite `:memory:`).
-- **Kiểm tra lệch hợp đồng OpenAPI (`test_contract_drift.py`)**: `2` ca kiểm thử đạt `passed` (`2 passed, 1 warning`, đối chiếu cặp route và method).
-- **Kiểm tra kiểu tĩnh & Lint Frontend**: `npx tsc --noEmit` thoát với mã `0` (0 lỗi TypeScript); `npm run lint` (`oxlint`) hoàn tất với `0 errors, 43 warnings` trên 36 tệp (`frontend/src/`).
-- **Quản lý lỗi phát hiện**: Toàn bộ các lỗi phát sinh trong quá trình phát triển và tích hợp PostgreSQL/Frontend đã được ghi nhận tách riêng thành 6 đợt (`BUG_SPRINT_1_ROUND_1..6.md`) và xử lý dứt điểm trước lần chạy nghiệm thu cuối cùng.
+- **Các suite chức năng Sprint 1 (`12` tệp)**: `735 passed, 0 failed, 0 skipped` (`222 + 65 + 114 + 81 + 136 + 77 + 9 + 4 + 3 + 3 + 2 + 19`) — đã xác nhận `PASSED` **100% trên cả SQLite `:memory:` lẫn Docker PostgreSQL 16 (`--pg`)**.
+- **Lỗi thực tế phát hiện & xử lý khi chạy thật trên PostgreSQL 16**:
+  - `app/routers/auth.py` (`login`): tải trọng chứa byte NUL (`admin\x00test`) từng vượt qua SQLite nhưng gây `psycopg.DataError` (`HTTP 500`) trên PostgreSQL 16; đã chặn sớm trước truy vấn CSDL để trả `401 INVALID_CREDENTIALS`.
+- **Bộ kiểm thử dùng chung toàn hệ thống (áp dụng chung cho Sprint 1–4)**:
+  - Ma trận RBAC `test_rbac_security_matrix.py`: `267 passed` (cả SQLite & `--pg`)
+  - Unit Test độc lập (`test_unit_*.py`): `67 passed` (cả SQLite & `--pg`)
+  - Contract Drift 2 chiều `test_contract_drift.py`: `5 passed` (`132` operations khớp `docs/openapi.yaml`)
+  - Tier 3 E2E (`test_integration_e2e_workflows.py`): `6 passed` (cả SQLite & `--pg`; gồm `E2E-01` đổi mật khẩu lần đầu và `E2E-04` chuyển nhượng/ngừng quản lý hộ)
+  - Tier 4 PostgreSQL 16 + Uvicorn (`test_system_postgres_e2e.py -m system`): `4 passed` trên `bluemoon-postgres` (gồm `SYS-03` khóa tài khoản `423` & mở khóa; `SYS-04` sao lưu `pg_dump` `.partial`/`.dump`/`.sha256` & phục hồi `pg_restore` + đồng bộ `document_counters` PA B)
+- **Kiểm tra Frontend**: Theo phạm vi phân tách quyền hạn trong `AGENTS.md`, `frontend/**` thuộc cụm Frontend; đợt nghiệm thu Backend hiện tại không can thiệp hay chạy toolchain Frontend.
 
 ## Danh sách kiểm thử
 
 ### TC-S1-01
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us44_security.py` kiểm tra băm mật khẩu `bcrypt`, token JWT `HS256`, chống IDOR trả `404`, kiểm soát `require_roles`, chính sách độ mạnh mật khẩu và ghi `audit_logs` `ACCESS_DENIED`.
+Chạy `test_us44_security.py` (`Tier 3A`) kiểm tra băm mật khẩu `bcrypt`, token JWT `HS256`, chống IDOR, kiểm soát quyền, độ mạnh mật khẩu và ghi `audit_logs` `ACCESS_DENIED`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `238` ca kiểm thử; tất cả `238` ca vượt qua.
+Thực thi trong bộ hồi quy `pytest -m "not system"`: `222` ca đạt `PASSED` (phần ma trận RBAC đa vai trò tách về `test_rbac_security_matrix.py` với `267` ca `PASSED`).
 
 #### Trạng thái
 Đạt
@@ -40,10 +50,10 @@ Thu thập và thực thi `238` ca kiểm thử; tất cả `238` ca vượt qua
 ### TC-S1-02
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us45_system_backups.py` kiểm tra phân quyền `ADMIN` trên `POST/GET /api/v1/system/backups`, trạng thái `202 Accepted`, vòng đời `BackupJob` (`QUEUED` $\rightarrow$ `RUNNING` $\rightarrow$ `SUCCEEDED`/`FAILED`) và phân trang lịch sử.
+Chạy `test_us45_system_backups.py` (`Tier 3A`) và `SYS-04` (`Tier 4` trên PostgreSQL 16 + Uvicorn) kiểm tra `POST/GET /api/v1/system/backups`, `202 Accepted`, vòng đời `BackupJob` (`QUEUED` $\rightarrow$ `RUNNING` $\rightarrow$ `SUCCEEDED`), kiểm định `.sha256` + `pg_restore --list`, phục hồi DB độc lập `bluemoon_restored_*` và bảo toàn high-water mark `document_counters` (`AC-46.2`).
 
 #### Kết quả thực tế
-Thu thập và thực thi `65` ca kiểm thử; tất cả `65` ca vượt qua.
+`test_us45_system_backups.py` đạt `65/65 PASSED`; `SYS-04` đạt `PASSED` trên container `postgres:16` và `uvicorn` thật.
 
 #### Trạng thái
 Đạt
@@ -51,10 +61,10 @@ Thu thập và thực thi `65` ca kiểm thử; tất cả `65` ca vượt qua.
 ### TC-S1-03
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us28_auth.py` kiểm tra luồng đăng nhập, khóa tạm `423 ACCOUNT_LOCKED` sau 5 lần sai, chặn `403 ACCOUNT_DISABLED`, thông điệp thống nhất chống dò quét username, thu hồi JWT sau `/logout` và truy xuất `/auth/me`.
+Chạy `test_us28_auth.py` (`Tier 3A`) và `SYS-03` (`Tier 4`) kiểm tra đăng nhập, khóa tạm `423 ACCOUNT_LOCKED` sau 5 lần sai mật khẩu, chặn `403 ACCOUNT_DISABLED`, thu hồi JWT khi `/logout` và truy xuất `/auth/me`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `114` ca kiểm thử; tất cả `114` ca vượt qua.
+`test_us28_auth.py` đạt `114/114 PASSED`; `SYS-03` xác nhận `423 ACCOUNT_LOCKED` và mở khóa qua `/users/{id}/unlock` trên PostgreSQL 16 + Uvicorn thật đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -62,10 +72,10 @@ Thu thập và thực thi `114` ca kiểm thử; tất cả `114` ca vượt qua
 ### TC-S1-04
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us29_change_password.py` kiểm tra `POST /api/v1/auth/change-password`, kiểm tra mật khẩu cũ (`WRONG_OLD_PASSWORD`), ràng buộc độ mạnh mật khẩu mới và gỡ cờ `must_change_password`.
+Chạy `test_us29_change_password.py` (`Tier 3A`) và luồng onboarding cư dân tại `E2E-01` (`Tier 3B`) kiểm tra `POST /api/v1/auth/change-password`, mã lỗi `400 WRONG_OLD_PASSWORD`, chính sách mật khẩu mạnh và gỡ cờ `must_change_password`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `81` ca kiểm thử; tất cả `81` ca vượt qua.
+`test_us29_change_password.py` đạt `81/81 PASSED`; `E2E-01` đăng nhập lần đầu, chặn `403 PASSWORD_CHANGE_REQUIRED`, đổi mật khẩu và đăng nhập lại thành công (`PASSED`).
 
 #### Trạng thái
 Đạt
@@ -73,10 +83,10 @@ Thu thập và thực thi `81` ca kiểm thử; tất cả `81` ca vượt qua.
 ### TC-S1-05
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us30_users.py` kiểm tra CRUD tài khoản nhân sự, chặn tạo `RESIDENT` qua `/users`, bộ lọc/phân trang, cấm tự khóa `CANNOT_LOCK_SELF`, khóa/mở khóa, đặt lại mật khẩu tạm và converter `:int`.
+Chạy `test_us30_users.py` (`Tier 3A`) kiểm tra CRUD tài khoản nhân sự, chặn tạo `RESIDENT` qua `/users`, lọc/phân trang, `CANNOT_LOCK_SELF`, khóa/mở khóa và đặt lại mật khẩu tạm.
 
 #### Kết quả thực tế
-Thu thập và thực thi `136` ca kiểm thử; tất cả `136` ca vượt qua.
+Thực thi `136` ca kiểm thử; `136/136` ca đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -84,10 +94,10 @@ Thu thập và thực thi `136` ca kiểm thử; tất cả `136` ca vượt qua
 ### TC-S1-06
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us31_role_management.py` kiểm tra `GET /api/v1/roles`, `PUT /api/v1/users/{userId}/role`, cấm tự đổi quyền chính mình, cấm trộn nhân sự với `RESIDENT`, hiệu lực đổi quyền tức thì (`AC-31.1`) và chặn tài khoản còn `must_change_password = True` (`403 PASSWORD_CHANGE_REQUIRED`).
+Chạy `test_us31_role_management.py` (`Tier 3A`) kiểm tra `GET /api/v1/roles`, `PUT /api/v1/users/{id}/role`, phân quyền 5 vai trò (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), cấm tự đổi quyền chính mình và kiểm tra `403 PASSWORD_CHANGE_REQUIRED`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `77` ca kiểm thử; tất cả `77` ca vượt qua.
+Thực thi `77` ca kiểm thử; `77/77` ca đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -95,10 +105,10 @@ Thu thập và thực thi `77` ca kiểm thử; tất cả `77` ca vượt qua.
 ### TC-S1-07
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us01_apartments_households.py` kiểm tra khai báo và cập nhật căn hộ, phân tách với hộ gia đình, kiểm tra occupancy trống khi gán hộ mới và tự động sinh tài khoản `RESIDENT`.
+Chạy `test_us01_apartments_households.py` (`Tier 3A`) và `E2E-02`..`E2E-06` (`Tier 3B`) kiểm tra phân tách căn hộ (`apartments`) và hộ gia đình (`households`, `apartment_occupancies`), quyền `BQT` và tự động sinh tài khoản `RESIDENT`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `122` ca kiểm thử; tất cả `122` ca vượt qua.
+`test_us01_apartments_households.py` đạt `9/9 PASSED`; luồng tạo căn hộ/hộ thuần API ở 5 kịch bản E2E đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -106,10 +116,10 @@ Thu thập và thực thi `122` ca kiểm thử; tất cả `122` ca vượt qua
 ### TC-S1-08
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us02_household_management.py` kiểm tra cập nhật thông tin hộ, đổi chủ hộ (`PUT /head`), ngừng quản lý hộ không xóa cứng (`POST /deactivate`), khóa tài khoản/xe liên đới và chặn khi hộ còn công nợ (`DEBT_NOT_SETTLED` gồm `PARTIAL`).
+Chạy `test_us02_household_management.py` (`Tier 3A`) và `E2E-04` (`Tier 3B`) kiểm tra cập nhật hộ, đổi chủ hộ `PUT /head`, ngừng quản lý hộ `POST /deactivate` (bắt buộc `confirm_with_debt` khi còn công nợ theo `AC-03.2`) và giữ lịch sử giao dịch không xóa cứng.
 
 #### Kết quả thực tế
-Thu thập và thực thi `102` ca kiểm thử; tất cả `102` ca vượt qua.
+`test_us02_household_management.py` đạt `4/4 PASSED`; phần ngừng quản lý hộ có nợ trong `E2E-04` đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -117,10 +127,10 @@ Thu thập và thực thi `102` ca kiểm thử; tất cả `102` ca vượt qua
 ### TC-S1-09
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us03_apartment_transfer.py` kiểm tra điều kiện chuyển nhượng (`HOUSEHOLD_HAS_NO_APARTMENT`, `DEBT_NOT_SETTLED`, `APARTMENT_OCCUPIED`), đóng/mở occupancy từ `effective_date` và chuyển nhượng cùng ngày.
+Chạy `test_us03_apartment_transfer.py` (`Tier 3A`), `E2E-04` (`Tier 3B`) và đua luồng chuyển nhượng `SYS-02` (`Tier 4`) kiểm tra chặn `409 DEBT_NOT_SETTLED` (cả nợ lẫn dư có), đóng đồng bộ `utility_subscriptions` + tài khoản cũ và khóa dòng `SELECT ... FOR UPDATE` khi 3 request transfer chạy song song.
 
 #### Kết quả thực tế
-Thu thập và thực thi `84` ca kiểm thử; tất cả `84` ca vượt qua.
+`test_us03_apartment_transfer.py` đạt `3/3 PASSED`; `E2E-04` và `SYS-02 Race 3` (1/3 thắng `200`, 2/3 trả `409`) đều đạt `PASSED`.
 
 #### Trạng thái
 Đạt
@@ -128,10 +138,10 @@ Thu thập và thực thi `84` ca kiểm thử; tất cả `84` ca vượt qua.
 ### TC-S1-10
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us12_fee_catalog.py` kiểm tra danh mục khoản thu bắt buộc, lọc `status`/`fee_group`, bắt buộc `vehicle_type` khi `PER_VEHICLE`, kiểm tra `provider_id`, gỡ liên kết `provider_id: null` qua `PATCH` và chống trùng mã `DUPLICATE_FEE_CODE`.
+Chạy `test_us12_fee_catalog.py` (`Tier 3A`) kiểm tra tạo/sửa danh mục phí bắt buộc & phí thu hộ (`is_mandatory`, `is_pass_through`, `provider_id`), bắt buộc `vehicle_type` khi `PER_VEHICLE` và chống trùng mã `409 DUPLICATE_FEE_CODE`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `79` ca kiểm thử; tất cả `79` ca vượt qua.
+`test_us12_fee_catalog.py` đạt `3/3 PASSED`.
 
 #### Trạng thái
 Đạt
@@ -139,10 +149,10 @@ Thu thập và thực thi `79` ca kiểm thử; tất cả `79` ca vượt qua.
 ### TC-S1-11
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_us13_deactivate_fee.py` kiểm tra ngừng áp dụng khoản thu (`POST /fee-types/{id}/deactivate`), No Hard Delete (`status = INACTIVE`), tính idempotent và quyền `ADMIN`/`ACCOUNTANT`.
+Chạy `test_us13_deactivate_fee.py` (`Tier 3A`) kiểm tra `POST /fee-types/{id}/deactivate` (No Hard Delete, cập nhật `status = INACTIVE`) và quyền `ACCOUNTANT`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `70` ca kiểm thử; tất cả `70` ca vượt qua.
+`test_us13_deactivate_fee.py` đạt `2/2 PASSED`.
 
 #### Trạng thái
 Đạt
@@ -150,21 +160,10 @@ Thu thập và thực thi `70` ca kiểm thử; tất cả `70` ca vượt qua.
 ### TC-S1-12
 
 #### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_advanced_testing_sprint1.py` kiểm tra đồng thời đa luồng (race condition tạo trùng/sai mật khẩu/chuyển nhượng), rollback ACID, tấn công giả mạo JWT (`alg:none`), SQLi/XSS, giới hạn biên và tính bất biến `audit_logs`.
+Chạy `test_advanced_testing_sprint1.py` (`Tier 1/3`) và `test_contract_drift.py` đối chiếu toàn bộ `132` operations giữa FastAPI và `docs/openapi.yaml`.
 
 #### Kết quả thực tế
-Thu thập và thực thi `19` ca kiểm thử; tất cả `19` ca vượt qua.
-
-#### Trạng thái
-Đạt
-
-### TC-S1-13
-
-#### Kịch bản kiểm thử
-Chạy `pytest -c pytest.ini tests/test_contract_drift.py`, `npx tsc --noEmit` và `npm run lint` (`oxlint`) đối chiếu cặp route/method FastAPI với `docs/openapi.yaml` và kiểm tra tĩnh toàn bộ giao diện React TypeScript.
-
-#### Kết quả thực tế
-`test_contract_drift.py` đạt `2 passed, 1 warning`; `npx tsc --noEmit` thoát với mã `0`; `oxlint` đạt `0 errors, 43 warnings` trên `36` tệp Frontend.
+`test_advanced_testing_sprint1.py` đạt `19/19 PASSED`; `test_contract_drift.py` đạt `5/5 PASSED`.
 
 #### Trạng thái
 Đạt

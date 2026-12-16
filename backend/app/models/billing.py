@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 # [SỬA] Thêm Computed để ánh xạ chuẩn cột GENERATED ALWAYS AS (...) STORED trên PostgreSQL & SQLite
 from sqlalchemy import (
     BigInteger,
@@ -11,25 +11,32 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     Numeric,
     String,
     Text,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
-    from app.models.fee import FeeType
+    from app.models.fee import FeeType, ServiceProvider
     from app.models.property import Apartment, Household
     from app.models.user import User
 
 
 class BillingPeriod(Base, TimestampMixin):
-    """Bảng billing_periods (US-17, US-37): Kỳ tính phí hàng tháng."""
+    """Bảng billing_periods (US-17, US-37): Kỳ tính phí định kỳ."""
     __tablename__ = "billing_periods"
+
+    __table_args__ = (
+        CheckConstraint("cycle IN ('MONTHLY', 'QUARTERLY', 'YEARLY')", name="chk_billing_periods_cycle"),
+        CheckConstraint("status IN ('DRAFT', 'OPEN', 'CLOSED')", name="chk_billing_periods_status"),
+    )
 
     id: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
@@ -46,9 +53,15 @@ class BillingPeriod(Base, TimestampMixin):
         String(255),
         nullable=False,
     )
-    due_date: Mapped[Optional[date]] = mapped_column(
+    cycle: Mapped[str] = mapped_column(
+        String(20),
+        default="MONTHLY",
+        server_default="MONTHLY",
+        nullable=False,
+    )  # MONTHLY, QUARTERLY, YEARLY
+    due_date: Mapped[date] = mapped_column(
         Date,
-        nullable=True,
+        nullable=False,
     )
     status: Mapped[str] = mapped_column(
         String(20),
@@ -76,11 +89,6 @@ class BillingPeriod(Base, TimestampMixin):
         back_populates="billing_period",
         cascade="all, delete-orphan",
     )
-    utility_readings: Mapped[List["UtilityReading"]] = relationship(
-        "UtilityReading",
-        back_populates="billing_period",
-        cascade="all, delete-orphan",
-    )
     creator: Mapped[Optional["User"]] = relationship(
         "User",
         foreign_keys=[created_by],
@@ -96,10 +104,10 @@ class Invoice(Base, TimestampMixin):
         primary_key=True,
         autoincrement=True,
     )
-    billing_period_id: Mapped[Optional[int]] = mapped_column(
+    billing_period_id: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
         ForeignKey("billing_periods.id"),
-        nullable=True,
+        nullable=False,
         index=True,
     )
     household_id: Mapped[int] = mapped_column(
@@ -252,11 +260,21 @@ class InvoiceItem(Base):
         Numeric(14, 2),
         nullable=False,
     )
+    credit_applied: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2),
+        default=Decimal("0"),
+        server_default="0",
+        nullable=False,
+    )
     paid_amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2),
         default=Decimal("0"),
         server_default="0",
         nullable=False,
+    )
+    exemption_reason: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
     )
     description: Mapped[Optional[str]] = mapped_column(
         Text,
@@ -281,11 +299,12 @@ class InvoiceItem(Base):
         CheckConstraint("gross_amount >= 0", name="chk_invoice_items_gross_amount_nonneg"),
         CheckConstraint("discount_amount >= 0", name="chk_invoice_items_discount_amount_nonneg"),
         CheckConstraint("net_amount >= 0", name="chk_invoice_items_net_amount_nonneg"),
+        CheckConstraint("credit_applied >= 0", name="chk_invoice_items_credit_applied_nonneg"),
         CheckConstraint("paid_amount >= 0", name="chk_invoice_items_paid_amount_nonneg"),
-        # [THÊM] Bổ sung 3 CheckConstraint nghiệp vụ khớp 01_schema.sql
+        # [THÊM] Bổ sung CheckConstraint nghiệp vụ khớp 01_schema.sql (CR-DB-04)
         CheckConstraint("discount_amount <= gross_amount", name="chk_invoice_items_discount_le_gross"),
         CheckConstraint("net_amount = gross_amount - discount_amount", name="chk_invoice_items_net_formula"),
-        CheckConstraint("paid_amount <= net_amount", name="chk_invoice_items_paid_le_net"),
+        CheckConstraint("paid_amount + credit_applied <= net_amount", name="chk_invoice_items_paid_credit_le_net"),
     )
 
     @property
@@ -294,7 +313,7 @@ class InvoiceItem(Base):
 
 
 class UtilityReading(Base, TimestampMixin):
-    """Bảng utility_readings (US-38): Chỉ số tiêu thụ điện nước do nhà cung cấp gửi."""
+    """Bảng utility_readings (US-38): Chỉ số tiêu thụ điện nước theo tháng tách biệt kỳ thu."""
     __tablename__ = "utility_readings"
 
     id: Mapped[int] = mapped_column(
@@ -314,13 +333,17 @@ class UtilityReading(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
-    # [SỬA] Bỏ ondelete="CASCADE" để khớp 01_schema.sql
-    billing_period_id: Mapped[Optional[int]] = mapped_column(
+    provider_id: Mapped[Optional[int]] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
-        ForeignKey("billing_periods.id"),
+        ForeignKey("service_providers.id"),
         nullable=True,
         index=True,
     )
+    billing_month: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+        index=True,
+    )  # YYYY-MM-01
     previous_index: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
         nullable=False,
@@ -329,20 +352,23 @@ class UtilityReading(Base, TimestampMixin):
         Numeric(12, 2),
         nullable=False,
     )
-    # [SỬA] Dùng Computed khớp GENERATED ALWAYS AS (current_index - previous_index) STORED
     consumption: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
         Computed("current_index - previous_index", persisted=True),
         nullable=False,
     )
-    unit_price: Mapped[Decimal] = mapped_column(
+    unit_price: Mapped[Optional[Decimal]] = mapped_column(
         Numeric(14, 2),
-        nullable=False,
-    )  # Snapshot đơn giá tại thời điểm nhập
+        nullable=True,
+    )  # Snapshot đơn giá đồng giá (null nếu bậc thang)
+    tier_breakdown: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
+        nullable=True,
+    )
     amount: Mapped[Decimal] = mapped_column(
         Numeric(14, 2),
         nullable=False,
-    )  # consumption * unit_price
+    )
     recorded_by: Mapped[Optional[int]] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
         ForeignKey("users.id"),
@@ -360,9 +386,10 @@ class UtilityReading(Base, TimestampMixin):
         foreign_keys=[fee_type_id],
         lazy="joined",
     )
-    billing_period: Mapped["BillingPeriod"] = relationship(
-        "BillingPeriod",
-        back_populates="utility_readings",
+    provider: Mapped[Optional["ServiceProvider"]] = relationship(
+        "ServiceProvider",
+        foreign_keys=[provider_id],
+        lazy="joined",
     )
     recorder: Mapped[Optional["User"]] = relationship(
         "User",
@@ -374,14 +401,19 @@ class UtilityReading(Base, TimestampMixin):
         UniqueConstraint(
             "household_id",
             "fee_type_id",
-            "billing_period_id",
-            name="uq_utility_readings_household_fee_period",
+            "billing_month",
+            name="uq_utility_readings_household_fee_month",
         ),
         CheckConstraint("previous_index >= 0", name="chk_utility_readings_previous_index_nonneg"),
         CheckConstraint("current_index >= previous_index", name="chk_utility_readings_current_ge_previous"),
-        CheckConstraint("unit_price >= 0", name="chk_utility_readings_unit_price_nonneg"),
+        CheckConstraint("unit_price IS NULL OR unit_price >= 0", name="chk_utility_readings_unit_price_nonneg"),
+        CheckConstraint(
+            "(unit_price IS NOT NULL AND tier_breakdown IS NULL) OR "
+            "(unit_price IS NULL AND tier_breakdown IS NOT NULL)",
+            name="chk_utility_readings_price_or_tiers",
+        ),
         CheckConstraint("amount >= 0", name="chk_utility_readings_amount_nonneg"),
-        Index("ix_utility_readings_period_fee", "billing_period_id", "fee_type_id"),
+        Index("ix_utility_readings_month_fee", "billing_month", "fee_type_id"),
     )
 
     @property
@@ -401,6 +433,12 @@ class UtilityReading(Base, TimestampMixin):
     @property
     def fee_name(self) -> str:
         return self.fee_type.name if self.fee_type else ""
+
+    @property
+    def provider_name(self) -> Optional[str]:
+        if self.provider:
+            return self.provider.name
+        return None
 
 
 class HouseholdCreditLedger(Base):

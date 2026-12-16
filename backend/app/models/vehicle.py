@@ -3,7 +3,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Optional
 
 # [SỬA] Xóa `Text` thừa; thêm `Index` và `text` để khai báo partial unique index
-from sqlalchemy import BigInteger, Date, ForeignKey, Index, Integer, String, text
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
@@ -29,8 +29,12 @@ class Vehicle(Base, TimestampMixin):
             "uq_vehicles_active_plate",
             "plate_number",
             unique=True,
-            postgresql_where=text("status = 'ACTIVE'"),
-            sqlite_where=text("status = 'ACTIVE'"),
+            postgresql_where=text("status = 'ACTIVE' AND plate_number IS NOT NULL"),
+            sqlite_where=text("status = 'ACTIVE' AND plate_number IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "vehicle_type = 'BICYCLE' OR (plate_number IS NOT NULL AND trim(plate_number) <> '')",
+            name="chk_vehicles_plate_required",
         ),
     )
 
@@ -46,7 +50,7 @@ class Vehicle(Base, TimestampMixin):
         index=True,
     )
     # [SỬA] Thêm index=True để tối ưu tìm kiếm theo biển số ở GET /vehicles và check trùng
-    plate_number: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    plate_number: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
     vehicle_type: Mapped[str] = mapped_column(String(20), nullable=False)  # MOTORBIKE, CAR, BICYCLE
     brand: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     color: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)

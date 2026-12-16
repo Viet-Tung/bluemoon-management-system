@@ -63,6 +63,8 @@ AI_TASK*
 *.sql.gz
 backups/
 backend/backups/
+uploads/
+backend/uploads/
 backend/scripts/
 
 # Environment files

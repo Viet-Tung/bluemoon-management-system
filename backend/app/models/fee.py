@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     Numeric,
     SmallInteger,
     String,
@@ -16,12 +17,13 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
-    from app.models.billing import BillingPeriod
+    from app.models.property import Household
     from app.models.user import User
 
 
@@ -62,7 +64,8 @@ class FeeType(Base, TimestampMixin):
     calc_method: Mapped[str] = mapped_column(String(50), nullable=False)  # PER_M2, PER_HOUSEHOLD, PER_PERSON, PER_VEHICLE, METERED
     unit_label: Mapped[str] = mapped_column(String(50), nullable=False)  # m2, hộ, người, xe, kWh, m3...
     vehicle_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # MOTORBIKE, CAR, BICYCLE
-    is_pass_through: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_mandatory: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    is_pass_through: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     provider_id: Mapped[Optional[int]] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
         ForeignKey("service_providers.id"),
@@ -98,6 +101,16 @@ class FeeRate(Base):
     """Bảng fee_rates (US-14): Lịch sử đơn giá theo ngày hiệu lực."""
     __tablename__ = "fee_rates"
 
+    __table_args__ = (
+        CheckConstraint(
+            "(unit_price IS NOT NULL AND tier_rates IS NULL) OR "
+            "(unit_price IS NULL AND tier_rates IS NOT NULL)",
+            name="chk_fee_rates_price_or_tiers",
+        ),
+        CheckConstraint("unit_price IS NULL OR unit_price >= 0", name="chk_fee_rates_unit_price_nonneg"),
+        CheckConstraint("effective_to IS NULL OR effective_to >= effective_from", name="chk_fee_rates_dates"),
+    )
+
     id: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
         primary_key=True,
@@ -109,9 +122,13 @@ class FeeRate(Base):
         nullable=False,
         index=True,
     )
-    unit_price: Mapped[float] = mapped_column(
+    unit_price: Mapped[Optional[Decimal]] = mapped_column(
         Numeric(14, 2),
-        nullable=False,
+        nullable=True,
+    )
+    tier_rates: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
+        nullable=True,
     )
     effective_from: Mapped[date] = mapped_column(
         Date,
@@ -140,6 +157,17 @@ class FeeRate(Base):
 class FeeExemption(Base, TimestampMixin):
     """Bảng fee_exemptions (US-15, US-16): Chính sách miễn giảm theo hộ + khoản thu + thời hạn."""
     __tablename__ = "fee_exemptions"
+
+    __table_args__ = (
+        CheckConstraint("discount_type IN ('PERCENT', 'AMOUNT')", name="chk_fee_exemptions_type"),
+        CheckConstraint("discount_value > 0", name="chk_fee_exemptions_value_pos"),
+        CheckConstraint("discount_type <> 'PERCENT' OR discount_value <= 100", name="chk_fee_exemptions_percent_max"),
+        CheckConstraint("valid_to IS NULL OR valid_to >= valid_from", name="chk_fee_exemptions_dates"),
+        CheckConstraint(
+            "status IN ('PENDING', 'ACTIVE', 'EXPIRED', 'REVOKED')",
+            name="chk_fee_exemptions_status",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
@@ -174,11 +202,33 @@ class FeeExemption(Base, TimestampMixin):
         String(100),
         nullable=True,
     )  # số quyết định
+    created_by: Mapped[Optional[int]] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        ForeignKey("users.id"),
+        nullable=True,
+    )
     approved_by: Mapped[Optional[int]] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
         ForeignKey("users.id"),
         nullable=True,
-    )  # AC-16.1
+    )  # AC-16.1 (BQT)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    revoked_by: Mapped[Optional[int]] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    revoke_reason: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True,
+    )
     valid_from: Mapped[date] = mapped_column(
         Date,
         nullable=False,
@@ -191,21 +241,36 @@ class FeeExemption(Base, TimestampMixin):
     )
     status: Mapped[str] = mapped_column(
         String(20),
-        default="ACTIVE",
+        default="PENDING",
+        server_default="PENDING",
         nullable=False,
         index=True,
-    )  # ACTIVE, REVOKED
+    )  # PENDING, ACTIVE, EXPIRED, REVOKED
+
+    household: Mapped["Household"] = relationship("Household", foreign_keys=[household_id], lazy="joined")
+    fee_type: Mapped["FeeType"] = relationship("FeeType", foreign_keys=[fee_type_id], lazy="joined")
+    creator: Mapped[Optional["User"]] = relationship("User", foreign_keys=[created_by])
+    approver: Mapped[Optional["User"]] = relationship("User", foreign_keys=[approved_by])
+    revoker: Mapped[Optional["User"]] = relationship("User", foreign_keys=[revoked_by])
+
+    @property
+    def household_code(self) -> Optional[str]:
+        return self.household.household_code if self.household else None
+
+    @property
+    def fee_name(self) -> Optional[str]:
+        return self.fee_type.name if self.fee_type else None
 
 
 class ProviderSettlement(Base, TimestampMixin):
-    """Bảng provider_settlements (US-39): Đối soát thu hộ điện/nước/internet với nhà cung cấp theo kỳ."""
+    """Bảng provider_settlements (US-39): Đối soát thu hộ điện/nước/internet với nhà cung cấp theo tháng."""
     __tablename__ = "provider_settlements"
 
     __table_args__ = (
         UniqueConstraint(
             "provider_id",
-            "billing_period_id",
-            name="uq_provider_settlements_provider_period",
+            "billing_month",
+            name="uq_provider_settlements_provider_month",
         ),
         CheckConstraint(
             "status IN ('PENDING', 'RECONCILED')",
@@ -232,9 +297,8 @@ class ProviderSettlement(Base, TimestampMixin):
         nullable=False,
         index=True,
     )
-    billing_period_id: Mapped[int] = mapped_column(
-        BigInteger().with_variant(Integer, "sqlite"),
-        ForeignKey("billing_periods.id"),
+    billing_month: Mapped[date] = mapped_column(
+        Date,
         nullable=False,
         index=True,
     )
@@ -270,10 +334,6 @@ class ProviderSettlement(Base, TimestampMixin):
         "ServiceProvider",
         foreign_keys=[provider_id],
     )
-    billing_period: Mapped["BillingPeriod"] = relationship(
-        "BillingPeriod",
-        foreign_keys=[billing_period_id],
-    )
     creator: Mapped[Optional["User"]] = relationship(
         "User",
         foreign_keys=[created_by],
@@ -284,8 +344,8 @@ class ProviderSettlement(Base, TimestampMixin):
         return self.provider.name if self.provider else None
 
     @property
-    def billing_period_name(self) -> Optional[str]:
-        return self.billing_period.name if self.billing_period else None
+    def amount_to_remit(self) -> int:
+        return max(0, int(round(self.total_collected or 0)) - int(round(self.amount_remitted or 0)))
 
 
 

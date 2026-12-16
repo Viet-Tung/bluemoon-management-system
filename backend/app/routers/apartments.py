@@ -1,12 +1,13 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.rbac_middleware import AppAPIException, require_roles
-from app.models.property import Apartment
+from app.core.rbac_middleware import AppAPIException, require_roles, sanitize_ip_address
+from app.models.property import Apartment, ApartmentOccupancy
+from app.models.user import AuditLog, User
 from app.schemas.apartment import (
     Apartment as ApartmentSchema,
     ApartmentCreate,
@@ -22,7 +23,8 @@ router = APIRouter(tags=["Apartments"])
     response_model=ApartmentPage,
     status_code=status.HTTP_200_OK,
     summary="Danh sách căn hộ",
-    description="Tra cứu và lọc danh sách căn hộ theo tầng và trạng thái (US-01). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu và lọc danh sách căn hộ theo tầng và trạng thái (US-01). Phân quyền: BQT, ACCOUNTANT.",
+    operation_id="listApartments",
 )
 def list_apartments(
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
@@ -30,7 +32,7 @@ def list_apartments(
     floor: Optional[int] = Query(default=None, description="Lọc theo số tầng"),
     status_param: Optional[str] = Query(default=None, alias="status", description="Lọc theo trạng thái (ACTIVE, INACTIVE)"),
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> ApartmentPage:
     """Liệt kê danh sách căn hộ kèm phân trang và bộ lọc theo OpenAPI spec."""
     query = select(Apartment)
@@ -48,11 +50,7 @@ def list_apartments(
             )
         query = query.where(Apartment.status == status_clean)
 
-    # Đếm tổng số bản ghi phù hợp
-    total_stmt = select(func.count()).select_from(query.subquery())
-    total = db.scalar(total_stmt) or 0
-
-    # Phân trang và sắp xếp theo mã căn hộ
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     items_stmt = query.order_by(Apartment.code.asc()).offset((page - 1) * page_size).limit(page_size)
     apartments = db.scalars(items_stmt).all()
 
@@ -60,7 +58,7 @@ def list_apartments(
         page=page,
         page_size=page_size,
         total=total,
-        items=[ApartmentSchema.model_validate(a) for a in apartments]
+        items=[ApartmentSchema.model_validate(a) for a in apartments],
     )
 
 
@@ -69,15 +67,16 @@ def list_apartments(
     response_model=ApartmentSchema,
     status_code=status.HTTP_201_CREATED,
     summary="Tạo căn hộ mới",
-    description="Khai báo căn hộ vật lý mới với diện tích > 0 (US-01, AC-01.1). Phân quyền: ADMIN.",
+    description="Khai báo căn hộ vật lý mới với địa chỉ và diện tích > 0 (US-01, AC-01.1). Phân quyền: BQT.",
+    operation_id="createApartment",
 )
 def create_apartment(
     req: ApartmentCreate,
+    request: Request,
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ApartmentSchema:
     """Tạo căn hộ mới, kiểm tra trùng mã căn hộ."""
-    # Kiểm tra trùng lặp mã căn hộ (case-insensitive)
     existing = db.scalar(
         select(Apartment).where(func.lower(Apartment.code) == req.code.strip().lower())
     )
@@ -90,14 +89,15 @@ def create_apartment(
 
     new_apartment = Apartment(
         code=req.code.strip(),
+        address=req.address.strip(),
         floor=req.floor,
         area_m2=req.area_m2,
         status="ACTIVE",
-        note=req.note.strip() if req.note else None
+        note=req.note.strip() if req.note else None,
     )
     db.add(new_apartment)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError as exc:
         db.rollback()
         raise AppAPIException(
@@ -105,6 +105,24 @@ def create_apartment(
             code="DUPLICATE_APARTMENT_CODE",
             message=f"Mã căn hộ '{req.code.strip()}' đã tồn tại trên hệ thống."
         ) from exc
+
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="CREATE_APARTMENT",
+            entity_type="APARTMENT",
+            entity_id=str(new_apartment.id),
+            new_value={
+                "code": new_apartment.code,
+                "address": new_apartment.address,
+                "floor": new_apartment.floor,
+                "area_m2": float(new_apartment.area_m2),
+            },
+            ip_address=sanitize_ip_address(request.client.host if request.client else None),
+            user_agent=request.headers.get("user-agent"),
+        )
+    )
+    db.commit()
     db.refresh(new_apartment)
 
     return ApartmentSchema.model_validate(new_apartment)
@@ -115,12 +133,13 @@ def create_apartment(
     response_model=ApartmentSchema,
     status_code=status.HTTP_200_OK,
     summary="Chi tiết căn hộ",
-    description="Xem thông tin chi tiết của một căn hộ theo ID (US-01). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Xem thông tin chi tiết của một căn hộ theo ID (US-01). Phân quyền: BQT, ACCOUNTANT.",
+    operation_id="getApartment",
 )
 def get_apartment(
     id: int,
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> ApartmentSchema:
     """Lấy thông tin chi tiết căn hộ theo ID."""
     apartment = db.scalar(select(Apartment).where(Apartment.id == id))
@@ -130,7 +149,6 @@ def get_apartment(
             code="NOT_FOUND",
             message=f"Không tìm thấy căn hộ có ID {id}."
         )
-
     return ApartmentSchema.model_validate(apartment)
 
 
@@ -139,13 +157,15 @@ def get_apartment(
     response_model=ApartmentSchema,
     status_code=status.HTTP_200_OK,
     summary="Cập nhật căn hộ",
-    description="Cập nhật diện tích, tầng, trạng thái hoặc ghi chú căn hộ (US-01). Phân quyền: ADMIN.",
+    description="Cập nhật địa chỉ, diện tích, tầng, trạng thái hoặc ghi chú căn hộ (US-01). Phân quyền: BQT.",
+    operation_id="updateApartment",
 )
 def update_apartment(
     id: int,
     req: ApartmentUpdate,
+    request: Request,
     db: Session = Depends(get_db),
-    _current_user = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ApartmentSchema:
     """Cập nhật thông tin căn hộ."""
     apartment = db.scalar(select(Apartment).where(Apartment.id == id))
@@ -156,6 +176,30 @@ def update_apartment(
             message=f"Không tìm thấy căn hộ có ID {id}."
         )
 
+    if req.status == "INACTIVE":
+        active_occ = db.scalar(
+            select(ApartmentOccupancy).where(
+                ApartmentOccupancy.apartment_id == apartment.id,
+                ApartmentOccupancy.end_date.is_(None),
+            )
+        )
+        if active_occ is not None:
+            raise AppAPIException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="APARTMENT_OCCUPIED",
+                message=f"Căn hộ '{apartment.code}' đang có hộ gia đình cư trú, không thể chuyển sang INACTIVE.",
+            )
+
+    old_val = {
+        "address": apartment.address,
+        "floor": apartment.floor,
+        "area_m2": float(apartment.area_m2),
+        "status": apartment.status,
+        "note": apartment.note,
+    }
+
+    if req.address is not None:
+        apartment.address = req.address
     if req.floor is not None:
         apartment.floor = req.floor
     if req.area_m2 is not None:
@@ -165,8 +209,25 @@ def update_apartment(
     if req.note is not None:
         apartment.note = req.note.strip() if req.note else None
 
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="UPDATE_APARTMENT",
+            entity_type="APARTMENT",
+            entity_id=str(apartment.id),
+            old_value=old_val,
+            new_value={
+                "address": apartment.address,
+                "floor": apartment.floor,
+                "area_m2": float(apartment.area_m2),
+                "status": apartment.status,
+                "note": apartment.note,
+            },
+            ip_address=sanitize_ip_address(request.client.host if request.client else None),
+            user_agent=request.headers.get("user-agent"),
+        )
+    )
     db.commit()
     db.refresh(apartment)
 
     return ApartmentSchema.model_validate(apartment)
-

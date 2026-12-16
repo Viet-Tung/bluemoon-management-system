@@ -20,6 +20,7 @@ from app.routers.donations import router as donations_router
 from app.routers.search import router as search_router
 from app.routers.service_providers import router as service_providers_router
 from app.routers.temporary_stays import router as temporary_stays_router
+from app.routers.utilities import router as utilities_router
 
 __all__ = [
     "auth_router",
@@ -40,6 +41,7 @@ __all__ = [
     "donations_router",
     "search_router",
     "service_providers_router",
+    "utilities_router",
     "temporary_stays_router",
     "system_router",
 ]

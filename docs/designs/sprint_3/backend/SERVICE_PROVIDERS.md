@@ -1,7 +1,7 @@
 # Thiết kế Backend cụm Nhà cung cấp Thu hộ
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -11,20 +11,24 @@
 - Lược đồ cơ sở dữ liệu chuẩn: [01_schema.sql](../../../../database/01_schema.sql)
 
 ### Kiến trúc gói
-Cụm Nhà cung cấp Thu hộ tách biệt hoàn toàn khỏi kỳ thu bắt buộc (`invoices`/`payments`), tổ chức tại `models/fee.py` (`ServiceProvider`, `ProviderSettlement`, `UtilityBill`), `models/utility_payment.py` (hoặc `models/fee.py` chứa `UtilityPayment`, `UtilityPaymentAllocation`), `schemas/service_provider.py`, và `routers/service_providers.py` / `routers/utilities.py`:
+Cụm Nhà cung cấp Thu hộ tách biệt hoàn toàn khỏi kỳ thu bắt buộc (`invoices`/`payments`), tổ chức tại `models/fee.py` (`ServiceProvider`, `ProviderSettlement`), `models/utility.py` (`UtilitySubscription`, `UtilityBill`, `UtilityPayment`, `UtilityPaymentAllocation`), `models/payment.py` (`DocumentCounter` sinh mã `TH...`), `schemas/service_provider.py`, `schemas/utility.py`, và cặp router `routers/service_providers.py` + `routers/utilities.py` (tái sử dụng `services/receipt_pdf.py` và `services/report_export.py`):
 
 ```text
 backend/app/
 ├── models/
-│   ├── fee.py                       # ServiceProvider, ProviderSettlement (theo billing_month), UtilityBill, UtilityPayment, UtilityPaymentAllocation
+│   ├── fee.py                       # ServiceProvider, ProviderSettlement (theo billing_month)
+│   ├── utility.py                   # UtilitySubscription, UtilityBill, UtilityPayment, UtilityPaymentAllocation
 │   └── payment.py                   # generate_next_document_no (counter_code="UTILITY_RECEIPT", prefix="TH")
 ├── schemas/
-│   └── service_provider.py          # ServiceProvider*, UtilityPaymentCreate/Page/Cancel, ProviderSettlementCreate/Reconcile/Page
+│   ├── service_provider.py          # ServiceProvider*, ProviderSettlementCreate/Reconcile/Page
+│   └── utility.py                   # UtilitySubscription*, UtilityBill*, UtilityPaymentCreate/Page/Cancel
 ├── services/
-│   ├── utility_receipt_pdf.py       # Kết xuất PDF biên lai thu hộ TH... (BẢN SAO khi print_count >= 2)
-│   └── settlement_export.py         # Xuất XLSX / PDF báo cáo đối soát theo nhà cung cấp và billing_month (AC-39.2)
+│   ├── utility_service.py           # compute_tiered_utility_charge, compute_utility_collections
+│   ├── receipt_pdf.py               # render_utility_payment_receipt_pdf: Kết xuất PDF biên lai thu hộ TH... (BẢN SAO khi print_count >= 2)
+│   └── report_export.py             # build_tabular_xlsx / build_tabular_pdf: Dùng chung cho xuất đối soát XLSX / PDF (AC-39.2)
 └── routers/
-    └── service_providers.py         # /service-providers*, /utility-payments*, /provider-settlements*
+    ├── service_providers.py         # /service-providers*, /provider-settlements* (kèm _export_settlements_xlsx/_pdf)
+    └── utilities.py                 # /utility-subscriptions*, /utility-bills*, /utility-payments*
 ```
 
 ### Sơ đồ lớp thiết kế
@@ -70,18 +74,20 @@ classDiagram
     class ServiceProvidersRouter {
         +list_service_providers(...) ServiceProviderPage
         +create_service_provider(...) ServiceProvider
-        +list_utility_payments(...) UtilityPaymentPage
-        +create_utility_payment(...) UtilityPayment
-        +get_utility_payment_receipt(...) PDF
-        +cancel_utility_payment(...) UtilityPayment
         +list_provider_settlements(...) ProviderSettlementPage_or_File
         +create_provider_settlement(...) ProviderSettlement
         +reconcile_provider_settlement(...) ProviderSettlement
     }
+    class UtilitiesRouter {
+        +list_utility_payments(...) UtilityPaymentPage
+        +create_utility_payment(...) UtilityPayment
+        +get_utility_payment_receipt(...) PDF
+        +cancel_utility_payment(...) UtilityPayment
+    }
     ServiceProvider "1" --o "many" UtilityPayment : "collects for"
     UtilityPayment "1" *-- "1..*" UtilityPaymentAllocation : "allocates to utility_bills"
     ServiceProvider "1" --o "many" ProviderSettlement : "settles per billing_month"
-    ServiceProvidersRouter --> UtilityPayment : "ACID TH receipt & cancel"
+    UtilitiesRouter --> UtilityPayment : "ACID TH receipt & cancel"
     ServiceProvidersRouter --> ProviderSettlement : "syncs, exports & reconciles"
 ```
 
@@ -111,23 +117,23 @@ classDiagram
 ##### Phương thức
 - Ràng buộc duy nhất `(provider_id, billing_month)` (`409 DUPLICATE_SETTLEMENT`). Chỉ tổng hợp từ các giao dịch `UtilityPayment` ở trạng thái `VALID` trong tháng/nhà cung cấp tương ứng (`AC-39.2`).
 
-#### ServiceProvidersRouter
+#### ServiceProvidersRouter & UtilitiesRouter
 
 ##### Thuộc tính
 - `GET /service-providers`, `GET /provider-settlements`: `require_roles("BQT", "ACCOUNTANT")`.
-- `POST /service-providers`, `POST /utility-payments/{id}/cancel`, `POST /provider-settlements`, `POST /provider-settlements/{id}/reconcile`: `require_roles("ACCOUNTANT")`.
-- `GET /utility-payments`, `GET /utility-payments/{id}/receipt`, `POST /utility-payments`: `require_roles("TREASURER", "ACCOUNTANT")`.
+- `POST /service-providers`, `POST /provider-settlements`, `POST /provider-settlements/{id}/reconcile` (`routers/service_providers.py`) và `POST /utility-payments/{id}/cancel` (`routers/utilities.py`): `require_roles("ACCOUNTANT")`.
+- `GET /utility-payments`, `GET /utility-payments/{id}/receipt`, `POST /utility-payments` (`routers/utilities.py`): `require_roles("TREASURER", "ACCOUNTANT")`.
 
 ##### Phương thức
-- `list_provider_settlements(...)`: đồng bộ `total_collected` từ `utility_payments (status == 'VALID')` cho các bảng `PENDING`, lọc theo `provider_id`, `billing_month`, `status` và xuất Excel (`.xlsx`) / PDF (`.pdf`) khi `format=xlsx|pdf` (`AC-39.2`).
-- `reconcile_provider_settlement(...)`: khóa dòng bằng `.with_for_update()`, làm mới `total_collected`, kiểm tra `ALREADY_RECONCILED`, lưu `amount_remitted`, `remitted_date`, `RECONCILED` và ghi `AuditLog (RECONCILE_PROVIDER_SETTLEMENT)`.
+- `list_provider_settlements(...)`: đồng bộ `total_collected` từ `utility_payments (status == 'VALID')` cho các bảng `PENDING` (kể cả đưa về `0.00` khi toàn bộ biên lai thu hộ trong tháng đã bị hủy), lọc theo `provider_id`, `billing_month`, `status` và xuất Excel (`.xlsx`) / PDF (`.pdf`) khi `format=xlsx|pdf` (`AC-39.2`).
+- `reconcile_provider_settlement(...)`: khóa dòng bảng `provider_settlements` bằng `.with_for_update()`, làm mới `total_collected` (về `0.00` nếu không còn phiếu `VALID`), kiểm tra `ALREADY_RECONCILED`, lưu `amount_remitted`, `remitted_date`, `RECONCILED` và ghi `AuditLog (RECONCILE_PROVIDER_SETTLEMENT)`.
 
 ### Sơ đồ trình tự
 
 ```mermaid
 sequenceDiagram
     participant A as Accountant
-    participant R as ServiceProvidersRouter
+    participant R as UtilitiesRouter
     participant DB as PostgreSQL
 
     A->>R: POST /api/v1/utility-payments/{id}/cancel
@@ -227,3 +233,11 @@ erDiagram
 #### Nội dung mới
 - Thiết kế lại chuẩn *Phương án A*: bổ sung `UtilityPayment`, `UtilityPaymentAllocation`, `utility_receipt_pdf.py` (`TH...`) và `settlement_export.py` (`GET /provider-settlements?format=xlsx|pdf`), tách hoàn toàn khỏi `invoices`/`billing_periods`/`credit_allocation`.
 - Cập nhật `provider_settlements` theo `billing_month`, bổ sung `POST /provider-settlements`, kiểm soát `409 ALREADY_RECONCILED` khi hủy giao dịch thu hộ, chuẩn hóa RBAC 5 vai trò (chặn `ADMIN`) và gỡ dead link `API_CONTRACT.md` / hash Git.
+
+### v2.1
+
+#### Nội dung cũ
+- Phần Kiến trúc gói bản `v2.0` liệt kê tên file dự kiến `models/utility_payment.py`, `services/utility_receipt_pdf.py`, `services/settlement_export.py` và gộp toàn bộ phương thức vào `ServiceProvidersRouter`.
+
+#### Nội dung mới
+- Đồng bộ ngược theo cài đặt thực tế (`51d0fe7`): tách rõ `models/utility.py`, `schemas/utility.py`, `routers/utilities.py` (`UtilitiesRouter` quản lý subscription/bills/payments `TH...`) khỏi `routers/service_providers.py`, đồng thời tái sử dụng `services/utility_service.py`, `services/receipt_pdf.py` (`render_utility_payment_receipt_pdf`) và `services/report_export.py`.

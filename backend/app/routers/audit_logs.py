@@ -18,6 +18,7 @@ router = APIRouter(tags=["System"])
     status_code=status.HTTP_200_OK,
     summary="Xem và lọc nhật ký thao tác",
     description="Truy xuất và lọc lịch sử kiểm toán bất biến các thao tác nhạy cảm trong hệ thống (US-32). Phân quyền: ADMIN.",
+    operation_id="listAuditLogs",
 )
 def list_audit_logs(
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
@@ -32,7 +33,7 @@ def list_audit_logs(
 ) -> AuditLogPage:
     """
     Truy xuất danh sách nhật ký kiểm toán với các bộ lọc linh hoạt (US-32 / AC-32.1).
-    Chỉ dành riêng cho Ban Quản Trị (ADMIN).
+    Chỉ dành riêng cho Quản trị kỹ thuật (ADMIN).
     """
     # Kiểm tra tính hợp lệ của khoảng thời gian
     if from_date is not None and to_date is not None and from_date > to_date:

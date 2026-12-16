@@ -1456,7 +1456,7 @@ paths:
       - Temporary stays
       summary: Cập nhật / gia hạn hồ sơ tạm trú
       operationId: updateTemporaryStay
-      description: Cho phép BQT chỉnh sửa hoặc gia hạn thời hạn tạm trú (`end_date >= start_date`, AC-08.2, AC-09.2) và ghi nhận lịch sử/Audit Log.
+      description: Cho phép BQT chỉnh sửa hoặc gia hạn thời hạn tạm trú (`end_date > start_date`, AC-08.1, AC-08.2, AC-09.2) và ghi nhận lịch sử/Audit Log.
       x-user-stories:
       - US-08
       - US-09
@@ -6547,7 +6547,7 @@ components:
         end_date:
           type: string
           format: date
-          description: Gia hạn hoặc cập nhật ngày kết thúc (>= start_date, AC-08.2, AC-09.2)
+          description: Gia hạn hoặc cập nhật ngày kết thúc (> start_date, AC-08.1, AC-08.2, AC-09.2)
         phone:
           type: string
         permanent_address:
@@ -6633,7 +6633,7 @@ components:
         end_date:
           type: string
           format: date
-          description: Gia hạn hoặc cập nhật ngày kết thúc (>= start_date, AC-08.2, AC-09.2)
+          description: Gia hạn hoặc cập nhật ngày kết thúc (> start_date, AC-08.1, AC-08.2, AC-09.2)
         destination:
           type: string
           minLength: 1

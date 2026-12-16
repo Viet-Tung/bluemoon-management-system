@@ -1,19 +1,20 @@
 from datetime import date
 from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.rbac_middleware import AppAPIException, require_roles, sanitize_ip_address
 from app.models.property import Household, Resident
-from app.models.residency import ResidencyEvent, TemporaryAbsence
+from app.models.residency import ResidencyEvent, TemporaryAbsence, TemporaryResidence
 from app.models.user import AuditLog, User
 from app.schemas.residency import (
     ResidencyEvent as ResidencyEventSchema,
     ResidencyEventCreate,
     ResidencyEventCreateType,
+    ResidencyEventPage,
 )
 from app.schemas.resident import (
     ResidentCreate,
@@ -21,16 +22,14 @@ from app.schemas.resident import (
     ResidentResponse,
     ResidentUpdate,
 )
+from app.services.validators import (
+    calculate_age,
+    check_duplicate_cccd,
+    clean_optional_str,
+    validate_d08_cccd,
+)
 
 router = APIRouter(tags=["Residents"])
-
-
-def calculate_age(dob: date) -> int:
-    """Tính tuổi chính xác theo ngày sinh so với ngày hiện tại."""
-    today = date.today()
-    return today.year - dob.year - (
-        (today.month, today.day) < (dob.month, dob.day)
-    )
 
 
 def _validate_dob(dob: date) -> None:
@@ -90,16 +89,17 @@ def _create_audit_log(
     response_model=ResidentPage,
     status_code=status.HTTP_200_OK,
     summary="Danh sách nhân khẩu trong hộ",
-    description="Lấy danh sách nhân khẩu trong một hộ gia đình (US-06). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Lấy danh sách nhân khẩu trong một hộ gia đình (US-06). Phân quyền: BQT.",
+    operation_id="listResidents",
 )
 def list_household_residents(
     household_id: int,
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
     page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
     residence_status: Optional[str] = Query(default=None, description="Lọc theo trạng thái cư trú"),
-    include_deleted: bool = Query(default=False, description="Bao gồm cả nhân khẩu đã xóa logic (chỉ ADMIN)"),
+    include_deleted: bool = Query(default=False, description="Bao gồm cả nhân khẩu đã xóa logic (chỉ BQT)"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentPage:
     # 1. Kiểm tra hộ gia đình tồn tại
     household = db.scalar(select(Household).where(Household.id == household_id))
@@ -113,8 +113,8 @@ def list_household_residents(
     # 2. Xây dựng truy vấn
     query = select(Resident).where(Resident.household_id == household_id)
 
-    # Chỉ ADMIN mới được xem bản ghi đã xóa nếu include_deleted=True
-    if not include_deleted or current_user.role.code != "ADMIN":
+    # Chỉ BQT mới được xem bản ghi đã xóa nếu include_deleted=True
+    if not include_deleted or current_user.role.code != "BQT":
         query = query.where(Resident.is_deleted.is_(False))
 
     if residence_status:
@@ -147,16 +147,17 @@ def list_household_residents(
     response_model=ResidentResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Thêm nhân khẩu mới",
-    description="Thêm mới một nhân khẩu vào hộ gia đình (US-05). Phân quyền: ADMIN.",
+    description="Thêm mới một nhân khẩu vào hộ gia đình (US-05, D-08). Phân quyền: BQT.",
+    operation_id="createResident",
 )
 def create_resident(
     household_id: int,
     req: ResidentCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
-    # 1. Kiểm tra hộ gia đình tồn tại
+    # 1. Kiểm tra hộ gia đình tồn tại và đang ACTIVE
     household = db.scalar(select(Household).where(Household.id == household_id))
     if not household:
         raise AppAPIException(
@@ -164,39 +165,49 @@ def create_resident(
             code="NOT_FOUND",
             message=f"Không tìm thấy hộ gia đình có ID {household_id}.",
         )
+    if household.status != "ACTIVE":
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="HOUSEHOLD_INACTIVE",
+            message=f"Hộ gia đình '{household.household_code}' đã ngừng hoạt động (INACTIVE), không thể thêm nhân khẩu.",
+        )
 
     full_name_clean = _clean_full_name(req.full_name)
     _validate_dob(req.date_of_birth)
 
-    # 2. Tính tuổi và kiểm tra ràng buộc CCCD (AC-05.2, AC-05.3)
-    age = calculate_age(req.date_of_birth)
-    cccd_clean = req.cccd
+    # 2. Kiểm chuẩn CCCD theo D-08 (>=14 tuổi bắt buộc CCCD; <14 tuổi cho phép kèm no_cccd_reason)
+    cccd_clean, no_cccd_reason_clean = validate_d08_cccd(
+        req.date_of_birth,
+        req.cccd,
+        req.no_cccd_reason,
+    )
+    check_duplicate_cccd(db, cccd_clean)
 
-    # Nhân khẩu từ 14 tuổi trở lên bắt buộc phải có CCCD
-    if age >= 14 and not cccd_clean:
-        raise AppAPIException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code="VALIDATION_ERROR",
-            message="Nhân khẩu từ 14 tuổi trở lên bắt buộc phải có số CCCD/CMND.",
-            details=[{"field": "cccd", "message": "Bắt buộc đối với nhân khẩu từ 14 tuổi trở lên."}],
-        )
-
-    # Kiểm tra trùng lặp CCCD trên toàn hệ thống với các nhân khẩu đang hoạt động
-    if cccd_clean:
-        existing_cccd = db.scalar(
-            select(Resident).where(
-                Resident.cccd == cccd_clean,
-                Resident.is_deleted.is_(False),
-            )
-        )
-        if existing_cccd:
+    # 3. Kiểm tra tùy chọn arrival_event (AC-07.1)
+    arrival_effective_date = date.today()
+    arrival_reason: Optional[str] = None
+    if req.arrival_event is not None:
+        if req.arrival_event.event_type not in (
+            ResidencyEventCreateType.CHUYEN_DEN,
+            ResidencyEventCreateType.SINH,
+        ):
             raise AppAPIException(
-                status_code=status.HTTP_409_CONFLICT,
-                code="DUPLICATE_CCCD",
-                message=f"Số CCCD/CMND '{cccd_clean}' đã tồn tại trên hệ thống (thuộc nhân khẩu '{existing_cccd.full_name}').",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_ERROR",
+                message="Biến động kèm theo khi tạo nhân khẩu mới chỉ chấp nhận CHUYEN_DEN hoặc SINH.",
+                details=[{"field": "arrival_event.event_type", "message": "Chỉ chấp nhận CHUYEN_DEN hoặc SINH."}],
             )
+        if req.arrival_event.effective_date < req.date_of_birth:
+            raise AppAPIException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_ERROR",
+                message="Ngày hiệu lực biến động không được nhỏ hơn ngày sinh của nhân khẩu.",
+                details=[{"field": "arrival_event.effective_date", "message": "Ngày hiệu lực phải >= ngày sinh."}],
+            )
+        arrival_effective_date = req.arrival_event.effective_date
+        arrival_reason = req.arrival_event.reason
 
-    # 3. Kiểm tra ràng buộc Chủ hộ duy nhất (AC-05.1, khớp ux_residents_one_head trong 01_schema.sql)
+    # 4. Kiểm tra ràng buộc Chủ hộ duy nhất (AC-05.1, khớp ux_residents_one_head trong 01_schema.sql)
     if req.is_head:
         existing_head = db.scalar(
             select(Resident).where(
@@ -213,23 +224,25 @@ def create_resident(
                 message=f"Hộ gia đình đã có chủ hộ đang hoạt động là '{existing_head.full_name}'. Vui lòng sử dụng chức năng đổi chủ hộ nếu muốn thay thế.",
             )
 
-    # 4. Xác định quan hệ với chủ hộ mặc định
     rel = req.relationship_to_head.strip() if req.relationship_to_head and req.relationship_to_head.strip() else (
         "CHỦ HỘ" if req.is_head else "THÀNH VIÊN"
     )
 
     new_resident = Resident(
         household_id=household_id,
-        full_name=full_name_clean,  
+        full_name=full_name_clean,
         date_of_birth=req.date_of_birth,
         gender=req.gender.strip().upper(),
         cccd=cccd_clean,
-        phone=req.phone.strip() if req.phone and req.phone.strip() else None,
-        email=req.email.strip() if req.email and req.email.strip() else None,
+        no_cccd_reason=no_cccd_reason_clean,
+        phone=clean_optional_str(req.phone),
+        email=clean_optional_str(req.email),
+        permanent_address=req.permanent_address,
         relationship_to_head=rel,
         is_head=req.is_head,
         residence_status="THUONG_TRU",
-        status_effective_date=date.today(),
+        status_effective_date=arrival_effective_date,
+        status_reason=arrival_reason,
         is_deleted=False,
     )
     db.add(new_resident)
@@ -250,6 +263,18 @@ def create_resident(
             message=f"Số CCCD/CMND '{cccd_clean}' đã tồn tại trên hệ thống.",
         ) from exc
 
+    if req.arrival_event is not None:
+        db.add(
+            ResidencyEvent(
+                resident_id=new_resident.id,
+                temporary_residence_id=None,
+                event_type=req.arrival_event.event_type.value,
+                effective_date=req.arrival_event.effective_date,
+                reason=req.arrival_event.reason,
+                created_by=current_user.id,
+            )
+        )
+
     # 5. Ghi Audit Log (US-32)
     _create_audit_log(
         db=db,
@@ -265,6 +290,8 @@ def create_resident(
             "date_of_birth": new_resident.date_of_birth.isoformat(),
             "gender": new_resident.gender,
             "cccd": new_resident.cccd,
+            "no_cccd_reason": new_resident.no_cccd_reason,
+            "permanent_address": new_resident.permanent_address,
             "is_head": new_resident.is_head,
         },
         reason=f"Thêm nhân khẩu '{new_resident.full_name}' vào hộ ID {household_id}.",
@@ -283,12 +310,13 @@ def create_resident(
     response_model=ResidentResponse,
     status_code=status.HTTP_200_OK,
     summary="Chi tiết nhân khẩu",
-    description="Tra cứu thông tin chi tiết một nhân khẩu (US-06). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu thông tin chi tiết một nhân khẩu (US-06). Phân quyền: BQT.",
+    operation_id="getResident",
 )
 def get_resident(
     resident_id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
     resident = db.scalar(
         select(Resident).where(
@@ -314,14 +342,15 @@ def get_resident(
     response_model=ResidentResponse,
     status_code=status.HTTP_200_OK,
     summary="Cập nhật nhân khẩu",
-    description="Cập nhật thông tin nhân khẩu (US-06). Phân quyền: ADMIN.",
+    description="Cập nhật thông tin nhân khẩu (US-06). Phân quyền: BQT.",
+    operation_id="updateResident",
 )
 def update_resident(
     resident_id: int,
     req: ResidentUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
     resident = db.scalar(
         select(Resident).where(
@@ -346,42 +375,29 @@ def update_resident(
     if "date_of_birth" in fields_set and req.date_of_birth is not None:
         _validate_dob(req.date_of_birth)
 
-    target_cccd_clean = req.cccd if "cccd" in fields_set else resident.cccd
+    target_cccd = req.cccd if "cccd" in fields_set else resident.cccd
+    target_reason = req.no_cccd_reason if "no_cccd_reason" in fields_set else resident.no_cccd_reason
 
-    # Kiểm tra tuổi & CCCD bắt buộc (chỉ ép khi cập nhật ngày sinh hoặc CCCD để không khóa sửa SĐT/quan hệ của cư dân vừa bước qua tuổi 14)
-    if "date_of_birth" in fields_set or "cccd" in fields_set:
-        age = calculate_age(target_dob)
-        if age >= 14 and not target_cccd_clean:
-            raise AppAPIException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code="VALIDATION_ERROR",
-                message="Nhân khẩu từ 14 tuổi trở lên bắt buộc phải có số CCCD/CMND.",
-                details=[{"field": "cccd", "message": "Bắt buộc đối với nhân khẩu từ 14 tuổi trở lên."}],
-            )
+    # Kiểm tra tuổi & CCCD / no_cccd_reason theo D-08 khi cập nhật ngày sinh, CCCD hoặc lý do chưa có CCCD
+    if "date_of_birth" in fields_set or "cccd" in fields_set or "no_cccd_reason" in fields_set:
+        target_cccd_clean, target_reason_clean = validate_d08_cccd(target_dob, target_cccd, target_reason)
+    else:
+        target_cccd_clean = target_cccd
+        target_reason_clean = target_reason
 
     # Kiểm tra trùng CCCD nếu có thay đổi CCCD
     if target_cccd_clean and target_cccd_clean != resident.cccd:
-        existing_cccd = db.scalar(
-            select(Resident).where(
-                Resident.cccd == target_cccd_clean,
-                Resident.id != resident.id,
-                Resident.is_deleted.is_(False),
-            )
-        )
-        if existing_cccd:
-            raise AppAPIException(
-                status_code=status.HTTP_409_CONFLICT,
-                code="DUPLICATE_CCCD",
-                message=f"Số CCCD/CMND '{target_cccd_clean}' đã tồn tại trên hệ thống (thuộc nhân khẩu '{existing_cccd.full_name}').",
-            )
+        check_duplicate_cccd(db, target_cccd_clean, exclude_resident_id=resident.id)
 
     old_val = {
         "full_name": resident.full_name,
         "date_of_birth": resident.date_of_birth.isoformat() if resident.date_of_birth else None,
         "gender": resident.gender,
         "cccd": resident.cccd,
+        "no_cccd_reason": resident.no_cccd_reason,
         "phone": resident.phone,
         "email": resident.email,
+        "permanent_address": resident.permanent_address,
         "relationship_to_head": resident.relationship_to_head,
     }
 
@@ -393,16 +409,16 @@ def update_resident(
         resident.gender = req.gender.strip().upper()
     if "cccd" in fields_set:
         resident.cccd = target_cccd_clean
+    if "no_cccd_reason" in fields_set:
+        resident.no_cccd_reason = target_reason_clean
     if "phone" in fields_set:
-        resident.phone = req.phone.strip() if req.phone and req.phone.strip() else None
+        resident.phone = clean_optional_str(req.phone)
     if "email" in fields_set:
-        resident.email = req.email.strip() if req.email and req.email.strip() else None
+        resident.email = clean_optional_str(req.email)
+    if "permanent_address" in fields_set:
+        resident.permanent_address = clean_optional_str(req.permanent_address)
     if "relationship_to_head" in fields_set:
-        resident.relationship_to_head = (
-            req.relationship_to_head.strip()
-            if req.relationship_to_head and req.relationship_to_head.strip()
-            else None
-        )
+        resident.relationship_to_head = clean_optional_str(req.relationship_to_head)
 
     try:
         db.flush()
@@ -446,14 +462,15 @@ def update_resident(
     "/residents/{resident_id:int}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Xóa logic nhân khẩu",
-    description="Xóa mềm nhân khẩu khỏi hệ thống (US-06, AC-06.1). Chặn xóa nếu là chủ hộ của hộ đang hoạt động. Phân quyền: ADMIN.",
+    description="Xóa mềm nhân khẩu khỏi hệ thống (US-06, AC-06.1). Chặn xóa nếu là chủ hộ của hộ đang hoạt động. Phân quyền: BQT.",
+    operation_id="deleteResident",
 )
 def delete_resident(
     resident_id: int,
     request: Request,
     reason: Optional[str] = Query(default=None, description="Lý do xóa (lưu vào delete_reason)"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ):
     if reason is not None and not reason.strip():
         raise AppAPIException(
@@ -521,17 +538,19 @@ def delete_resident(
 # =====================================================================
 @router.get(
     "/residents/{resident_id:int}/events",
-    response_model=List[ResidencyEventSchema],
+    response_model=ResidencyEventPage,
     status_code=status.HTTP_200_OK,
     summary="Lịch sử biến động của nhân khẩu",
-    description="Tra cứu danh sách các biến động cư trú của một nhân khẩu (US-11). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu danh sách các biến động cư trú của một nhân khẩu (US-10, US-11). Phân quyền: BQT.",
     operation_id="listResidencyEvents",
 )
 def list_residency_events(
     resident_id: int,
+    page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
+    page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN", "ACCOUNTANT")),
-) -> List[ResidencyEventSchema]:
+    _current_user: User = Depends(require_roles("BQT")),
+) -> ResidencyEventPage:
     resident = db.scalar(
         select(Resident).where(
             Resident.id == resident_id,
@@ -545,13 +564,25 @@ def list_residency_events(
             message=f"Không tìm thấy thông tin nhân khẩu có ID {resident_id}.",
         )
 
+    query = select(ResidencyEvent).where(ResidencyEvent.resident_id == resident_id)
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     events = db.scalars(
-        select(ResidencyEvent)
-        .where(ResidencyEvent.resident_id == resident_id)
+        query.options(
+            joinedload(ResidencyEvent.resident),
+            joinedload(ResidencyEvent.temporary_residence),
+            joinedload(ResidencyEvent.creator),
+        )
         .order_by(ResidencyEvent.effective_date.desc(), ResidencyEvent.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
 
-    return [ResidencyEventSchema.model_validate(ev) for ev in events]
+    return ResidencyEventPage(
+        items=[ResidencyEventSchema.model_validate(ev) for ev in events],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
 
 
 # =====================================================================
@@ -560,7 +591,6 @@ def list_residency_events(
 _EVENT_TO_RESIDENCE_STATUS = {
     ResidencyEventCreateType.CHUYEN_DEN: "THUONG_TRU",
     ResidencyEventCreateType.SINH: "THUONG_TRU",
-    ResidencyEventCreateType.TRO_VE: "THUONG_TRU",
     ResidencyEventCreateType.CHUYEN_DI: "DA_CHUYEN_DI",
     ResidencyEventCreateType.QUA_DOI: "DA_QUA_DOI",
 }
@@ -570,10 +600,10 @@ _EVENT_TO_RESIDENCE_STATUS = {
     "/residents/{resident_id:int}/events",
     response_model=ResidencyEventSchema,
     status_code=status.HTTP_201_CREATED,
-    summary="Ghi nhận biến động nhân khẩu (đến, đi, sinh, mất, trở về)",
+    summary="Ghi nhận biến động nhân khẩu (đến, đi, sinh, mất)",
     description=(
         "Ghi nhận biến động cư trú cho nhân khẩu thường trú và cập nhật trạng thái cư trú tương ứng (US-07, AC-07.1). "
-        "Biến động TAM_TRU và TAM_VANG được sinh tự động qua các endpoint tạm trú, tạm vắng. Phân quyền: ADMIN."
+        "Biến động TAM_TRU, TAM_VANG và TRO_VE được sinh tự động qua các endpoint tạm trú, tạm vắng. Phân quyền: BQT."
     ),
     operation_id="createResidencyEvent",
 )
@@ -582,7 +612,7 @@ def create_residency_event(
     req: ResidencyEventCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> ResidencyEventSchema:
     resident = db.scalar(
         select(Resident).where(
@@ -608,24 +638,21 @@ def create_residency_event(
     if resident.residence_status == "DA_QUA_DOI":
         raise AppAPIException(
             status_code=status.HTTP_409_CONFLICT,
-            code="INVALID_STATE_TRANSITION",
-            message=f"Nhân khẩu '{resident.full_name}' đã qua đời (DA_QUA_DOI), không thể chuyển sang trạng thái khác.",
+            code="INVALID_RESIDENT_STATUS",
+            message=f"Nhân khẩu '{resident.full_name}' đã qua đời (DA_QUA_DOI), không thể ghi nhận biến động khác.",
         )
 
-    if req.event_type == ResidencyEventCreateType.TRO_VE and resident.residence_status not in ("TAM_VANG", "DA_CHUYEN_DI"):
+    if req.event_type == ResidencyEventCreateType.CHUYEN_DI and resident.residence_status == "DA_CHUYEN_DI":
         raise AppAPIException(
             status_code=status.HTTP_409_CONFLICT,
-            code="INVALID_STATE_TRANSITION",
-            message=(
-                f"Nhân khẩu '{resident.full_name}' hiện đang ở trạng thái '{resident.residence_status}', "
-                "chỉ có thể ghi nhận biến động TRO_VE từ TAM_VANG hoặc DA_CHUYEN_DI."
-            ),
+            code="INVALID_RESIDENT_STATUS",
+            message=f"Nhân khẩu '{resident.full_name}' đã ở trạng thái DA_CHUYEN_DI.",
         )
 
     if req.event_type in (ResidencyEventCreateType.CHUYEN_DI, ResidencyEventCreateType.QUA_DOI) and resident.is_head:
         raise AppAPIException(
             status_code=status.HTTP_409_CONFLICT,
-            code="CANNOT_DELETE_HEAD",
+            code="HEAD_CANNOT_LEAVE",
             message=(
                 f"Không thể ghi nhận biến động '{req.event_type.value}' cho '{resident.full_name}' "
                 "vì đang là Chủ hộ của hộ gia đình đang hoạt động. Vui lòng thực hiện Đổi chủ hộ trước."
@@ -662,20 +689,6 @@ def create_residency_event(
             TemporaryAbsence.status == "ACTIVE",
         )
     ).all()
-    if req.event_type == ResidencyEventCreateType.TRO_VE:
-        for absence in active_absences:
-            if req.effective_date < absence.start_date:
-                raise AppAPIException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    code="VALIDATION_ERROR",
-                    message="Ngày trở về không được nhỏ hơn ngày bắt đầu tạm vắng hiện tại.",
-                    details=[
-                        {
-                            "field": "effective_date",
-                            "message": f"Ngày hiệu lực phải >= {absence.start_date.isoformat()}.",
-                        }
-                    ],
-                )
 
     # Nếu nhân khẩu chuyển về trạng thái THUONG_TRU nhưng hộ đã có chủ hộ hoạt động khác,
     # hạ cờ is_head để đảm bảo ràng buộc ux_residents_one_head (AC-05.1).
@@ -693,11 +706,7 @@ def create_residency_event(
             resident.is_head = False
 
     for absence in active_absences:
-        if req.event_type == ResidencyEventCreateType.TRO_VE:
-            absence.status = "RETURNED"
-            absence.returned_date = req.effective_date
-        else:
-            absence.status = "ENDED"
+        absence.status = "ENDED"
 
     # Cập nhật trạng thái cư trú của nhân khẩu (AC-07.1: không xóa vật lý)
     resident.residence_status = new_status
@@ -741,6 +750,71 @@ def create_residency_event(
         reason=req.reason or f"Ghi nhận biến động {event.event_type} cho nhân khẩu '{resident.full_name}'.",
     )
     db.commit()
-    db.refresh(event)
 
-    return ResidencyEventSchema.model_validate(event)
+    event_loaded = db.scalar(
+        select(ResidencyEvent)
+        .options(joinedload(ResidencyEvent.resident), joinedload(ResidencyEvent.creator))
+        .where(ResidencyEvent.id == event.id)
+    )
+    return ResidencyEventSchema.model_validate(event_loaded)
+
+
+# =====================================================================
+# US-10: GET /households/{id}/events — Lịch sử biến động cư trú của cả hộ
+# =====================================================================
+@router.get(
+    "/households/{household_id:int}/events",
+    response_model=ResidencyEventPage,
+    status_code=status.HTTP_200_OK,
+    summary="Lịch sử biến động cư trú của cả hộ",
+    description=(
+        "Tổng hợp lịch sử biến động nhân khẩu thuộc hộ theo thời gian gồm loại biến động, ngày hiệu lực, "
+        "lý do và người ghi nhận (AC-10.1). Phân quyền: BQT."
+    ),
+    operation_id="listHouseholdResidencyEvents",
+)
+def list_household_residency_events(
+    household_id: int,
+    page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
+    page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_roles("BQT")),
+) -> ResidencyEventPage:
+    household = db.scalar(select(Household).where(Household.id == household_id))
+    if not household:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message=f"Không tìm thấy hộ gia đình có ID {household_id}.",
+        )
+
+    query = (
+        select(ResidencyEvent)
+        .outerjoin(Resident, Resident.id == ResidencyEvent.resident_id)
+        .outerjoin(TemporaryResidence, TemporaryResidence.id == ResidencyEvent.temporary_residence_id)
+        .where(
+            or_(
+                Resident.household_id == household_id,
+                TemporaryResidence.household_id == household_id,
+            )
+        )
+    )
+
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    events = db.scalars(
+        query.options(
+            joinedload(ResidencyEvent.resident),
+            joinedload(ResidencyEvent.temporary_residence),
+            joinedload(ResidencyEvent.creator),
+        )
+        .order_by(ResidencyEvent.effective_date.desc(), ResidencyEvent.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    return ResidencyEventPage(
+        items=[ResidencyEventSchema.model_validate(ev) for ev in events],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )

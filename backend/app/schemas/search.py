@@ -9,6 +9,7 @@ class SearchEntityType(str, Enum):
     APARTMENT = "APARTMENT"
     RESIDENT = "RESIDENT"
     VEHICLE = "VEHICLE"
+    FEE_TYPE = "FEE_TYPE"
 
 
 class SearchHit(BaseModel):
@@ -17,7 +18,7 @@ class SearchHit(BaseModel):
 
     entity_type: SearchEntityType = Field(
         ...,
-        description="Loại thực thể: HOUSEHOLD, APARTMENT, RESIDENT, VEHICLE"
+        description="Loại thực thể: HOUSEHOLD, APARTMENT, RESIDENT, VEHICLE, FEE_TYPE"
     )
     entity_id: int = Field(..., description="ID của thực thể")
     household_id: Optional[int] = Field(

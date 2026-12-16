@@ -1,9 +1,9 @@
 """Dịch vụ tổng hợp & xuất báo cáo danh sách hộ nợ đọng (US-21, US-26: JSON, XLSX, PDF)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import io
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.billing import BillingPeriod, Invoice, InvoiceItem
 from app.models.property import ApartmentOccupancy, Household
-from app.schemas.report import DebtReport, DebtRow
+from app.schemas.report import DebtReport, DebtRow, DebtStatus
 from app.services.credit_allocation import compute_item_credit_breakdowns
 from app.services.receipt_pdf import format_vnd, get_vietnamese_fonts
 
@@ -70,10 +70,13 @@ def _extract_household_info(household: Household) -> Tuple[Optional[str], Option
 def build_debt_report(
     db: Session,
     billing_period_id: Optional[int] = None,
+    fee_type_id: Optional[int] = None,
+    overdue_only: bool = False,
+    status_filter: Optional[DebtStatus] = None,
 ) -> Tuple[DebtReport, Optional[BillingPeriod]]:
     """
     Tổng hợp danh sách hộ gia đình còn công nợ (> 0) không gây N+1 query (US-21).
-    Sắp xếp giảm dần theo tổng công nợ (`total_debt DESC, household_id ASC`).
+    Hỗ trợ lọc theo kỳ thu, khoản thu, quá hạn và trạng thái; sắp xếp giảm dần theo tổng nợ.
     """
     period: Optional[BillingPeriod] = None
     if billing_period_id is not None:
@@ -88,6 +91,8 @@ def build_debt_report(
     )
     if billing_period_id is not None:
         cand_stmt = cand_stmt.where(Invoice.billing_period_id == billing_period_id)
+    if fee_type_id is not None:
+        cand_stmt = cand_stmt.where(InvoiceItem.fee_type_id == fee_type_id)
 
     candidate_hh_ids = list(db.scalars(cand_stmt.distinct()).all())
     if not candidate_hh_ids:
@@ -95,21 +100,53 @@ def build_debt_report(
 
     breakdowns = compute_item_credit_breakdowns(db, candidate_hh_ids)
     debt_by_hh: Dict[int, Decimal] = {}
-    periods_by_hh: Dict[int, set] = {}
+    paid_by_inv: Dict[Tuple[int, int], Decimal] = {}
+    due_by_inv: Dict[int, Optional[date]] = {}
+    unpaid_invoices_by_hh: Dict[int, Set[int]] = {}
+    periods_by_hh: Dict[int, Set[int]] = {}
+
     for bd in breakdowns.values():
         if billing_period_id is not None and bd.billing_period_id != billing_period_id:
             continue
+        if fee_type_id is not None and bd.fee_type_id != fee_type_id:
+            continue
+        key = (bd.household_id, bd.invoice_id)
+        paid_by_inv[key] = paid_by_inv.get(key, Decimal("0")) + bd.effective_paid_amount
+        if bd.invoice_id not in due_by_inv and bd.due_date is not None:
+            due_by_inv[bd.invoice_id] = bd.due_date
         if bd.effective_outstanding <= Decimal("0"):
             continue
         debt_by_hh[bd.household_id] = debt_by_hh.get(bd.household_id, Decimal("0")) + bd.effective_outstanding
+        unpaid_invoices_by_hh.setdefault(bd.household_id, set()).add(bd.invoice_id)
         if bd.billing_period_id is not None:
             periods_by_hh.setdefault(bd.household_id, set()).add(bd.billing_period_id)
 
-    ranked_rows = [
-        (hh_id, _to_vnd_int(debt_dec), len(periods_by_hh.get(hh_id, set())))
-        for hh_id, debt_dec in debt_by_hh.items()
-        if _to_vnd_int(debt_dec) > 0
-    ]
+    today = date.today()
+    filtered_meta: Dict[int, Tuple[int, int, int, Optional[date], int, bool, DebtStatus]] = {}
+    ranked_rows: List[Tuple[int, int, int]] = []
+    for hh_id, debt_dec in debt_by_hh.items():
+        debt_val = _to_vnd_int(debt_dec)
+        if debt_val <= 0:
+            continue
+        inv_ids = unpaid_invoices_by_hh.get(hh_id, set())
+        paid_val = _to_vnd_int(sum((paid_by_inv.get((hh_id, iid), Decimal("0")) for iid in inv_ids), Decimal("0")))
+        due_dates = [due_by_inv[iid] for iid in inv_ids if due_by_inv.get(iid) is not None]
+        earliest_due = min(due_dates) if due_dates else None
+        is_overdue = earliest_due is not None and today > earliest_due
+        days_overdue = (today - earliest_due).days if is_overdue and earliest_due is not None else 0
+        row_status = (
+            DebtStatus.OVERDUE
+            if is_overdue
+            else (DebtStatus.PARTIAL if paid_val > 0 else DebtStatus.UNPAID)
+        )
+        if overdue_only and not is_overdue:
+            continue
+        if status_filter is not None and row_status != status_filter:
+            continue
+        unpaid_periods_cnt = len(periods_by_hh.get(hh_id, set()))
+        ranked_rows.append((hh_id, debt_val, unpaid_periods_cnt))
+        filtered_meta[hh_id] = (debt_val, unpaid_periods_cnt, paid_val, earliest_due, days_overdue, is_overdue, row_status)
+
     if not ranked_rows:
         return DebtReport(rows=[], total_debt=0), period
 
@@ -131,6 +168,7 @@ def build_debt_report(
         hh = hh_map.get(hh_id)
         if hh is None:
             continue
+        _, _, paid_val, earliest_due, days_overdue, is_overdue, row_status = filtered_meta[hh_id]
         apt_code, head_name, head_phone = _extract_household_info(hh)
         rows.append(
             DebtRow(
@@ -141,6 +179,11 @@ def build_debt_report(
                 head_phone=head_phone,
                 total_debt=debt_val,
                 unpaid_periods=unpaid_periods,
+                paid_amount=paid_val,
+                due_date=earliest_due,
+                days_overdue=days_overdue,
+                is_overdue=is_overdue,
+                status=row_status,
             )
         )
         grand_total += debt_val

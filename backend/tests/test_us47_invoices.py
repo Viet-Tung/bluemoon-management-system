@@ -13,7 +13,7 @@ Specification & Standards:
 """
 
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import pytest
 from sqlalchemy import select, text
@@ -24,6 +24,7 @@ from app.models.fee import FeeExemption, FeeRate, FeeType
 from app.models.property import Apartment, ApartmentOccupancy, Household
 from app.models.user import AuditLog, User
 from app.models.vehicle import Vehicle
+from tests.conftest import IS_POSTGRES_TEST
 
 US47_HOUSEHOLD_CODES = (
     "HH_US47_FULL",
@@ -49,59 +50,22 @@ US47_APT_CODES = ("APT_US47_101", "APT_US47_102", "APT_US47_103")
 # Helper Functions & Fixtures for Authentication & Roles
 # ==============================================================================
 
-def make_headers(
-    role: str = "ADMIN",
-    sub: str = "1",
-    username: str = "admin_test",
-    must_change_password: bool = False,
-):
-    token = create_access_token({
-        "sub": str(sub),
-        "username": username,
-        "role": role,
-        "must_change_password": must_change_password,
-    })
-    return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
 
 
-@pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
 
 
-@pytest.fixture
-def treasurer_headers(db_session):
-    user = db_session.scalar(select(User).where(User.username == "treasurer_test_us47"))
-    if not user:
-        user = User(
-            id=547,
-            username="treasurer_test_us47",
-            password_hash=get_password_hash("TreasurerPass123!"),
-            full_name="Thủ Quỹ Test US47",
-            email="treasurer_47@bluemoon.local",
-            role_id=3,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="TREASURER", sub=str(user.id), username=user.username)
 
 
-@pytest.fixture
-def resident_headers():
-    return make_headers(role="RESIDENT", sub="3", username="resident_101")
 
 
 @pytest.fixture(autouse=True)
 def clean_us47_tables(db_session):
     """Dọn dẹp sạch sẽ dữ liệu của suite test US-47 trước và sau mỗi test."""
     def _cleanup():
+        if IS_POSTGRES_TEST:
+            return
         db_session.query(AuditLog).filter(
             AuditLog.entity_type.in_(("BILLING_PERIOD", "INVOICE", "UTILITY_READING"))
         ).delete(synchronize_session=False)
@@ -132,7 +96,7 @@ def clean_us47_tables(db_session):
 
 
 @pytest.fixture
-def setup_us47_environment(client, accountant_headers, db_session):
+def setup_us47_environment(client, auth_headers_accountant, db_session):
     """
     Thiết lập môi trường chuẩn cho US-47:
     - 3 Căn hộ
@@ -141,13 +105,13 @@ def setup_us47_environment(client, accountant_headers, db_session):
     - Chạy tạo kỳ thu và tự động tính phí (US-17) để sinh dữ liệu giấy báo thực tế cho US-47 kiểm thử.
     """
     # 1. Căn hộ
-    apt1 = Apartment(code="APT_US47_101", floor=1, area_m2=Decimal("85.50"), status="ACTIVE")
-    apt2 = Apartment(code="APT_US47_102", floor=1, area_m2=Decimal("110.00"), status="ACTIVE")
-    apt3 = Apartment(code="APT_US47_103", floor=2, area_m2=Decimal("70.00"), status="ACTIVE")
-    apt4 = Apartment(code="APT_US47_104", floor=2, area_m2=Decimal("60.00"), status="ACTIVE")
-    apt5 = Apartment(code="APT_US47_105", floor=3, area_m2=Decimal("60.00"), status="ACTIVE")
-    apt6 = Apartment(code="APT_US47_106", floor=3, area_m2=Decimal("60.00"), status="ACTIVE")
-    apt7 = Apartment(code="APT_US47_107", floor=3, area_m2=Decimal("60.00"), status="ACTIVE")
+    apt1 = Apartment(code="APT_US47_101", address="Tầng 1, Bluemoon", floor=1, area_m2=Decimal("85.50"), status="ACTIVE")
+    apt2 = Apartment(code="APT_US47_102", address="Tầng 1, Bluemoon", floor=1, area_m2=Decimal("110.00"), status="ACTIVE")
+    apt3 = Apartment(code="APT_US47_103", address="Tầng 1, Bluemoon", floor=2, area_m2=Decimal("70.00"), status="ACTIVE")
+    apt4 = Apartment(code="APT_US47_104", address="Tầng 1, Bluemoon", floor=2, area_m2=Decimal("60.00"), status="ACTIVE")
+    apt5 = Apartment(code="APT_US47_105", address="Tầng 1, Bluemoon", floor=3, area_m2=Decimal("60.00"), status="ACTIVE")
+    apt6 = Apartment(code="APT_US47_106", address="Tầng 1, Bluemoon", floor=3, area_m2=Decimal("60.00"), status="ACTIVE")
+    apt7 = Apartment(code="APT_US47_107", address="Tầng 1, Bluemoon", floor=3, area_m2=Decimal("60.00"), status="ACTIVE")
     db_session.add_all([apt1, apt2, apt3, apt4, apt5, apt6, apt7])
     db_session.flush()
 
@@ -174,8 +138,8 @@ def setup_us47_environment(client, accountant_headers, db_session):
     ft_mgt = FeeType(code="FEE_US47_MGT", name="Phí quản lý", fee_group="MANAGEMENT", calc_method="PER_M2", unit_label="m²", status="ACTIVE")
     ft_moto = FeeType(code="FEE_US47_MOTO", name="Phí gửi xe máy", fee_group="PARKING", calc_method="PER_VEHICLE", vehicle_type="MOTORBIKE", unit_label="xe", status="ACTIVE")
     ft_car = FeeType(code="FEE_US47_CAR", name="Phí gửi ô tô", fee_group="PARKING", calc_method="PER_VEHICLE", vehicle_type="CAR", unit_label="xe", status="ACTIVE")
-    ft_elec = FeeType(code="FEE_US47_ELEC", name="Tiền điện", fee_group="ELECTRICITY", calc_method="PER_INDEX", unit_label="kWh", status="ACTIVE")
-    ft_water = FeeType(code="FEE_US47_WATER", name="Tiền nước", fee_group="WATER", calc_method="PER_INDEX", unit_label="m³", status="ACTIVE")
+    ft_elec = FeeType(code="FEE_US47_ELEC", name="Tiền điện", fee_group="UTILITY", calc_method="METERED", is_pass_through=True, unit_label="kWh", status="ACTIVE")
+    ft_water = FeeType(code="FEE_US47_WATER", name="Tiền nước", fee_group="UTILITY", calc_method="METERED", is_pass_through=True, unit_label="m³", status="ACTIVE")
     ft_fixed = FeeType(code="FEE_US47_FIXED", name="Phí an ninh", fee_group="OTHER", calc_method="PER_HOUSEHOLD", unit_label="hộ", status="ACTIVE")
     db_session.add_all([ft_mgt, ft_moto, ft_car, ft_elec, ft_water, ft_fixed])
     db_session.flush()
@@ -218,17 +182,17 @@ def setup_us47_environment(client, accountant_headers, db_session):
     # 8. Tạo kỳ thu và generate hóa đơn
     res_period = client.post(
         "/api/v1/billing-periods",
-        json={"period_month": "2026-11-01", "name": "Kỳ thu tháng 11/2026 US-47"},
-        headers=accountant_headers,
+        json={"due_date": (date.today() + timedelta(days=30)).isoformat(), "period_month": "2026-11-01", "name": "Kỳ thu tháng 11/2026 US-47"},
+        headers=auth_headers_accountant,
     )
     assert res_period.status_code == 201
     period_id = res_period.json()["id"]
 
-    # Nhập chỉ số điện nước cho hộ HH_US47_UTILITY_ONLY
+    # Chỉ số điện lưu theo billing_month, tách khỏi kỳ thu bắt buộc (CR-BE-06)
     ur_elec = UtilityReading(
         household_id=households["HH_US47_UTILITY_ONLY"].id,
         fee_type_id=ft_elec.id,
-        billing_period_id=period_id,
+        billing_month=date(2026, 11, 1),
         previous_index=Decimal("100.000"),
         current_index=Decimal("220.000"),
         unit_price=Decimal("2500.00"),
@@ -238,7 +202,7 @@ def setup_us47_environment(client, accountant_headers, db_session):
     db_session.commit()
 
     # Chạy động cơ tính phí sinh hóa đơn cho toàn bộ hộ
-    res_gen = client.post(f"/api/v1/billing-periods/{period_id}/generate", headers=accountant_headers)
+    res_gen = client.post(f"/api/v1/billing-periods/{period_id}/generate", headers=auth_headers_accountant)
     assert res_gen.status_code == 200
 
     return {
@@ -260,11 +224,11 @@ def setup_us47_environment(client, accountant_headers, db_session):
 # 1. TEST PHÂN QUYỀN RBAC & BẢO MẬT (US-47)
 # ==============================================================================
 
-def test_rbac_admin_and_accountant_can_access_invoices(client, admin_headers, accountant_headers, setup_us47_environment):
+def test_rbac_admin_and_accountant_can_access_invoices(client, auth_headers_bqt, auth_headers_accountant, setup_us47_environment):
     """ADMIN và ACCOUNTANT được phép tra cứu danh sách và chi tiết giấy báo nộp phí (US-47)."""
     period_id = setup_us47_environment["period_id"]
 
-    for headers in (admin_headers, accountant_headers):
+    for headers in (auth_headers_bqt, auth_headers_accountant):
         # 1. GET /invoices
         res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}", headers=headers)
         assert res_list.status_code == 200
@@ -278,11 +242,11 @@ def test_rbac_admin_and_accountant_can_access_invoices(client, admin_headers, ac
         assert res_detail.json()["id"] == first_id
 
 
-def test_rbac_treasurer_and_resident_forbidden_on_invoices(client, treasurer_headers, resident_headers, setup_us47_environment):
+def test_rbac_treasurer_and_resident_forbidden_on_invoices(client, auth_headers_treasurer, auth_headers_resident_101, setup_us47_environment):
     """TREASURER và RESIDENT bị chặn 403 FORBIDDEN trên GET /invoices và GET /invoices/{id} (US-47)."""
     period_id = setup_us47_environment["period_id"]
 
-    for headers in (treasurer_headers, resident_headers):
+    for headers in (auth_headers_treasurer, auth_headers_resident_101):
         assert client.get("/api/v1/invoices", headers=headers).status_code == 403
         assert client.get(f"/api/v1/invoices?billing_period_id={period_id}", headers=headers).status_code == 403
         assert client.get("/api/v1/invoices/1", headers=headers).status_code == 403
@@ -303,7 +267,8 @@ def test_rbac_password_change_required_blocked(client, db_session):
     db_session.commit()
 
     try:
-        headers = make_headers(role="ACCOUNTANT", sub=str(user.id), username=user.username, must_change_password=True)
+        from app.core.security import create_access_token
+        headers = {"Authorization": f"Bearer {create_access_token({'sub': str(user.id), 'username': user.username, 'role': 'ACCOUNTANT', 'must_change_password': True})}"}
         res = client.get("/api/v1/invoices", headers=headers)
         assert res.status_code == 403
         assert res.json().get("code") == "PASSWORD_CHANGE_REQUIRED"
@@ -316,14 +281,14 @@ def test_rbac_password_change_required_blocked(client, db_session):
 # 2. TEST DANH SÁCH GIẤY BÁO NỘP PHÍ (GET /invoices)
 # ==============================================================================
 
-def test_list_invoices_pagination(client, accountant_headers, setup_us47_environment):
+def test_list_invoices_pagination(client, auth_headers_accountant, setup_us47_environment):
     """Kiểm tra phân trang danh sách giấy báo (page, page_size, total, total_pages) (US-47)."""
     period_id = setup_us47_environment["period_id"]
 
     # Trang 1, kích thước 3
     res1 = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&page=1&page_size=3",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     assert res1.status_code == 200
     data1 = res1.json()
@@ -336,7 +301,7 @@ def test_list_invoices_pagination(client, accountant_headers, setup_us47_environ
     # Trang 2, kích thước 3
     res2 = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&page=2&page_size=3",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     assert res2.status_code == 200
     data2 = res2.json()
@@ -349,28 +314,28 @@ def test_list_invoices_pagination(client, accountant_headers, setup_us47_environ
     assert set(ids_page1).isdisjoint(set(ids_page2))
 
 
-def test_list_invoices_filter_by_billing_period_id(client, accountant_headers, setup_us47_environment, db_session):
+def test_list_invoices_filter_by_billing_period_id(client, auth_headers_accountant, setup_us47_environment, db_session):
     """Lọc danh sách giấy báo theo ID kỳ thu (billing_period_id) (US-47)."""
     period_id = setup_us47_environment["period_id"]
 
     # 1. Lọc kỳ hiện tại
-    res = client.get(f"/api/v1/invoices?billing_period_id={period_id}", headers=accountant_headers)
+    res = client.get(f"/api/v1/invoices?billing_period_id={period_id}", headers=auth_headers_accountant)
     assert res.status_code == 200
     items = res.json()["items"]
     assert len(items) >= 7
     assert all(inv["billing_period_id"] == period_id for inv in items)
 
     # 2. Lọc kỳ không tồn tại
-    res_empty = client.get("/api/v1/invoices?billing_period_id=99999", headers=accountant_headers)
+    res_empty = client.get("/api/v1/invoices?billing_period_id=99999", headers=auth_headers_accountant)
     assert res_empty.status_code == 200
     assert len(res_empty.json()["items"]) == 0
     assert res_empty.json()["total"] == 0
 
 
-def test_list_invoices_filter_by_household_id(client, accountant_headers, setup_us47_environment):
+def test_list_invoices_filter_by_household_id(client, auth_headers_accountant, setup_us47_environment):
     """Lọc danh sách giấy báo theo ID hộ gia đình (household_id) (US-47)."""
     hh_full = setup_us47_environment["households"]["HH_US47_FULL"]
-    res = client.get(f"/api/v1/invoices?household_id={hh_full.id}", headers=accountant_headers)
+    res = client.get(f"/api/v1/invoices?household_id={hh_full.id}", headers=auth_headers_accountant)
     assert res.status_code == 200
     items = res.json()["items"]
     assert len(items) == 1
@@ -378,7 +343,7 @@ def test_list_invoices_filter_by_household_id(client, accountant_headers, setup_
     assert items[0]["household_code"] == "HH_US47_FULL"
 
 
-def test_list_invoices_filter_by_status(client, accountant_headers, setup_us47_environment, db_session):
+def test_list_invoices_filter_by_status(client, auth_headers_accountant, setup_us47_environment, db_session):
     """Lọc danh sách giấy báo theo trạng thái (status: UNPAID, PARTIAL, PAID) (US-47)."""
     period_id = setup_us47_environment["period_id"]
 
@@ -394,7 +359,7 @@ def test_list_invoices_filter_by_status(client, accountant_headers, setup_us47_e
     # 1. Lọc UNPAID
     res_unpaid = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&status=UNPAID",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     assert res_unpaid.status_code == 200
     items_unpaid = res_unpaid.json()["items"]
@@ -404,7 +369,7 @@ def test_list_invoices_filter_by_status(client, accountant_headers, setup_us47_e
     # 2. Lọc PAID
     res_paid = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&status=PAID",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     assert res_paid.status_code == 200
     items_paid = res_paid.json()["items"]
@@ -412,14 +377,14 @@ def test_list_invoices_filter_by_status(client, accountant_headers, setup_us47_e
     assert any(inv["id"] == inv_to_pay.id for inv in items_paid)
 
 
-def test_list_invoices_combined_filters(client, accountant_headers, setup_us47_environment):
+def test_list_invoices_combined_filters(client, auth_headers_accountant, setup_us47_environment):
     """Lọc kết hợp đồng thời billing_period_id + household_id + status (US-47)."""
     period_id = setup_us47_environment["period_id"]
     hh_area = setup_us47_environment["households"]["HH_US47_AREA_ONLY"]
 
     res = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_area.id}&status=UNPAID",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     assert res.status_code == 200
     items = res.json()["items"]
@@ -429,14 +394,14 @@ def test_list_invoices_combined_filters(client, accountant_headers, setup_us47_e
     assert items[0]["status"] == "UNPAID"
 
 
-def test_list_invoices_includes_household_and_apartment_codes(client, accountant_headers, setup_us47_environment):
+def test_list_invoices_includes_household_and_apartment_codes(client, auth_headers_accountant, setup_us47_environment):
     """Kiểm tra danh sách hóa đơn chứa đầy đủ household_code và apartment_code (US-47)."""
     period_id = setup_us47_environment["period_id"]
     hh_full = setup_us47_environment["households"]["HH_US47_FULL"]
 
     res = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_full.id}",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     assert res.status_code == 200
     inv = res.json()["items"][0]
@@ -445,9 +410,9 @@ def test_list_invoices_includes_household_and_apartment_codes(client, accountant
     assert inv["apartment_area"] == 85.5
 
 
-def test_list_invoices_default_sorting_id_desc(client, accountant_headers, setup_us47_environment):
+def test_list_invoices_default_sorting_id_desc(client, auth_headers_accountant, setup_us47_environment):
     """Danh sách giấy báo mặc định sắp xếp ID giảm dần (mới nhất lên đầu) (US-47)."""
-    res = client.get("/api/v1/invoices?page=1&page_size=10", headers=accountant_headers)
+    res = client.get("/api/v1/invoices?page=1&page_size=10", headers=auth_headers_accountant)
     assert res.status_code == 200
     items = res.json()["items"]
     ids = [inv["id"] for inv in items]
@@ -458,7 +423,7 @@ def test_list_invoices_default_sorting_id_desc(client, accountant_headers, setup
 # 3. TEST CHI TIẾT GIẤY BÁO NỘP PHÍ (GET /invoices/{id})
 # ==============================================================================
 
-def test_get_invoice_detail_success(client, accountant_headers, setup_us47_environment):
+def test_get_invoice_detail_success(client, auth_headers_accountant, setup_us47_environment):
     """Tra cứu chi tiết một giấy báo nộp phí kèm danh sách toàn bộ các dòng phí chi tiết (US-47)."""
     period_id = setup_us47_environment["period_id"]
     hh_full = setup_us47_environment["households"]["HH_US47_FULL"]
@@ -466,12 +431,12 @@ def test_get_invoice_detail_success(client, accountant_headers, setup_us47_envir
     # 1. Tìm ID hóa đơn
     res_list = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_full.id}",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     inv_id = res_list.json()["items"][0]["id"]
 
     # 2. Lấy chi tiết
-    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=accountant_headers)
+    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=auth_headers_accountant)
     assert res_detail.status_code == 200
     data = res_detail.json()
 
@@ -492,9 +457,9 @@ def test_get_invoice_detail_success(client, accountant_headers, setup_us47_envir
     assert len(data["items"]) >= 4  # Quản lý, 2 xe máy, 1 ô tô, an ninh
 
 
-def test_get_invoice_detail_not_found_returns_404(client, accountant_headers):
+def test_get_invoice_detail_not_found_returns_404(client, auth_headers_accountant):
     """Tra cứu giấy báo không tồn tại trả về 404 NOT_FOUND với details rõ ràng (US-47)."""
-    res = client.get("/api/v1/invoices/99999", headers=accountant_headers)
+    res = client.get("/api/v1/invoices/99999", headers=auth_headers_accountant)
     assert res.status_code == 404
     data = res.json()
     assert data.get("code") == "NOT_FOUND"
@@ -502,18 +467,18 @@ def test_get_invoice_detail_not_found_returns_404(client, accountant_headers):
     assert data["details"][0]["field"] == "id"
 
 
-def test_get_invoice_detail_item_fields_and_formulas(client, accountant_headers, setup_us47_environment):
+def test_get_invoice_detail_item_fields_and_formulas(client, auth_headers_accountant, setup_us47_environment):
     """Kiểm tra từng dòng InvoiceItem có đầy đủ các trường và công thức net_amount = gross - discount (US-47)."""
     period_id = setup_us47_environment["period_id"]
     hh_full = setup_us47_environment["households"]["HH_US47_FULL"]
 
     res_list = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_full.id}",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     inv_id = res_list.json()["items"][0]["id"]
 
-    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=accountant_headers)
+    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=auth_headers_accountant)
     items = res_detail.json()["items"]
 
     for item in items:
@@ -536,18 +501,18 @@ def test_get_invoice_detail_item_fields_and_formulas(client, accountant_headers,
 # 4. TEST CHI TIẾT TỪNG KHOẢN PHÍ & TỔ HỢP NGHIỆP VỤ (AC-47.1)
 # ==============================================================================
 
-def test_invoice_detail_parking_fee_breakdown(client, accountant_headers, setup_us47_environment):
+def test_invoice_detail_parking_fee_breakdown(client, auth_headers_accountant, setup_us47_environment):
     """Chi tiết giấy báo thể hiện rõ từng loại xe: số lượng, đơn giá, diễn giải (AC-47.1, US-37)."""
     period_id = setup_us47_environment["period_id"]
     hh_full = setup_us47_environment["households"]["HH_US47_FULL"]
 
     res_list = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_full.id}",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     inv_id = res_list.json()["items"][0]["id"]
 
-    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=accountant_headers)
+    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=auth_headers_accountant)
     items = res_detail.json()["items"]
     items_by_fee = {it["fee_type_id"]: it for it in items}
 
@@ -572,18 +537,18 @@ def test_invoice_detail_parking_fee_breakdown(client, accountant_headers, setup_
     assert car_item["net_amount"] == 1200000
 
 
-def test_invoice_detail_management_fee_breakdown(client, accountant_headers, setup_us47_environment):
+def test_invoice_detail_management_fee_breakdown(client, auth_headers_accountant, setup_us47_environment):
     """Chi tiết giấy báo thể hiện rõ diện tích x đơn giá và thành tiền (AC-47.1)."""
     period_id = setup_us47_environment["period_id"]
     hh_full = setup_us47_environment["households"]["HH_US47_FULL"]
 
     res_list = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_full.id}",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     inv_id = res_list.json()["items"][0]["id"]
 
-    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=accountant_headers)
+    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=auth_headers_accountant)
     items_by_fee = {it["fee_type_id"]: it for it in res_detail.json()["items"]}
     ft_mgt = setup_us47_environment["fee_types"]["mgt"]
 
@@ -597,39 +562,35 @@ def test_invoice_detail_management_fee_breakdown(client, accountant_headers, set
     assert "m²" in mgt_item["description"] and "8,000 đ" in mgt_item["description"]
 
 
-def test_invoice_detail_utility_reading_breakdown(client, accountant_headers, setup_us47_environment):
+def test_invoice_detail_utility_reading_breakdown(client, auth_headers_accountant, setup_us47_environment):
     """Chi tiết giấy báo thể hiện rõ chỉ số điện/nước tiêu thụ và đơn giá (AC-47.1, US-38)."""
     period_id = setup_us47_environment["period_id"]
     hh_util = setup_us47_environment["households"]["HH_US47_UTILITY_ONLY"]
 
     res_list = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_util.id}",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     inv_id = res_list.json()["items"][0]["id"]
 
-    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=accountant_headers)
+    res_detail = client.get(f"/api/v1/invoices/{inv_id}", headers=auth_headers_accountant)
     items_by_fee = {it["fee_type_id"]: it for it in res_detail.json()["items"]}
     ft_elec = setup_us47_environment["fee_types"]["elec"]
 
-    # Tiền điện: tiêu thụ 120 kWh (220 - 100) x 2.500 đ = 300.000 đ
-    elec_item = items_by_fee[ft_elec.id]
-    assert elec_item["fee_name"] == "Tiền điện"
-    assert elec_item["quantity"] == 120.0
-    assert elec_item["unit_price"] == 2500
-    assert elec_item["gross_amount"] == 300000
-    assert elec_item["net_amount"] == 300000
-    assert "Tiền điện:" in elec_item["description"] and "2,500 đ" in elec_item["description"]
+    # Theo CR-BE-06: Phí điện METERED/is_pass_through tách sang /utility-bills, KHÔNG nằm trong hóa đơn bắt buộc
+    assert ft_elec.id not in items_by_fee
+    ft_mgt = setup_us47_environment["fee_types"]["mgt"]
+    assert ft_mgt.id in items_by_fee
 
 
-def test_invoice_detail_with_discount_and_exemption(client, accountant_headers, setup_us47_environment):
+def test_invoice_detail_with_discount_and_exemption(client, auth_headers_accountant, setup_us47_environment):
     """Chi tiết giấy báo ghi nhận rõ khoản tiền miễn giảm và số tiền thực nộp (AC-47.1, US-15)."""
     period_id = setup_us47_environment["period_id"]
     hh_ex = setup_us47_environment["households"]["HH_US47_EXEMPTION"]
 
     res_list = client.get(
         f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_ex.id}",
-        headers=accountant_headers,
+        headers=auth_headers_accountant,
     )
     inv = res_list.json()["items"][0]
 
@@ -640,7 +601,7 @@ def test_invoice_detail_with_discount_and_exemption(client, accountant_headers, 
     assert inv["total_due"] == 498000
 
     # Kiểm tra dòng chi tiết phí quản lý
-    res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=accountant_headers)
+    res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=auth_headers_accountant)
     items_by_fee = {it["fee_type_id"]: it for it in res_detail.json()["items"]}
     ft_mgt = setup_us47_environment["fee_types"]["mgt"]
 
@@ -650,7 +611,7 @@ def test_invoice_detail_with_discount_and_exemption(client, accountant_headers, 
     assert mgt_item["net_amount"] == 448000
 
 
-def test_invoice_detail_reflects_previous_debt_and_credit_applied(client, accountant_headers, db_session, setup_us47_environment):
+def test_invoice_detail_reflects_previous_debt_and_credit_applied(client, auth_headers_accountant, db_session, setup_us47_environment):
     """Giấy báo phản ánh đúng nợ cũ và số dư có theo AC-47.1."""
     period_id = setup_us47_environment["period_id"]
     hh_debt = setup_us47_environment["households"]["HH_US47_DEBT"]
@@ -667,7 +628,7 @@ def test_invoice_detail_reflects_previous_debt_and_credit_applied(client, accoun
     inv.total_due = inv.fee_amount - inv.discount_amount + inv.previous_debt - inv.credit_applied
     db_session.commit()
 
-    res_detail = client.get(f"/api/v1/invoices/{inv.id}", headers=accountant_headers)
+    res_detail = client.get(f"/api/v1/invoices/{inv.id}", headers=auth_headers_accountant)
     assert res_detail.status_code == 200
     data = res_detail.json()
 
@@ -680,33 +641,33 @@ def test_invoice_detail_reflects_previous_debt_and_credit_applied(client, accoun
 # 5. TEST HIỆU NĂNG & KẾT XUẤT HÀNG LOẠT (NFR: <= 1 GIÂY)
 # ==============================================================================
 
-def test_list_invoices_performance_under_1_second(client, accountant_headers, setup_us47_environment):
+def test_list_invoices_performance_under_1_second(client, auth_headers_accountant, setup_us47_environment):
     """Tốc độ phản hồi tra cứu danh sách giấy báo <= 1 giây (NFR)."""
     period_id = setup_us47_environment["period_id"]
 
     start = time.perf_counter()
-    res = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=accountant_headers)
+    res = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=auth_headers_accountant)
     duration = time.perf_counter() - start
 
     assert res.status_code == 200
     assert duration < 1.0, f"Thời gian phản hồi {duration:.3f}s vượt quá 1 giây"
 
 
-def test_get_invoice_detail_performance_under_1_second(client, accountant_headers, setup_us47_environment):
+def test_get_invoice_detail_performance_under_1_second(client, auth_headers_accountant, setup_us47_environment):
     """Tốc độ phản hồi tra cứu chi tiết một giấy báo nộp phí <= 1 giây (NFR)."""
     period_id = setup_us47_environment["period_id"]
-    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}", headers=accountant_headers)
+    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}", headers=auth_headers_accountant)
     first_id = res_list.json()["items"][0]["id"]
 
     start = time.perf_counter()
-    res = client.get(f"/api/v1/invoices/{first_id}", headers=accountant_headers)
+    res = client.get(f"/api/v1/invoices/{first_id}", headers=auth_headers_accountant)
     duration = time.perf_counter() - start
 
     assert res.status_code == 200
     assert duration < 1.0, f"Thời gian phản hồi {duration:.3f}s vượt quá 1 giây"
 
 
-def test_simulate_batch_print_export_for_all_households(client, accountant_headers, setup_us47_environment):
+def test_simulate_batch_print_export_for_all_households(client, auth_headers_accountant, setup_us47_environment):
     """
     Mô phỏng quy trình kết xuất / in giấy báo hàng loạt (AC-47.1):
     Kế toán lấy danh sách giấy báo của kỳ thu và duyệt qua từng hóa đơn để in chi tiết.
@@ -716,14 +677,14 @@ def test_simulate_batch_print_export_for_all_households(client, accountant_heade
 
     start = time.perf_counter()
     # 1. Kế toán lấy toàn bộ danh sách giấy báo của kỳ
-    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=accountant_headers)
+    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=auth_headers_accountant)
     assert res_list.status_code == 200
     invoices = res_list.json()["items"]
     assert len(invoices) >= 7
 
     # 2. Duyệt qua từng giấy báo để lấy chi tiết chuẩn bị in ấn
     for inv in invoices:
-        res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=accountant_headers)
+        res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=auth_headers_accountant)
         assert res_detail.status_code == 200
         detail = res_detail.json()
         assert "items" in detail
@@ -733,20 +694,20 @@ def test_simulate_batch_print_export_for_all_households(client, accountant_heade
     assert total_duration < 2.0, f"Tổng thời gian kết xuất hàng loạt {total_duration:.3f}s vượt quá 2 giây"
 
 
-def test_list_invoices_page_size_boundary_validation(client, accountant_headers):
+def test_list_invoices_page_size_boundary_validation(client, auth_headers_accountant):
     """Kiểm tra giới hạn page_size (tối đa 100, page >= 1) trả về 400 nếu vi phạm (US-47)."""
     # page_size=101 vượt quá le=100
-    res_large = client.get("/api/v1/invoices?page=1&page_size=101", headers=accountant_headers)
+    res_large = client.get("/api/v1/invoices?page=1&page_size=101", headers=auth_headers_accountant)
     assert res_large.status_code == 400
 
     # page=0 vi phạm ge=1
-    res_zero = client.get("/api/v1/invoices?page=0&page_size=20", headers=accountant_headers)
+    res_zero = client.get("/api/v1/invoices?page=0&page_size=20", headers=auth_headers_accountant)
     assert res_zero.status_code == 400
 
 
-def test_list_invoices_empty_result_when_no_match(client, accountant_headers):
+def test_list_invoices_empty_result_when_no_match(client, auth_headers_accountant):
     """Bộ lọc không khớp bản ghi nào trả về mảng rỗng và total=0 (US-47)."""
-    res = client.get("/api/v1/invoices?household_id=99999", headers=accountant_headers)
+    res = client.get("/api/v1/invoices?household_id=99999", headers=auth_headers_accountant)
     assert res.status_code == 200
     data = res.json()
     assert data["items"] == []
@@ -754,7 +715,7 @@ def test_list_invoices_empty_result_when_no_match(client, accountant_headers):
     assert data["total_pages"] == 0
 
 
-def test_invoice_detail_status_partial_when_partially_paid(client, accountant_headers, db_session, setup_us47_environment):
+def test_invoice_detail_status_partial_when_partially_paid(client, auth_headers_accountant, db_session, setup_us47_environment):
     """Giấy báo thanh toán một phần hiển thị trạng thái PARTIAL và đúng paid_amount (US-47)."""
     period_id = setup_us47_environment["period_id"]
     inv = db_session.execute(
@@ -766,22 +727,22 @@ def test_invoice_detail_status_partial_when_partially_paid(client, accountant_he
     inv.status = "PARTIAL"
     db_session.commit()
 
-    res = client.get(f"/api/v1/invoices/{inv.id}", headers=accountant_headers)
+    res = client.get(f"/api/v1/invoices/{inv.id}", headers=auth_headers_accountant)
     assert res.status_code == 200
     data = res.json()
     assert data["status"] == "PARTIAL"
     assert data["paid_amount"] == 100000
 
 
-def test_invoice_items_net_amount_formula_integrity(client, accountant_headers, setup_us47_environment):
+def test_invoice_items_net_amount_formula_integrity(client, auth_headers_accountant, setup_us47_environment):
     """Tất cả các dòng phí trên tất cả hóa đơn đều phải thỏa mãn net_amount = gross_amount - discount_amount (US-47)."""
     period_id = setup_us47_environment["period_id"]
-    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=accountant_headers)
+    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=auth_headers_accountant)
     assert res_list.status_code == 200
     invoices = res_list.json()["items"]
 
     for inv in invoices:
-        res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=accountant_headers)
+        res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=auth_headers_accountant)
         assert res_detail.status_code == 200
         for item in res_detail.json()["items"]:
             assert item["net_amount"] == item["gross_amount"] - item["discount_amount"]
@@ -789,10 +750,10 @@ def test_invoice_items_net_amount_formula_integrity(client, accountant_headers, 
             assert item["net_amount"] >= 0
 
 
-def test_invoice_total_due_formula_integrity(client, accountant_headers, setup_us47_environment):
+def test_invoice_total_due_formula_integrity(client, auth_headers_accountant, setup_us47_environment):
     """Tất cả hóa đơn đều phải thỏa mãn: total_due = fee_amount - discount_amount + previous_debt - credit_applied (AC-17.1, AC-47.1)."""
     period_id = setup_us47_environment["period_id"]
-    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=accountant_headers)
+    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=auth_headers_accountant)
     assert res_list.status_code == 200
     invoices = res_list.json()["items"]
 
@@ -801,15 +762,42 @@ def test_invoice_total_due_formula_integrity(client, accountant_headers, setup_u
         assert inv["total_due"] == max(0, expected_total)
 
 
-def test_invoice_items_all_have_non_empty_fee_name(client, accountant_headers, setup_us47_environment):
+def test_invoice_items_all_have_non_empty_fee_name(client, auth_headers_accountant, setup_us47_environment):
     """Mọi dòng InvoiceItem đều có fee_name hiển thị tường minh cho người dùng in ấn (AC-47.1)."""
     period_id = setup_us47_environment["period_id"]
-    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=accountant_headers)
+    res_list = client.get(f"/api/v1/invoices?billing_period_id={period_id}&page_size=100", headers=auth_headers_accountant)
     invoices = res_list.json()["items"]
 
     for inv in invoices:
-        res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=accountant_headers)
+        res_detail = client.get(f"/api/v1/invoices/{inv['id']}", headers=auth_headers_accountant)
         for it in res_detail.json()["items"]:
             assert it["fee_name"] is not None
             assert len(it["fee_name"].strip()) > 0
 
+
+def test_invoice_notice_pdf_and_batch_notices_export(client, auth_headers_accountant, auth_headers_bqt, setup_us47_environment):
+    """Kiểm tra xuất DOC-01 PDF đơn lẻ (/invoices/{id}/notice) và hàng loạt (/billing-periods/{id}/notices?format=pdf|xlsx)."""
+    import io
+    from openpyxl import load_workbook
+
+    period_id = setup_us47_environment["period_id"]
+    hh_full = setup_us47_environment["households"]["HH_US47_FULL"]
+    inv_id = client.get(
+        f"/api/v1/invoices?billing_period_id={period_id}&household_id={hh_full.id}",
+        headers=auth_headers_bqt,
+    ).json()["items"][0]["id"]
+
+    r_pdf = client.get(f"/api/v1/invoices/{inv_id}/notice", headers=auth_headers_bqt)
+    assert r_pdf.status_code == 200
+    assert r_pdf.headers["content-type"].startswith("application/pdf")
+    assert r_pdf.content.startswith(b"%PDF")
+
+    r_batch_pdf = client.get(f"/api/v1/billing-periods/{period_id}/notices?format=pdf", headers=auth_headers_accountant)
+    assert r_batch_pdf.status_code == 200
+    assert r_batch_pdf.content.startswith(b"%PDF")
+
+    r_batch_xlsx = client.get(f"/api/v1/billing-periods/{period_id}/notices?format=xlsx", headers=auth_headers_accountant)
+    assert r_batch_xlsx.status_code == 200
+    wb = load_workbook(io.BytesIO(r_batch_xlsx.content))
+    ws = wb.active
+    assert ws.max_row >= 8

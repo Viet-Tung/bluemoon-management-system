@@ -11,17 +11,20 @@ from app.models.residency import ResidencyEvent, TemporaryAbsence, TemporaryResi
 from app.models.user import AuditLog, User
 from app.schemas.residency import (
     ExpiringStay,
-    ExpiringStayType,
     TemporaryAbsence as TemporaryAbsenceSchema,
     TemporaryAbsenceCreate,
     TemporaryAbsencePage,
     TemporaryAbsenceReturn,
     TemporaryAbsenceStatus,
+    TemporaryAbsenceUpdate,
     TemporaryStay as TemporaryStaySchema,
     TemporaryStayCreate,
     TemporaryStayPage,
     TemporaryStayStatus,
+    TemporaryStayUpdate,
 )
+from app.services.residency_report import get_expiring_stays
+from app.services.validators import validate_d08_cccd
 
 router = APIRouter(tags=["Temporary stays"])
 
@@ -56,6 +59,100 @@ def _write_audit_log(
     )
 
 
+def _check_stay_overlap(
+    db: Session,
+    *,
+    apartment_id: int,
+    full_name: str,
+    date_of_birth: Optional[date],
+    cccd: Optional[str],
+    start_date: date,
+    end_date: date,
+    exclude_stay_id: Optional[int] = None,
+) -> None:
+    """Kiểm tra chồng lấn thời gian tạm trú đang ACTIVE cho cùng người/CCCD (AC-08.5)."""
+    stmt = select(TemporaryResidence).where(
+        TemporaryResidence.status == TemporaryStayStatus.ACTIVE.value,
+        TemporaryResidence.start_date <= end_date,
+        TemporaryResidence.end_date >= start_date,
+    )
+    if exclude_stay_id is not None:
+        stmt = stmt.where(TemporaryResidence.id != exclude_stay_id)
+    if cccd:
+        stmt = stmt.where(TemporaryResidence.cccd == cccd)
+    else:
+        stmt = stmt.where(
+            TemporaryResidence.apartment_id == apartment_id,
+            func.lower(TemporaryResidence.full_name) == full_name.strip().lower(),
+        )
+        if date_of_birth is not None:
+            stmt = stmt.where(TemporaryResidence.date_of_birth == date_of_birth)
+
+    conflict = db.scalar(stmt)
+    if conflict:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="STAY_PERIOD_OVERLAP",
+            message=(
+                f"Đã tồn tại hồ sơ tạm trú hiệu lực cho '{conflict.full_name}' "
+                f"({conflict.start_date.isoformat()} đến {conflict.end_date.isoformat()}) bị chồng lấn thời gian."
+            ),
+        )
+
+
+def _check_absence_overlap(
+    db: Session,
+    *,
+    resident_id: int,
+    start_date: date,
+    end_date: date,
+    exclude_absence_id: Optional[int] = None,
+) -> None:
+    """Kiểm tra chồng lấn thời gian tạm vắng hiệu lực cho cùng nhân khẩu (AC-08.5)."""
+    stmt = select(TemporaryAbsence).where(
+        TemporaryAbsence.resident_id == resident_id,
+        TemporaryAbsence.status.in_(
+            (TemporaryAbsenceStatus.ACTIVE.value, TemporaryAbsenceStatus.EXPIRED.value)
+        ),
+        TemporaryAbsence.start_date <= end_date,
+        TemporaryAbsence.end_date >= start_date,
+    )
+    if exclude_absence_id is not None:
+        stmt = stmt.where(TemporaryAbsence.id != exclude_absence_id)
+
+    conflict = db.scalar(stmt)
+    if conflict:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="ABSENCE_PERIOD_OVERLAP",
+            message=(
+                f"Nhân khẩu đang có hồ sơ tạm vắng ({conflict.start_date.isoformat()} "
+                f"đến {conflict.end_date.isoformat()}) bị chồng lấn khoảng thời gian."
+            ),
+        )
+
+
+def _load_stay_response(db: Session, stay_id: int) -> TemporaryStaySchema:
+    stay_loaded = db.scalar(
+        select(TemporaryResidence)
+        .options(
+            joinedload(TemporaryResidence.household),
+            joinedload(TemporaryResidence.apartment),
+        )
+        .where(TemporaryResidence.id == stay_id)
+    )
+    return TemporaryStaySchema.model_validate(stay_loaded)
+
+
+def _load_absence_response(db: Session, absence_id: int) -> TemporaryAbsenceSchema:
+    absence_loaded = db.scalar(
+        select(TemporaryAbsence)
+        .options(joinedload(TemporaryAbsence.resident).joinedload(Resident.household))
+        .where(TemporaryAbsence.id == absence_id)
+    )
+    return TemporaryAbsenceSchema.model_validate(absence_loaded)
+
+
 # =====================================================================
 # US-08: GET /temporary-stays — Danh sách tạm trú
 # =====================================================================
@@ -77,7 +174,7 @@ def list_temporary_stays(
     ),
     household_id: Optional[int] = Query(default=None, ge=1, description="Lọc theo ID hộ gia đình"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStayPage:
     query = select(TemporaryResidence)
 
@@ -134,7 +231,7 @@ def create_temporary_stay(
     req: TemporaryStayCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStaySchema:
     household = db.scalar(select(Household).where(Household.id == req.household_id))
     if not household:
@@ -209,13 +306,30 @@ def create_temporary_stay(
             ],
         )
 
+    # Kiểm chuẩn CCCD / no_cccd_reason theo D-08 và kiểm tra trùng khoảng thời gian (AC-08.1, AC-08.5)
+    cccd_clean, no_cccd_reason_clean = validate_d08_cccd(
+        req.date_of_birth,
+        req.cccd,
+        req.no_cccd_reason,
+    )
+    _check_stay_overlap(
+        db,
+        apartment_id=req.apartment_id,
+        full_name=req.full_name,
+        date_of_birth=req.date_of_birth,
+        cccd=cccd_clean,
+        start_date=req.start_date,
+        end_date=req.end_date,
+    )
+
     stay = TemporaryResidence(
         household_id=req.household_id,
         apartment_id=req.apartment_id,
         full_name=req.full_name,
         date_of_birth=req.date_of_birth,
         gender=req.gender,
-        cccd=req.cccd,
+        cccd=cccd_clean,
+        no_cccd_reason=no_cccd_reason_clean,
         phone=req.phone,
         permanent_address=req.permanent_address,
         start_date=req.start_date,
@@ -252,6 +366,7 @@ def create_temporary_stay(
             "apartment_id": stay.apartment_id,
             "full_name": stay.full_name,
             "cccd": stay.cccd,
+            "no_cccd_reason": stay.no_cccd_reason,
             "start_date": stay.start_date.isoformat(),
             "end_date": stay.end_date.isoformat(),
             "status": stay.status,
@@ -260,94 +375,129 @@ def create_temporary_stay(
     )
     db.commit()
 
-    stay_loaded = db.scalar(
-        select(TemporaryResidence)
-        .options(
-            joinedload(TemporaryResidence.household),
-            joinedload(TemporaryResidence.apartment),
-        )
-        .where(TemporaryResidence.id == stay.id)
-    )
-    return TemporaryStaySchema.model_validate(stay_loaded)
+    return _load_stay_response(db, stay.id)
 
 
 # =====================================================================
 # US-09: GET /temporary-stays/expiring — Cảnh báo sắp hết hạn (<= 15 ngày)
-# (Đặt trước route động /temporary-stays/{stay_id}/end để tránh xung đột path)
+# (Đặt trước route động /temporary-stays/{stay_id} để tránh xung đột path)
 # =====================================================================
 @router.get(
     "/temporary-stays/expiring",
     response_model=List[ExpiringStay],
     status_code=status.HTTP_200_OK,
-    summary="Cảnh báo tạm trú và tạm vắng sắp hết hạn (<= 15 ngày)",
+    summary="Cảnh báo tạm trú và tạm vắng sắp hết hạn (<= 15 ngày) hoặc đã quá hạn",
     description=(
-        "Tổng hợp các bản ghi tạm trú và tạm vắng đang ACTIVE có ngày hết hạn - ngày hiện tại <= 15 ngày "
-        "(bao gồm cả quá hạn, US-09, AC-09.1, D-04). Phân quyền: ADMIN."
+        "Tổng hợp các bản ghi tạm trú và tạm vắng đang hiệu lực có ngày hết hạn - ngày hiện tại <= 15 ngày "
+        "và các hồ sơ đã quá hạn (AC-09.1, AC-09.2, D-04). Phân quyền: BQT."
     ),
     operation_id="listExpiringStays",
 )
 def list_expiring_stays(
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> List[ExpiringStay]:
-    today = date.today()
-    cutoff = today + timedelta(days=_EXPIRING_WARNING_DAYS)
+    return get_expiring_stays(db)
 
-    expiring_items: List[ExpiringStay] = []
 
-    # 1. Tạm trú ACTIVE sắp hết hạn hoặc đã quá hạn
-    stays = db.scalars(
+# =====================================================================
+# US-08/09: PATCH /temporary-stays/{id} — Cập nhật / gia hạn tạm trú
+# =====================================================================
+@router.patch(
+    "/temporary-stays/{stay_id:int}",
+    response_model=TemporaryStaySchema,
+    status_code=status.HTTP_200_OK,
+    summary="Cập nhật / gia hạn hồ sơ tạm trú",
+    description="Cho phép BQT chỉnh sửa hoặc gia hạn thời hạn tạm trú (end_date > start_date, AC-08.1, AC-08.2, AC-09.2) và ghi Audit Log.",
+    operation_id="updateTemporaryStay",
+)
+def update_temporary_stay(
+    stay_id: int,
+    req: TemporaryStayUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("BQT")),
+) -> TemporaryStaySchema:
+    stay = db.scalar(
         select(TemporaryResidence)
-        .options(joinedload(TemporaryResidence.household))
-        .where(
-            TemporaryResidence.status == TemporaryStayStatus.ACTIVE.value,
-            TemporaryResidence.end_date <= cutoff,
-        )
-    ).all()
-    for s in stays:
-        expiring_items.append(
-            ExpiringStay(
-                stay_type=ExpiringStayType.TAM_TRU,
-                record_id=s.id,
-                household_id=s.household_id,
-                household_code=s.household_code,
-                full_name=s.full_name,
-                end_date=s.end_date,
-                days_left=(s.end_date - today).days,
-            )
+        .where(TemporaryResidence.id == stay_id)
+        .with_for_update()
+    )
+    if not stay:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message=f"Không tìm thấy bản ghi tạm trú có ID {stay_id}.",
         )
 
-    # 2. Tạm vắng ACTIVE sắp hết hạn hoặc đã quá hạn (bỏ qua nhân khẩu đã xóa mềm)
-    absences = db.scalars(
-        select(TemporaryAbsence)
-        .join(Resident, Resident.id == TemporaryAbsence.resident_id)
-        .options(
-            joinedload(TemporaryAbsence.resident).joinedload(Resident.household)
-        )
-        .where(
-            TemporaryAbsence.status == TemporaryAbsenceStatus.ACTIVE.value,
-            TemporaryAbsence.end_date <= cutoff,
-            Resident.is_deleted.is_(False),
-        )
-    ).all()
-    for a in absences:
-        if not a.resident:
-            continue
-        expiring_items.append(
-            ExpiringStay(
-                stay_type=ExpiringStayType.TAM_VANG,
-                record_id=a.id,
-                household_id=a.resident.household_id,
-                household_code=a.household_code,
-                full_name=a.resident.full_name,
-                end_date=a.end_date,
-                days_left=(a.end_date - today).days,
-            )
+    if stay.status == TemporaryStayStatus.ENDED.value:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="ALREADY_ENDED",
+            message=f"Hồ sơ tạm trú ID {stay_id} đã kết thúc (ENDED), không thể cập nhật hoặc gia hạn.",
         )
 
-    # Sắp xếp ưu tiên bản ghi khẩn cấp nhất (quá hạn / còn ít ngày nhất) lên đầu
-    expiring_items.sort(key=lambda item: (item.days_left, item.end_date, item.stay_type.value, item.record_id))
-    return expiring_items
+    fields_set = req.model_fields_set
+    new_end_date = req.end_date if ("end_date" in fields_set and req.end_date is not None) else stay.end_date
+    if new_end_date <= stay.start_date:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Ngày kết thúc tạm trú phải lớn hơn ngày bắt đầu.",
+            details=[{"field": "end_date", "message": f"Phải > {stay.start_date.isoformat()}."}],
+        )
+
+    if "end_date" in fields_set and req.end_date is not None:
+        _check_stay_overlap(
+            db,
+            apartment_id=stay.apartment_id,
+            full_name=stay.full_name,
+            date_of_birth=stay.date_of_birth,
+            cccd=stay.cccd,
+            start_date=stay.start_date,
+            end_date=new_end_date,
+            exclude_stay_id=stay.id,
+        )
+
+    old_val = {
+        "end_date": stay.end_date.isoformat(),
+        "phone": stay.phone,
+        "permanent_address": stay.permanent_address,
+        "note": stay.note,
+        "status": stay.status,
+    }
+
+    if "end_date" in fields_set and req.end_date is not None:
+        stay.end_date = new_end_date
+        if stay.status == TemporaryStayStatus.EXPIRED.value and new_end_date >= date.today():
+            stay.status = TemporaryStayStatus.ACTIVE.value
+    if "phone" in fields_set:
+        stay.phone = req.phone
+    if "permanent_address" in fields_set and req.permanent_address is not None:
+        stay.permanent_address = req.permanent_address
+    if "note" in fields_set:
+        stay.note = req.note
+
+    _write_audit_log(
+        db=db,
+        request=request,
+        user_id=current_user.id,
+        action="UPDATE_TEMPORARY_STAY",
+        entity_type="TEMPORARY_RESIDENCE",
+        entity_id=stay.id,
+        old_value=old_val,
+        new_value={
+            "end_date": stay.end_date.isoformat(),
+            "phone": stay.phone,
+            "permanent_address": stay.permanent_address,
+            "note": stay.note,
+            "status": stay.status,
+        },
+        reason=f"Cập nhật/gia hạn hồ sơ tạm trú '{stay.full_name}' (ID {stay.id}).",
+    )
+    db.commit()
+
+    return _load_stay_response(db, stay.id)
 
 
 # =====================================================================
@@ -365,7 +515,7 @@ def end_temporary_stay(
     stay_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStaySchema:
     stay = db.scalar(
         select(TemporaryResidence)
@@ -441,11 +591,11 @@ def list_temporary_absences(
     status_param: Optional[str] = Query(
         default=None,
         alias="status",
-        description="Lọc theo trạng thái (ACTIVE, ENDED, RETURNED)",
+        description="Lọc theo trạng thái (ACTIVE, EXPIRED, ENDED, RETURNED)",
     ),
     resident_id: Optional[int] = Query(default=None, ge=1, description="Lọc theo ID nhân khẩu"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles("ADMIN")),
+    _current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsencePage:
     query = select(TemporaryAbsence)
 
@@ -456,7 +606,7 @@ def list_temporary_absences(
             raise AppAPIException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 code="VALIDATION_ERROR",
-                message="Trạng thái tạm vắng chỉ có thể là ACTIVE, ENDED hoặc RETURNED.",
+                message="Trạng thái tạm vắng chỉ có thể là ACTIVE, EXPIRED, ENDED hoặc RETURNED.",
                 details=[{"field": "status", "message": f"Giá trị không hợp lệ: {status_param}"}],
             )
         query = query.where(TemporaryAbsence.status == status_clean)
@@ -501,7 +651,7 @@ def create_temporary_absence(
     req: TemporaryAbsenceCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsenceSchema:
     resident = db.scalar(
         select(Resident)
@@ -520,10 +670,9 @@ def create_temporary_absence(
 
     if resident.residence_status in ("DA_CHUYEN_DI", "DA_QUA_DOI"):
         raise AppAPIException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code="VALIDATION_ERROR",
-            message=f"Không thể đăng ký tạm vắng cho nhân khẩu đang ở trạng thái '{resident.residence_status}'.",
-            details=[{"field": "resident_id", "message": "Chỉ nhân khẩu đang cư trú mới được khai báo tạm vắng."}],
+            status_code=status.HTTP_409_CONFLICT,
+            code="RESIDENT_NOT_PERMANENT",
+            message=f"Không thể đăng ký tạm vắng cho nhân khẩu đang ở trạng thái '{resident.residence_status}' (AC-08.3).",
         )
 
     if resident.household and resident.household.status != "ACTIVE":
@@ -547,17 +696,18 @@ def create_temporary_absence(
             ],
         )
 
-    existing_active = db.scalar(
-        select(TemporaryAbsence).where(
-            TemporaryAbsence.resident_id == resident.id,
-            TemporaryAbsence.status == TemporaryAbsenceStatus.ACTIVE.value,
-        )
+    _check_absence_overlap(
+        db,
+        resident_id=resident.id,
+        start_date=req.start_date,
+        end_date=req.end_date,
     )
-    if existing_active:
+
+    if resident.residence_status != "THUONG_TRU":
         raise AppAPIException(
             status_code=status.HTTP_409_CONFLICT,
-            code="ACTIVE_ABSENCE_EXISTS",
-            message=f"Nhân khẩu '{resident.full_name}' đang có một bản ghi tạm vắng hiệu lực (ID {existing_active.id}).",
+            code="RESIDENT_NOT_PERMANENT",
+            message=f"Chỉ nhân khẩu thường trú (THUONG_TRU) mới được đăng ký tạm vắng; trạng thái hiện tại là '{resident.residence_status}'.",
         )
 
     old_res_status = resident.residence_status
@@ -610,34 +760,26 @@ def create_temporary_absence(
     )
     db.commit()
 
-    absence_loaded = db.scalar(
-        select(TemporaryAbsence)
-        .options(joinedload(TemporaryAbsence.resident).joinedload(Resident.household))
-        .where(TemporaryAbsence.id == absence.id)
-    )
-    return TemporaryAbsenceSchema.model_validate(absence_loaded)
+    return _load_absence_response(db, absence.id)
 
 
 # =====================================================================
-# US-10: POST /temporary-absences/{id}/return — Ghi nhận cư dân báo về sớm
+# US-08/09: PATCH /temporary-absences/{id} — Cập nhật / gia hạn tạm vắng
 # =====================================================================
-@router.post(
-    "/temporary-absences/{absence_id:int}/return",
+@router.patch(
+    "/temporary-absences/{absence_id:int}",
     response_model=TemporaryAbsenceSchema,
     status_code=status.HTTP_200_OK,
-    summary="Ghi nhận cư dân báo về sớm",
-    description=(
-        "Cập nhật ngày trở về cho bản ghi tạm vắng đang ACTIVE, khôi phục trạng thái nhân khẩu về THUONG_TRU, "
-        "tự động sinh biến động TRO_VE và ghi Audit Log (US-10, AC-10.1). Phân quyền: ADMIN."
-    ),
-    operation_id="returnTemporaryAbsence",
+    summary="Cập nhật / gia hạn hồ sơ tạm vắng",
+    description="Cho phép BQT chỉnh sửa hoặc gia hạn thời hạn tạm vắng (end_date >= start_date, AC-08.2, AC-09.2) và ghi Audit Log.",
+    operation_id="updateTemporaryAbsence",
 )
-def return_temporary_absence(
+def update_temporary_absence(
     absence_id: int,
-    req: TemporaryAbsenceReturn,
+    req: TemporaryAbsenceUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles("ADMIN")),
+    current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsenceSchema:
     absence = db.scalar(
         select(TemporaryAbsence)
@@ -651,7 +793,103 @@ def return_temporary_absence(
             message=f"Không tìm thấy bản ghi tạm vắng có ID {absence_id}.",
         )
 
-    if absence.status != TemporaryAbsenceStatus.ACTIVE.value:
+    if absence.status in (TemporaryAbsenceStatus.ENDED.value, TemporaryAbsenceStatus.RETURNED.value):
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="ALREADY_ENDED",
+            message=f"Hồ sơ tạm vắng ID {absence_id} đã ở trạng thái '{absence.status}', không thể gia hạn hoặc chỉnh sửa.",
+        )
+
+    fields_set = req.model_fields_set
+    new_end_date = req.end_date if ("end_date" in fields_set and req.end_date is not None) else absence.end_date
+    if new_end_date < absence.start_date:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Ngày kết thúc tạm vắng phải lớn hơn hoặc bằng ngày bắt đầu.",
+            details=[{"field": "end_date", "message": f"Phải >= {absence.start_date.isoformat()}."}],
+        )
+
+    if "end_date" in fields_set and req.end_date is not None:
+        _check_absence_overlap(
+            db,
+            resident_id=absence.resident_id,
+            start_date=absence.start_date,
+            end_date=new_end_date,
+            exclude_absence_id=absence.id,
+        )
+
+    old_val = {
+        "end_date": absence.end_date.isoformat(),
+        "destination": absence.destination,
+        "reason": absence.reason,
+        "status": absence.status,
+    }
+
+    if "end_date" in fields_set and req.end_date is not None:
+        absence.end_date = new_end_date
+        if absence.status == TemporaryAbsenceStatus.EXPIRED.value and new_end_date >= date.today():
+            absence.status = TemporaryAbsenceStatus.ACTIVE.value
+    if "destination" in fields_set and req.destination is not None:
+        absence.destination = req.destination
+    if "reason" in fields_set and req.reason is not None:
+        absence.reason = req.reason
+
+    _write_audit_log(
+        db=db,
+        request=request,
+        user_id=current_user.id,
+        action="UPDATE_TEMPORARY_ABSENCE",
+        entity_type="TEMPORARY_ABSENCE",
+        entity_id=absence.id,
+        old_value=old_val,
+        new_value={
+            "end_date": absence.end_date.isoformat(),
+            "destination": absence.destination,
+            "reason": absence.reason,
+            "status": absence.status,
+        },
+        reason=f"Cập nhật/gia hạn hồ sơ tạm vắng ID {absence.id}.",
+    )
+    db.commit()
+
+    return _load_absence_response(db, absence.id)
+
+
+# =====================================================================
+# US-10: POST /temporary-absences/{id}/return — Ghi nhận cư dân báo về sớm
+# =====================================================================
+@router.post(
+    "/temporary-absences/{absence_id:int}/return",
+    response_model=TemporaryAbsenceSchema,
+    status_code=status.HTTP_200_OK,
+    summary="Ghi nhận cư dân báo về sớm",
+    description=(
+        "Cập nhật ngày trở về cho bản ghi tạm vắng đang hiệu lực, khôi phục trạng thái nhân khẩu về THUONG_TRU, "
+        "tự động sinh biến động TRO_VE và ghi Audit Log (US-10, AC-10.1). Phân quyền: BQT."
+    ),
+    operation_id="returnTemporaryAbsence",
+)
+def return_temporary_absence(
+    absence_id: int,
+    req: TemporaryAbsenceReturn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("BQT")),
+) -> TemporaryAbsenceSchema:
+    absence = db.scalar(
+        select(TemporaryAbsence)
+        .where(TemporaryAbsence.id == absence_id)
+        .with_for_update()
+    )
+    if not absence:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message=f"Không tìm thấy bản ghi tạm vắng có ID {absence_id}.",
+        )
+
+    if absence.status not in (TemporaryAbsenceStatus.ACTIVE.value, TemporaryAbsenceStatus.EXPIRED.value):
         raise AppAPIException(
             status_code=status.HTTP_409_CONFLICT,
             code="ALREADY_ENDED",

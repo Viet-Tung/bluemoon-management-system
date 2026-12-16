@@ -23,6 +23,7 @@ from app.models.portal import ProfileChangeRequest
 from app.models.property import Apartment, ApartmentOccupancy, Household, Resident
 from app.models.user import AuditLog, Role, User
 from app.models.vehicle import Vehicle
+from tests.conftest import IS_POSTGRES_TEST
 
 
 # ==============================================================================
@@ -44,50 +45,23 @@ def make_headers(
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
+
+
+
+
 
 
 @pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
-
-
-@pytest.fixture
-def treasurer_headers(db_session):
-    role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
-    if not role:
-        role = Role(id=3, code="TREASURER", name="Thủ quỹ")
-        db_session.add(role)
-        db_session.commit()
-
-    user = db_session.scalar(select(User).where(User.username == "treasurer_us3334"))
-    if not user:
-        user = User(
-            username="treasurer_us3334",
-            password_hash=get_password_hash("TreasurerPass123!"),
-            full_name="Thủ Quỹ US3334",
-            email="treasurer_us3334@bluemoon.local",
-            role_id=role.id,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="TREASURER", sub=str(user.id), username=user.username)
-
-
-@pytest.fixture
-def must_change_resident_headers(db_session):
+def must_change_auth_headers_resident_101(db_session):
     user = db_session.scalar(select(User).where(User.username == "must_change_res_us3334"))
     if not user:
+        res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
         user = User(
             username="must_change_res_us3334",
             password_hash=get_password_hash("ChangePass123!"),
             full_name="Cư Dân Đổi MK US3334",
             email="must_change_res_us3334@bluemoon.local",
-            role_id=4,
+            role_id=res_role.id,
             household_id=None,
             is_active=True,
             must_change_password=True,
@@ -98,15 +72,16 @@ def must_change_resident_headers(db_session):
 
 
 @pytest.fixture
-def orphan_resident_headers(db_session):
+def orphan_auth_headers_resident_101(db_session):
     user = db_session.scalar(select(User).where(User.username == "orphan_res_us3334"))
     if not user:
+        res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
         user = User(
             username="orphan_res_us3334",
             password_hash=get_password_hash("ResPass123!"),
             full_name="Cư Dân Chưa Gắn Hộ",
             email="orphan_res_us3334@bluemoon.local",
-            role_id=4,
+            role_id=res_role.id,
             household_id=None,
             is_active=True,
             must_change_password=False,
@@ -123,8 +98,8 @@ def orphan_resident_headers(db_session):
 @pytest.fixture
 def portal_env(db_session):
     """Seed two isolated active households + 1 inactive household with linked RESIDENT users."""
-    apt1 = Apartment(code="APT_US3334_01", floor=10, area_m2=88.5, status="ACTIVE")
-    apt2 = Apartment(code="APT_US3334_02", floor=11, area_m2=72.0, status="ACTIVE")
+    apt1 = Apartment(address="Tầng 1, Bluemoon", code="APT_US3334_01", floor=10, area_m2=88.5, status="ACTIVE")
+    apt2 = Apartment(address="Tầng 1, Bluemoon", code="APT_US3334_02", floor=11, area_m2=72.0, status="ACTIVE")
     db_session.add_all([apt1, apt2])
     db_session.flush()
 
@@ -247,12 +222,13 @@ def portal_env(db_session):
     def _upsert_res_user(username: str, full_name: str, hh_id: int) -> User:
         u = db_session.scalar(select(User).where(User.username == username))
         if not u:
+            res_role = db_session.scalar(select(Role).where(Role.code == "RESIDENT"))
             u = User(
                 username=username,
                 password_hash=get_password_hash("ResPass123!"),
                 full_name=full_name,
                 email=f"{username}@bluemoon.local",
-                role_id=4,
+                role_id=res_role.id,
                 household_id=hh_id,
                 is_active=True,
                 must_change_password=False,
@@ -291,6 +267,8 @@ def portal_env(db_session):
         "res_off_headers": make_headers(role="RESIDENT", sub=str(u_res_off.id), username=u_res_off.username),
     }
 
+    if IS_POSTGRES_TEST:
+        return
     # Cleanup in strict FK order
     hh_ids = [hh1.id, hh2.id, hh_inactive.id]
     apt_ids = [apt1.id, apt2.id]
@@ -331,16 +309,16 @@ class TestPortalAndChangeRequestRBAC:
             assert resp.status_code == 401
             assert resp.json()["code"] == "UNAUTHENTICATED"
 
-    def test_must_change_password_blocked_on_portal_403(self, client, must_change_resident_headers):
+    def test_must_change_password_blocked_on_portal_403(self, client, must_change_auth_headers_resident_101):
         for url in ("/api/v1/portal/household", "/api/v1/portal/change-requests"):
-            resp = client.get(url, headers=must_change_resident_headers)
+            resp = client.get(url, headers=must_change_auth_headers_resident_101)
             assert resp.status_code == 403
             assert resp.json()["code"] == "PASSWORD_CHANGE_REQUIRED"
 
     def test_non_resident_roles_blocked_on_portal_endpoints_403(
-        self, client, admin_headers, accountant_headers, treasurer_headers
+        self, client, auth_headers_bqt, auth_headers_accountant, auth_headers_treasurer
     ):
-        for headers in (admin_headers, accountant_headers, treasurer_headers):
+        for headers in (auth_headers_bqt, auth_headers_accountant, auth_headers_treasurer):
             assert client.get("/api/v1/portal/household", headers=headers).status_code == 403
             assert client.get("/api/v1/portal/change-requests", headers=headers).status_code == 403
             assert client.post(
@@ -350,9 +328,9 @@ class TestPortalAndChangeRequestRBAC:
             ).status_code == 403
 
     def test_non_admin_roles_blocked_on_change_requests_review_endpoints_403(
-        self, client, portal_env, accountant_headers, treasurer_headers
+        self, client, portal_env, auth_headers_accountant, auth_headers_treasurer
     ):
-        for headers in (accountant_headers, treasurer_headers, portal_env["res1_headers"]):
+        for headers in (auth_headers_accountant, auth_headers_treasurer, portal_env["res1_headers"]):
             assert client.get("/api/v1/change-requests", headers=headers).status_code == 403
             assert client.put("/api/v1/change-requests/1/approve", headers=headers).status_code == 403
             assert client.put(
@@ -398,13 +376,13 @@ class TestPortalHouseholdUS33:
         assert resp.status_code == 200
         assert resp.json()["household"]["id"] == portal_env["hh1"].id
 
-    def test_orphan_resident_without_household_blocked_403(self, client, orphan_resident_headers):
-        assert client.get("/api/v1/portal/household", headers=orphan_resident_headers).status_code == 403
-        assert client.get("/api/v1/portal/change-requests", headers=orphan_resident_headers).status_code == 403
+    def test_orphan_resident_without_household_blocked_403(self, client, orphan_auth_headers_resident_101):
+        assert client.get("/api/v1/portal/household", headers=orphan_auth_headers_resident_101).status_code == 403
+        assert client.get("/api/v1/portal/change-requests", headers=orphan_auth_headers_resident_101).status_code == 403
         assert client.post(
             "/api/v1/portal/change-requests",
             json={"request_type": "UPDATE_HOUSEHOLD", "proposed_data": {"note": "x"}},
-            headers=orphan_resident_headers,
+            headers=orphan_auth_headers_resident_101,
         ).status_code == 403
 
 
@@ -423,7 +401,7 @@ class TestPortalChangeRequestsUS34:
             json={
                 "request_type": "UPDATE_RESIDENT",
                 "resident_id": portal_env["res1_member"].id,
-                "proposed_data": {"phone": "0999888777", "email": "tv1.new@bluemoon.local"},
+                "proposed_data": {"phone": "0999888777", "email": "resident.new@bluemoon.local"},
                 "evidence_files": ["  cccd_front.jpg  ", ""],
             },
             headers=h1,
@@ -445,6 +423,8 @@ class TestPortalChangeRequestsUS34:
                     "full_name": "  Bé Mới Sinh  ",
                     "date_of_birth": "2024-02-15",
                     "gender": "nu",
+                    "permanent_address": "Hà Nội",
+                    "no_cccd_reason": "Trẻ mới sinh chưa cấp CCCD",
                     "relationship_to_head": "Con",
                 },
             },
@@ -507,9 +487,8 @@ class TestPortalChangeRequestsUS34:
             },
             headers=h1,
         )
-        assert r_cross.status_code == 404
+        assert r_cross.status_code == 403 and r_cross.json()["code"] == "FORBIDDEN"
         assert r_missing.status_code == 404
-        assert r_cross.json()["message"] == r_missing.json()["message"]
 
         idor_log = db_session.scalar(
             select(AuditLog).where(
@@ -577,7 +556,7 @@ class TestPortalChangeRequestsUS34:
 
 class TestAdminChangeRequestReviewUS34:
     def test_approve_update_resident_add_resident_and_update_household_atomic(
-        self, client, db_session, portal_env, admin_headers
+        self, client, db_session, portal_env, auth_headers_bqt
     ):
         h1 = portal_env["res1_headers"]
 
@@ -591,10 +570,10 @@ class TestAdminChangeRequestReviewUS34:
             },
             headers=h1,
         ).json()
-        r_app1 = client.put(f"/api/v1/change-requests/{cr_upd['id']}/approve", headers=admin_headers)
+        r_app1 = client.put(f"/api/v1/change-requests/{cr_upd['id']}/approve", headers=auth_headers_bqt)
         assert r_app1.status_code == 200
         assert r_app1.json()["status"] == "APPROVED"
-        assert r_app1.json()["reviewed_by"] == 1
+        assert r_app1.json()["reviewed_by"] == 5
         assert r_app1.json()["reviewed_at"] is not None
 
         db_session.expire_all()
@@ -617,7 +596,7 @@ class TestAdminChangeRequestReviewUS34:
             },
             headers=h1,
         ).json()
-        r_app2 = client.put(f"/api/v1/change-requests/{cr_add['id']}/approve", headers=admin_headers)
+        r_app2 = client.put(f"/api/v1/change-requests/{cr_add['id']}/approve", headers=auth_headers_bqt)
         assert r_app2.status_code == 200
         new_res_id = r_app2.json()["resident_id"]
         assert new_res_id is not None
@@ -642,7 +621,7 @@ class TestAdminChangeRequestReviewUS34:
             },
             headers=h1,
         ).json()
-        r_app3 = client.put(f"/api/v1/change-requests/{cr_hh['id']}/approve", headers=admin_headers)
+        r_app3 = client.put(f"/api/v1/change-requests/{cr_hh['id']}/approve", headers=auth_headers_bqt)
         assert r_app3.status_code == 200
         db_session.expire_all()
         hh1_db = db_session.get(Household, portal_env["hh1"].id)
@@ -657,7 +636,7 @@ class TestAdminChangeRequestReviewUS34:
         assert len(approve_logs) >= 3
 
     def test_approve_duplicate_cccd_returns_409_and_rolls_back(
-        self, client, db_session, portal_env, admin_headers
+        self, client, db_session, portal_env, auth_headers_bqt
     ):
         existing_cccd = portal_env["res2_head"].cccd
         cr = client.post(
@@ -674,7 +653,7 @@ class TestAdminChangeRequestReviewUS34:
             headers=portal_env["res1_headers"],
         ).json()
 
-        r_app = client.put(f"/api/v1/change-requests/{cr['id']}/approve", headers=admin_headers)
+        r_app = client.put(f"/api/v1/change-requests/{cr['id']}/approve", headers=auth_headers_bqt)
         assert r_app.status_code == 409
         assert r_app.json()["code"] == "DUPLICATE_CCCD"
 
@@ -686,7 +665,7 @@ class TestAdminChangeRequestReviewUS34:
         assert cr_db.reviewed_at is None
 
     def test_reject_change_request_requires_reason_and_preserves_original_data(
-        self, client, db_session, portal_env, admin_headers
+        self, client, db_session, portal_env, auth_headers_bqt
     ):
         cr = client.post(
             "/api/v1/portal/change-requests",
@@ -700,7 +679,7 @@ class TestAdminChangeRequestReviewUS34:
 
         # Missing / whitespace reason -> 400
         for bad in ({}, {"reject_reason": ""}, {"reject_reason": "   "}):
-            r_bad = client.put(f"/api/v1/change-requests/{cr['id']}/reject", json=bad, headers=admin_headers)
+            r_bad = client.put(f"/api/v1/change-requests/{cr['id']}/reject", json=bad, headers=auth_headers_bqt)
             assert r_bad.status_code == 400
             assert r_bad.json()["code"] == "VALIDATION_ERROR"
 
@@ -708,13 +687,13 @@ class TestAdminChangeRequestReviewUS34:
         r_rej = client.put(
             f"/api/v1/change-requests/{cr['id']}/reject",
             json={"reject_reason": "  Ảnh giấy tờ không rõ nét  "},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_rej.status_code == 200
         body = r_rej.json()
         assert body["status"] == "REJECTED"
         assert body["reject_reason"] == "Ảnh giấy tờ không rõ nét"
-        assert body["reviewed_by"] == 1
+        assert body["reviewed_by"] == 5
 
         # Original resident unchanged
         db_session.expire_all()
@@ -730,16 +709,16 @@ class TestAdminChangeRequestReviewUS34:
         assert rej_log is not None
 
         # Cannot re-approve or re-reject -> 409 REQUEST_ALREADY_PROCESSED
-        r_again_app = client.put(f"/api/v1/change-requests/{cr['id']}/approve", headers=admin_headers)
+        r_again_app = client.put(f"/api/v1/change-requests/{cr['id']}/approve", headers=auth_headers_bqt)
         r_again_rej = client.put(
             f"/api/v1/change-requests/{cr['id']}/reject",
             json={"reject_reason": "Lần 2"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_again_app.status_code == 409 and r_again_app.json()["code"] == "REQUEST_ALREADY_PROCESSED"
         assert r_again_rej.status_code == 409 and r_again_rej.json()["code"] == "REQUEST_ALREADY_PROCESSED"
 
-    def test_admin_list_change_requests_filter_and_not_found(self, client, portal_env, admin_headers):
+    def test_admin_list_change_requests_filter_and_not_found(self, client, portal_env, auth_headers_bqt):
         cr1 = client.post(
             "/api/v1/portal/change-requests",
             json={"request_type": "UPDATE_HOUSEHOLD", "proposed_data": {"note": "P1"}},
@@ -753,37 +732,34 @@ class TestAdminChangeRequestReviewUS34:
         client.put(
             f"/api/v1/change-requests/{cr2['id']}/reject",
             json={"reject_reason": "Sai thông tin"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
 
-        r_pending = client.get("/api/v1/change-requests?status=PENDING", headers=admin_headers)
-        r_rejected = client.get("/api/v1/change-requests?status=REJECTED", headers=admin_headers)
+        r_pending = client.get("/api/v1/change-requests?status=PENDING", headers=auth_headers_bqt)
+        r_rejected = client.get("/api/v1/change-requests?status=REJECTED", headers=auth_headers_bqt)
         assert r_pending.status_code == 200
         assert r_rejected.status_code == 200
         assert any(i["id"] == cr1["id"] and i["apartment_code"] == "APT_US3334_01" for i in r_pending.json()["items"])
         assert any(i["id"] == cr2["id"] and i["apartment_code"] == "APT_US3334_02" for i in r_rejected.json()["items"])
 
         # Invalid status filter -> 400
-        assert client.get("/api/v1/change-requests?status=UNKNOWN", headers=admin_headers).status_code == 400
+        assert client.get("/api/v1/change-requests?status=UNKNOWN", headers=auth_headers_bqt).status_code == 400
 
         # Nonexistent ID on approve/reject -> 404
-        assert client.put("/api/v1/change-requests/999999/approve", headers=admin_headers).status_code == 404
+        assert client.put("/api/v1/change-requests/999999/approve", headers=auth_headers_bqt).status_code == 404
         assert client.put(
             "/api/v1/change-requests/999999/reject",
             json={"reject_reason": "x"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         ).status_code == 404
 
-    def test_root_and_api_v1_aliases_match(self, client, portal_env, admin_headers):
-        assert client.get("/portal/household", headers=portal_env["res1_headers"]).json() == client.get(
-            "/api/v1/portal/household", headers=portal_env["res1_headers"]
-        ).json()
-        assert client.get("/portal/change-requests", headers=portal_env["res1_headers"]).json() == client.get(
-            "/api/v1/portal/change-requests", headers=portal_env["res1_headers"]
-        ).json()
-        assert client.get("/change-requests", headers=admin_headers).json() == client.get(
-            "/api/v1/change-requests", headers=admin_headers
-        ).json()
+    def test_root_and_api_v1_aliases_match(self, client, portal_env, auth_headers_bqt):
+        assert client.get("/portal/household", headers=portal_env["res1_headers"]).status_code == 404
+        assert client.get("/api/v1/portal/household", headers=portal_env["res1_headers"]).status_code == 200
+        assert client.get("/portal/change-requests", headers=portal_env["res1_headers"]).status_code == 404
+        assert client.get("/api/v1/portal/change-requests", headers=portal_env["res1_headers"]).status_code == 200
+        assert client.get("/change-requests", headers=auth_headers_bqt).status_code == 404
+        assert client.get("/api/v1/change-requests", headers=auth_headers_bqt).status_code == 200
 
     def test_change_request_relationship_to_head_and_non_active_resident_guards(
         self, client, db_session, portal_env
@@ -850,7 +826,7 @@ class TestAdminChangeRequestReviewUS34:
         assert r_moved.status_code == 409 and r_moved.json()["code"] == "INVALID_STATE_TRANSITION"
 
     def test_approve_change_request_blocked_when_household_inactive_or_resident_deceased(
-        self, client, db_session, portal_env, admin_headers
+        self, client, db_session, portal_env, auth_headers_bqt
     ):
         cr_hh = client.post(
             "/api/v1/portal/change-requests",
@@ -871,7 +847,7 @@ class TestAdminChangeRequestReviewUS34:
         hh1 = db_session.get(Household, portal_env["hh1"].id)
         hh1.status = "INACTIVE"
         db_session.commit()
-        r_app_inactive = client.put(f"/api/v1/change-requests/{cr_hh['id']}/approve", headers=admin_headers)
+        r_app_inactive = client.put(f"/api/v1/change-requests/{cr_hh['id']}/approve", headers=auth_headers_bqt)
         assert r_app_inactive.status_code == 409 and r_app_inactive.json()["code"] == "HOUSEHOLD_INACTIVE"
 
         # Khôi phục hộ ACTIVE nhưng nhân khẩu đã qua đời trước khi duyệt -> 409 INVALID_STATE_TRANSITION
@@ -879,5 +855,5 @@ class TestAdminChangeRequestReviewUS34:
         mem = db_session.get(Resident, portal_env["res1_member"].id)
         mem.residence_status = "DA_QUA_DOI"
         db_session.commit()
-        r_app_dead = client.put(f"/api/v1/change-requests/{cr_res['id']}/approve", headers=admin_headers)
+        r_app_dead = client.put(f"/api/v1/change-requests/{cr_res['id']}/approve", headers=auth_headers_bqt)
         assert r_app_dead.status_code == 409 and r_app_dead.json()["code"] == "INVALID_STATE_TRANSITION"

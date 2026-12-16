@@ -4,7 +4,8 @@ from enum import Enum
 from typing import Any, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.common import PageMeta
+from app.schemas.common import PageMeta, PaymentMethod, PaymentStatus
+from app.schemas.utility import UtilityBill
 
 
 def _coerce_decimal_to_int(v: Any) -> int:
@@ -32,18 +33,6 @@ def _validate_strict_positive_vnd(v: Any, field_label: str) -> int:
     return v
 
 
-class PaymentMethod(str, Enum):
-    """Phương thức thanh toán tại quầy thu ngân (US-19)."""
-    CASH = "CASH"
-    BANK_TRANSFER = "BANK_TRANSFER"
-
-
-class PaymentStatus(str, Enum):
-    """Trạng thái biên lai thanh toán (US-19, US-22)."""
-    VALID = "VALID"
-    CANCELLED = "CANCELLED"
-
-
 class CreditEntryType(str, Enum):
     """Loại bút toán trên sổ số dư có (credit) của hộ gia đình (US-19, US-22)."""
     OVERPAYMENT = "OVERPAYMENT"
@@ -67,17 +56,21 @@ class DebtItem(BaseModel):
     fee_type_id: int
     fee_name: str
     net_amount: int = Field(..., ge=0)
+    credit_applied: int = Field(default=0, ge=0)
     paid_amount: int = Field(..., ge=0)
     outstanding: int = Field(..., ge=0)
+    status: str = Field(default="UNPAID")
+    due_date: date
+    days_overdue: int = Field(default=0, ge=0)
 
-    @field_validator("net_amount", "paid_amount", "outstanding", mode="before")
+    @field_validator("net_amount", "credit_applied", "paid_amount", "outstanding", mode="before")
     @classmethod
     def coerce_vnd(cls, v: Any) -> int:
         return _coerce_decimal_to_int(v)
 
 
 class CashierHousehold(BaseModel):
-    """Thông tin hộ và công nợ trả về khi tra cứu nhanh tại quầy thu ngân (US-18)."""
+    """Thông tin hộ và công nợ trả về khi tra cứu nhanh tại quầy thu ngân (US-18, AC-39.1)."""
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     household_id: int
@@ -88,8 +81,10 @@ class CashierHousehold(BaseModel):
     total_debt: int = Field(default=0, ge=0)
     credit_balance: int = Field(default=0, ge=0)
     unpaid_items: List[DebtItem] = Field(default_factory=list)
+    total_utility_debt: int = Field(default=0, ge=0)
+    unpaid_utility_bills: List[UtilityBill] = Field(default_factory=list)
 
-    @field_validator("total_debt", "credit_balance", mode="before")
+    @field_validator("total_debt", "credit_balance", "total_utility_debt", mode="before")
     @classmethod
     def coerce_vnd(cls, v: Any) -> int:
         return _coerce_decimal_to_int(v)
@@ -126,6 +121,14 @@ class PaymentCreate(BaseModel):
     allocations: Optional[List[PaymentAllocation]] = Field(
         default=None,
         description="Danh sách khoản phí chỉ định gạch nợ; bỏ trống để tự động gạch theo kỳ cũ nhất",
+    )
+    confirm_overpayment: bool = Field(
+        default=False,
+        description="Xác nhận đồng ý hạch toán phần nộp thừa vào Số dư có khi vượt tổng nợ (AC-19.5)",
+    )
+    paid_at: Optional[datetime] = Field(
+        default=None,
+        description="Thời điểm nộp tiền thực tế (mặc định thời điểm hiện tại, hữu ích cho sao kê chuyển khoản D-03)",
     )
 
     @field_validator("amount", mode="before")

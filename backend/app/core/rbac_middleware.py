@@ -3,7 +3,7 @@ from typing import Callable, List, Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 import jwt
 
 from app.core.database import get_db
@@ -85,7 +85,12 @@ def get_current_user(
             message="Phiên đăng nhập đã kết thúc (token đã bị thu hồi)."
         )
 
-    stmt = select(User).where(User.id == user_id)
+    stmt = (
+        select(User)
+        .options(joinedload(User.role))
+        .where(User.id == user_id)
+        .execution_options(populate_existing=True)
+    )
     user = db.scalars(stmt).first()
 
     if not user:
@@ -164,6 +169,7 @@ def require_roles(*allowed_roles: str) -> Callable:
             )
         return current_user
 
+    role_checker._allowed_roles = tuple(allowed_roles)  # type: ignore[attr-defined]
     return role_checker
 
 

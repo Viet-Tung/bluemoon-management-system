@@ -95,22 +95,37 @@ class ProviderSettlementReconcile(BaseModel):
         return cleaned if cleaned else None
 
 
+class ProviderSettlementCreate(BaseModel):
+    """Payload lập bảng đối soát nhà cung cấp cuối tháng (US-39)."""
+    model_config = ConfigDict(extra="ignore")
+
+    provider_id: int = Field(..., ge=1, description="ID nhà cung cấp")
+    billing_month: date = Field(..., description="Tháng đối soát (YYYY-MM-01)")
+
+    @field_validator("billing_month")
+    @classmethod
+    def validate_billing_month(cls, v: date) -> date:
+        if v.day != 1:
+            raise ValueError("billing_month phải là ngày đầu tháng (YYYY-MM-01).")
+        return v
+
+
 class ProviderSettlement(BaseModel):
-    """Thông tin bản ghi đối soát thu hộ theo kỳ và nhà cung cấp (US-39)."""
+    """Thông tin bản ghi đối soát thu hộ theo tháng và nhà cung cấp (US-39)."""
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     id: int
     provider_id: int
     provider_name: Optional[str] = None
-    billing_period_id: int
-    billing_period_name: Optional[str] = None
-    total_collected: int = Field(..., ge=0, description="Tổng tiền thu hộ đã thu từ cư dân trong kỳ (VNĐ)")
+    billing_month: date
+    total_collected: int = Field(..., ge=0, description="Tổng tiền thu hộ đã thu từ cư dân trong tháng (VNĐ)")
     amount_remitted: int = Field(..., ge=0, description="Số tiền đã chuyển trả nhà cung cấp (VNĐ)")
+    amount_to_remit: int = Field(default=0, ge=0, description="Số tiền còn phải chuyển cho nhà cung cấp (VNĐ)")
     remitted_date: Optional[date] = None
     status: ProviderSettlementStatus
     note: Optional[str] = None
 
-    @field_validator("total_collected", "amount_remitted", mode="before")
+    @field_validator("total_collected", "amount_remitted", "amount_to_remit", mode="before")
     @classmethod
     def coerce_numeric_to_vnd_int(cls, v: Any) -> int:
         if v is None:

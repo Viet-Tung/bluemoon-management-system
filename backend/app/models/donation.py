@@ -30,11 +30,11 @@ class DonationCampaign(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('DRAFT', 'ACTIVE', 'CLOSED')",
+            "status IN ('ACTIVE', 'CLOSED')",
             name="chk_donation_campaigns_status",
         ),
         CheckConstraint(
-            "end_date IS NULL OR end_date >= start_date",
+            "end_date >= start_date",
             name="chk_donation_campaigns_date_range",
         ),
     )
@@ -48,13 +48,13 @@ class DonationCampaign(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
-    end_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(
         String(20),
         default="ACTIVE",
         server_default="ACTIVE",
         nullable=False,
-    )  # DRAFT, ACTIVE, CLOSED
+    )  # ACTIVE, CLOSED
     created_by: Mapped[Optional[int]] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
         ForeignKey("users.id"),
@@ -79,9 +79,10 @@ class Donation(Base):
         CheckConstraint("method IN ('CASH', 'BANK_TRANSFER')", name="chk_donations_method"),
         CheckConstraint("status IN ('VALID', 'CANCELLED')", name="chk_donations_status"),
         CheckConstraint(
-            "status = 'VALID' OR cancel_reason IS NOT NULL",
+            "status = 'VALID' OR (cancel_reason IS NOT NULL AND cancelled_by IS NOT NULL AND cancelled_at IS NOT NULL)",
             name="chk_donations_cancel_meta",
         ),
+        CheckConstraint("print_count >= 0", name="chk_donations_print_count_nonneg"),
         Index(
             "ix_donations_campaign",
             "campaign_id",
@@ -114,6 +115,7 @@ class Donation(Base):
         nullable=False,
     )
     method: Mapped[str] = mapped_column(String(20), nullable=False)  # CASH, BANK_TRANSFER
+    reference_no: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     collected_by: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"),
         ForeignKey("users.id"),
@@ -126,6 +128,21 @@ class Donation(Base):
         nullable=False,
     )  # VALID, CANCELLED
     cancel_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cancelled_by: Mapped[Optional[int]] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+    cancelled_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    print_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -140,6 +157,7 @@ class Donation(Base):
     )
     household: Mapped["Household"] = relationship("Household", foreign_keys=[household_id])
     collector: Mapped["User"] = relationship("User", foreign_keys=[collected_by])
+    canceller: Mapped[Optional["User"]] = relationship("User", foreign_keys=[cancelled_by])
 
     @property
     def campaign_name(self) -> Optional[str]:
