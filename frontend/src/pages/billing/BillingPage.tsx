@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   Receipt,
   CalendarRange,
-  Gauge,
   Plus,
   RefreshCw,
   AlertCircle,
@@ -11,24 +10,26 @@ import {
   Lock,
   Eye,
   Printer,
-  Pencil,
   CheckCircle2,
+  Download,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import {
   BillingPeriod,
-  FeeType,
+  FeeCycle,
   GenerateResult,
   Household,
   Invoice,
   InvoiceDetail,
-  UtilityReading,
 } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { useToast } from '../../context/ToastContext';
+import { triggerBlobDownload } from '../../utils/format';
 
 const PAGE_SIZE = 20;
 
@@ -37,21 +38,36 @@ const formatVND = (num?: number | null) => {
   return new Intl.NumberFormat('vi-VN').format(num) + ' đ';
 };
 
+const getCycleLabel = (c?: FeeCycle | string) => {
+  if (c === 'QUARTERLY') return 'Hàng quý';
+  if (c === 'YEARLY') return 'Hàng năm';
+  return 'Hàng tháng';
+};
+
+const getDefaultDueDate = (ym: string) => {
+  if (/^\d{4}-\d{2}$/.test(ym)) {
+    return `${ym}-15`;
+  }
+  return '';
+};
+
 export const BillingPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isAccountant = hasRole('ACCOUNTANT');
   const { success, error: toastError } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'periods' | 'utilities' | 'invoices'>('periods');
+  const [activeTab, setActiveTab] = useState<'periods' | 'invoices'>('periods');
 
   // Shared Reference Lists
   const [allPeriods, setAllPeriods] = useState<BillingPeriod[]>([]);
   const [households, setHouseholds] = useState<Household[]>([]);
-  const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
 
   // TAB 1: Billing Periods State
   const [periods, setPeriods] = useState<BillingPeriod[]>([]);
   const [periodsTotal, setPeriodsTotal] = useState(0);
   const [periodsPage, setPeriodsPage] = useState(1);
   const [periodStatusFilter, setPeriodStatusFilter] = useState('ALL');
+  const [periodCycleFilter, setPeriodCycleFilter] = useState('ALL');
   const [periodYearFilter, setPeriodYearFilter] = useState('');
   const [debouncedPeriodYear, setDebouncedPeriodYear] = useState<number | undefined>(undefined);
   const [periodYearError, setPeriodYearError] = useState<string | null>(null);
@@ -102,10 +118,15 @@ export const BillingPage: React.FC = () => {
     const m = String(d.getMonth() + 1).padStart(2, '0');
     return `Kỳ thu tháng ${m}/${d.getFullYear()}`;
   });
-  const [newDueDate, setNewDueDate] = useState('');
+  const [newCycle, setNewCycle] = useState<FeeCycle>('MONTHLY');
+  const [newDueDate, setNewDueDate] = useState(() => {
+    const d = new Date();
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return getDefaultDueDate(ym);
+  });
   const [creatingPeriod, setCreatingPeriod] = useState(false);
 
-  // Period Detail / Generate / Close
+  // Period Detail / Generate / Close / Export
   const [periodDetail, setPeriodDetail] = useState<BillingPeriod | null>(null);
   const [generatingId, setGeneratingId] = useState<number | null>(null);
   const [generateResult, setGenerateResult] = useState<{
@@ -113,34 +134,9 @@ export const BillingPage: React.FC = () => {
     result: GenerateResult;
   } | null>(null);
   const [closingId, setClosingId] = useState<number | null>(null);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
 
-  // TAB 2: Utility Readings State
-  const [readings, setReadings] = useState<UtilityReading[]>([]);
-  const [readingsTotal, setReadingsTotal] = useState(0);
-  const [readingsPage, setReadingsPage] = useState(1);
-  const [utilPeriodFilter, setUtilPeriodFilter] = useState('ALL');
-  const [utilFeeFilter, setUtilFeeFilter] = useState('ALL');
-  const [utilHouseholdFilter, setUtilHouseholdFilter] = useState('ALL');
-  const [loadingReadings, setLoadingReadings] = useState(false);
-  const [readingsError, setReadingsError] = useState<string | null>(null);
-
-  // Create Utility Reading Modal
-  const [addReadingOpen, setAddReadingOpen] = useState(false);
-  const [readPeriodId, setReadPeriodId] = useState<number | ''>('');
-  const [readHouseholdId, setReadHouseholdId] = useState<number | ''>('');
-  const [readFeeTypeId, setReadFeeTypeId] = useState<number | ''>('');
-  const [prevIndex, setPrevIndex] = useState('0');
-  const [currIndex, setCurrIndex] = useState('');
-  const [readUnitPrice, setReadUnitPrice] = useState('');
-
-  // Edit Utility Reading Modal
-  const [editReadingOpen, setEditReadingOpen] = useState(false);
-  const [editReadingTarget, setEditReadingTarget] = useState<UtilityReading | null>(null);
-  const [editPrevIndex, setEditPrevIndex] = useState('');
-  const [editCurrIndex, setEditCurrIndex] = useState('');
-  const [editReadUnitPrice, setEditReadUnitPrice] = useState('');
-
-  // TAB 3: Invoices State
+  // TAB 2: Invoices State
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [invoicesTotal, setInvoicesTotal] = useState(0);
   const [invoicesPage, setInvoicesPage] = useState(1);
@@ -150,26 +146,23 @@ export const BillingPage: React.FC = () => {
   const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [invoicesError, setInvoicesError] = useState<string | null>(null);
 
-  // Invoice Detail / Print Modal
+  // Invoice Detail / Print / PDF Modal
   const [invoiceDetail, setInvoiceDetail] = useState<InvoiceDetail | null>(null);
   const [loadingInvoiceDetail, setLoadingInvoiceDetail] = useState(false);
+  const [downloadingInvId, setDownloadingInvId] = useState<number | null>(null);
 
   const loadRefs = useCallback(async () => {
     try {
-      const [allP, hhItems, feeItems] = await Promise.all([
+      const [allP, hhItems] = await Promise.all([
         ApiClient.fetchAllPages((page, pageSize) =>
           ApiClient.getBillingPeriods({ page, page_size: pageSize })
         ),
         ApiClient.fetchAllPages((page, pageSize) =>
           ApiClient.getHouseholds({ page, page_size: pageSize })
         ),
-        ApiClient.fetchAllPages((page, pageSize) =>
-          ApiClient.getFeeTypes({ page, page_size: pageSize })
-        ),
       ]);
       setAllPeriods(allP);
       setHouseholds(hhItems);
-      setFeeTypes(feeItems);
     } catch {
       // Tab loaders handle connectivity errors visibly
     }
@@ -183,6 +176,7 @@ export const BillingPage: React.FC = () => {
         page: periodsPage,
         page_size: PAGE_SIZE,
         status: periodStatusFilter !== 'ALL' ? periodStatusFilter : undefined,
+        cycle: periodCycleFilter !== 'ALL' ? periodCycleFilter : undefined,
         year: debouncedPeriodYear,
       });
       setPeriods(res.items || []);
@@ -194,31 +188,7 @@ export const BillingPage: React.FC = () => {
     } finally {
       setLoadingPeriods(false);
     }
-  }, [periodsPage, periodStatusFilter, debouncedPeriodYear, toastError]);
-
-  const loadReadings = useCallback(async () => {
-    setLoadingReadings(true);
-    setReadingsError(null);
-    try {
-      const res = await ApiClient.getUtilityReadings({
-        page: readingsPage,
-        page_size: PAGE_SIZE,
-        billing_period_id:
-          utilPeriodFilter !== 'ALL' ? Number(utilPeriodFilter) : undefined,
-        fee_type_id: utilFeeFilter !== 'ALL' ? Number(utilFeeFilter) : undefined,
-        household_id:
-          utilHouseholdFilter !== 'ALL' ? Number(utilHouseholdFilter) : undefined,
-      });
-      setReadings(res.items || []);
-      setReadingsTotal(res.total || 0);
-    } catch (err: any) {
-      const msg = err.message || 'Không thể tải danh sách chỉ số điện/nước.';
-      setReadingsError(msg);
-      toastError(msg);
-    } finally {
-      setLoadingReadings(false);
-    }
-  }, [readingsPage, utilPeriodFilter, utilFeeFilter, utilHouseholdFilter, toastError]);
+  }, [periodsPage, periodStatusFilter, periodCycleFilter, debouncedPeriodYear, toastError]);
 
   const loadInvoices = useCallback(async () => {
     setLoadingInvoices(true);
@@ -253,10 +223,6 @@ export const BillingPage: React.FC = () => {
   }, [activeTab, loadPeriods]);
 
   useEffect(() => {
-    if (activeTab === 'utilities') loadReadings();
-  }, [activeTab, loadReadings]);
-
-  useEffect(() => {
     if (activeTab === 'invoices') loadInvoices();
   }, [activeTab, loadInvoices]);
 
@@ -266,22 +232,13 @@ export const BillingPage: React.FC = () => {
     return m;
   }, [allPeriods]);
 
-  const meteredFees = useMemo(
-    () =>
-      feeTypes.filter(
-        (f) =>
-          f.status === 'ACTIVE' &&
-          (f.calc_method === 'METERED' || (f.calc_method as string) === 'PER_INDEX')
-      ),
-    [feeTypes]
-  );
-
   // Handlers: Billing Periods
   const handleMonthChange = (val: string) => {
     setNewMonth(val);
     if (val && /^\d{4}-\d{2}$/.test(val)) {
       const [y, m] = val.split('-');
       setNewPeriodName(`Kỳ thu tháng ${m}/${y}`);
+      setNewDueDate(getDefaultDueDate(val));
     }
   };
 
@@ -292,7 +249,11 @@ export const BillingPage: React.FC = () => {
       return;
     }
     const periodMonth = `${newMonth}-01`;
-    if (newDueDate && newDueDate < periodMonth) {
+    if (!newDueDate) {
+      toastError('Hạn thanh toán là bắt buộc.');
+      return;
+    }
+    if (newDueDate < periodMonth) {
       toastError('Hạn nộp phí phải từ ngày đầu kỳ thu trở đi.');
       return;
     }
@@ -302,11 +263,13 @@ export const BillingPage: React.FC = () => {
       await ApiClient.createBillingPeriod({
         period_month: periodMonth,
         name: newPeriodName.trim(),
-        due_date: newDueDate || undefined,
+        due_date: newDueDate,
+        cycle: newCycle,
       });
       success(`Đã tạo ${newPeriodName.trim()} thành công!`);
       setCreatePeriodOpen(false);
-      setNewDueDate('');
+      setNewCycle('MONTHLY');
+      setNewDueDate(getDefaultDueDate(newMonth));
       loadPeriods();
       loadRefs();
     } catch (err: any) {
@@ -328,7 +291,7 @@ export const BillingPage: React.FC = () => {
   const handleGenerate = async (p: BillingPeriod) => {
     if (
       !window.confirm(
-        `Chạy tính phí tự động cho "${p.name}"? Hệ thống sẽ tính phí quản lý, phí gửi xe, chỉ số điện/nước đã nhập và áp dụng miễn giảm cho các hộ đang cư trú.`
+        `Chạy tính phí tự động cho "${p.name}"? Hệ thống sẽ tính phí quản lý, phí gửi xe và áp dụng miễn giảm (đã được BQT duyệt) + bù trừ số dư ứng trước cho các hộ đang cư trú.`
       )
     ) {
       return;
@@ -352,7 +315,7 @@ export const BillingPage: React.FC = () => {
   const handleClosePeriod = async (p: BillingPeriod) => {
     if (
       !window.confirm(
-        `Bạn có chắc muốn CHỐT "${p.name}"? Sau khi chốt kỳ thu, không thể chạy lại tính phí hoặc chỉnh sửa chỉ số điện/nước của kỳ này.`
+        `Bạn có chắc muốn CHỐT "${p.name}"? Sau khi chốt kỳ thu, không thể chạy lại tính phí của kỳ này.`
       )
     ) {
       return;
@@ -370,80 +333,21 @@ export const BillingPage: React.FC = () => {
     }
   };
 
-  // Handlers: Utility Readings
-  const handleAddReading = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!readPeriodId || !readHouseholdId || !readFeeTypeId) {
-      toastError('Vui lòng chọn đầy đủ kỳ thu, hộ gia đình và khoản thu.');
-      return;
-    }
-    const prevVal = Number(prevIndex);
-    const currVal = Number(currIndex);
-    if (isNaN(prevVal) || prevVal < 0 || isNaN(currVal) || currVal < prevVal) {
-      toastError('Chỉ số mới phải lớn hơn hoặc bằng chỉ số cũ (>= 0).');
-      return;
-    }
-
-    let priceVal: number | undefined = undefined;
-    if (readUnitPrice.trim() !== '') {
-      priceVal = Number(readUnitPrice);
-      if (isNaN(priceVal) || !Number.isInteger(priceVal) || priceVal < 0) {
-        toastError('Đơn giá phải là số nguyên không âm.');
-        return;
-      }
-    }
-
+  const handleExportPeriodNotices = async (p: BillingPeriod, format: 'pdf' | 'xlsx') => {
+    const key = `${p.id}-${format}`;
+    setExportingKey(key);
     try {
-      await ApiClient.createUtilityReading({
-        billing_period_id: Number(readPeriodId),
-        household_id: Number(readHouseholdId),
-        fee_type_id: Number(readFeeTypeId),
-        previous_index: prevVal,
-        current_index: currVal,
-        unit_price: priceVal,
-      });
-      success('Đã lưu chỉ số điện/nước thành công!');
-      setAddReadingOpen(false);
-      setPrevIndex('0');
-      setCurrIndex('');
-      setReadUnitPrice('');
-      loadReadings();
+      const { blob, filename } = await ApiClient.exportBillingPeriodNotices(p.id, format);
+      triggerBlobDownload(blob, filename || `giay-bao-phi-${p.period_month}.${format}`);
+      success(
+        format === 'pdf'
+          ? `Đã tải tập tin PDF giấy báo phí hàng loạt cho "${p.name}".`
+          : `Đã tải bảng Excel giấy báo phí hàng loạt cho "${p.name}".`
+      );
     } catch (err: any) {
-      toastError(err.message);
-    }
-  };
-
-  const handleEditReading = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editReadingTarget) return;
-    const prevVal = Number(editPrevIndex);
-    const currVal = Number(editCurrIndex);
-    if (isNaN(prevVal) || prevVal < 0 || isNaN(currVal) || currVal < prevVal) {
-      toastError('Chỉ số mới phải lớn hơn hoặc bằng chỉ số cũ (>= 0).');
-      return;
-    }
-
-    let priceVal: number | undefined = undefined;
-    if (editReadUnitPrice.trim() !== '') {
-      priceVal = Number(editReadUnitPrice);
-      if (isNaN(priceVal) || !Number.isInteger(priceVal) || priceVal < 0) {
-        toastError('Đơn giá phải là số nguyên không âm.');
-        return;
-      }
-    }
-
-    try {
-      await ApiClient.updateUtilityReading(editReadingTarget.id, {
-        previous_index: prevVal,
-        current_index: currVal,
-        unit_price: priceVal,
-      });
-      success('Đã cập nhật chỉ số công tơ thành công!');
-      setEditReadingOpen(false);
-      setEditReadingTarget(null);
-      loadReadings();
-    } catch (err: any) {
-      toastError(err.message);
+      toastError(err.message || 'Không thể xuất giấy báo phí hàng loạt.');
+    } finally {
+      setExportingKey(null);
     }
   };
 
@@ -460,6 +364,19 @@ export const BillingPage: React.FC = () => {
     }
   };
 
+  const handleDownloadInvoicePdf = async (inv: Invoice | InvoiceDetail) => {
+    setDownloadingInvId(inv.id);
+    try {
+      const { blob, filename } = await ApiClient.downloadInvoiceNoticePdf(inv.id);
+      triggerBlobDownload(blob, filename || `giay-bao-phi-${inv.household_code}-${inv.id}.pdf`);
+      success(`Đã tải giấy báo nộp phí PDF #${inv.id}.`);
+    } catch (err: any) {
+      toastError(err.message || 'Không thể tải giấy báo nộp phí PDF.');
+    } finally {
+      setDownloadingInvId(null);
+    }
+  };
+
   const getPeriodStatusBadge = (status: string) => {
     switch (status) {
       case 'DRAFT':
@@ -473,12 +390,18 @@ export const BillingPage: React.FC = () => {
     }
   };
 
-  const getInvoiceStatusBadge = (status: string) => {
+  const getInvoiceStatusBadge = (status: string, daysOverdue?: number) => {
     switch (status) {
       case 'PAID':
         return <Badge variant="paid" dot size="sm">Đã nộp đủ</Badge>;
       case 'PARTIAL':
         return <Badge variant="partial" dot size="sm">Nộp một phần</Badge>;
+      case 'OVERDUE':
+        return (
+          <Badge variant="danger" dot size="sm">
+            {daysOverdue && daysOverdue > 0 ? `Quá hạn ${daysOverdue} ngày` : 'Quá hạn'}
+          </Badge>
+        );
       case 'UNPAID':
         return <Badge variant="unpaid" dot size="sm">Chưa nộp</Badge>;
       default:
@@ -487,15 +410,7 @@ export const BillingPage: React.FC = () => {
   };
 
   const periodsTotalPages = Math.max(1, Math.ceil(periodsTotal / PAGE_SIZE));
-  const readingsTotalPages = Math.max(1, Math.ceil(readingsTotal / PAGE_SIZE));
   const invoicesTotalPages = Math.max(1, Math.ceil(invoicesTotal / PAGE_SIZE));
-
-  const previewConsumption = useMemo(() => {
-    const p = Number(prevIndex);
-    const c = Number(currIndex);
-    if (currIndex === '' || isNaN(p) || isNaN(c)) return null;
-    return c - p;
-  }, [prevIndex, currIndex]);
 
   return (
     <div className="space-y-6">
@@ -504,10 +419,10 @@ export const BillingPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Receipt className="w-6 h-6 text-blue-600" />
-            <span>Kỳ thu, Chỉ số Điện/Nước & Giấy báo phí</span>
+            <span>Kỳ thu Phí bắt buộc & Giấy báo nộp phí</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Quản lý kỳ tính phí hàng tháng, ghi nhận chỉ số công tơ, tính phí tự động và phát hành giấy báo nộp phí.
+            Quản lý kỳ tính phí quản lý / dịch vụ / gửi xe, chạy tính phí tự động, chốt kỳ và xuất giấy báo nộp phí PDF/Excel.
           </p>
         </div>
 
@@ -518,15 +433,14 @@ export const BillingPage: React.FC = () => {
             onClick={() => {
               loadRefs();
               if (activeTab === 'periods') loadPeriods();
-              if (activeTab === 'utilities') loadReadings();
               if (activeTab === 'invoices') loadInvoices();
             }}
-            isLoading={loadingPeriods || loadingReadings || loadingInvoices}
+            isLoading={loadingPeriods || loadingInvoices}
             icon={<RefreshCw className="w-3.5 h-3.5" />}
           >
             Làm mới
           </Button>
-          {activeTab === 'periods' && (
+          {isAccountant && activeTab === 'periods' && (
             <Button
               variant="primary"
               size="sm"
@@ -534,16 +448,6 @@ export const BillingPage: React.FC = () => {
               icon={<Plus className="w-3.5 h-3.5" />}
             >
               Tạo kỳ thu mới
-            </Button>
-          )}
-          {activeTab === 'utilities' && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setAddReadingOpen(true)}
-              icon={<Plus className="w-3.5 h-3.5" />}
-            >
-              Nhập chỉ số mới
             </Button>
           )}
         </div>
@@ -561,18 +465,6 @@ export const BillingPage: React.FC = () => {
         >
           <CalendarRange className="w-4 h-4" />
           <span>Kỳ thu & Tính phí ({allPeriods.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('utilities')}
-          className={`flex items-center gap-2 px-5 py-3 text-xs font-bold border-b-2 transition whitespace-nowrap ${
-            activeTab === 'utilities'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Gauge className="w-4 h-4" />
-          <span>Chỉ số Điện / Nước</span>
         </button>
 
         <button
@@ -603,7 +495,7 @@ export const BillingPage: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white p-3 rounded-2xl border border-slate-200">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3 rounded-2xl border border-slate-200">
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Trạng thái kỳ thu</label>
               <select
@@ -618,6 +510,23 @@ export const BillingPage: React.FC = () => {
                 <option value="DRAFT">Nháp (Chưa tính phí)</option>
                 <option value="OPEN">Đang thu phí</option>
                 <option value="CLOSED">Đã chốt kỳ</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Chu kỳ thu phí</label>
+              <select
+                value={periodCycleFilter}
+                onChange={(e) => {
+                  setPeriodCycleFilter(e.target.value);
+                  setPeriodsPage(1);
+                }}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              >
+                <option value="ALL">Tất cả chu kỳ</option>
+                <option value="MONTHLY">Hàng tháng</option>
+                <option value="QUARTERLY">Hàng quý</option>
+                <option value="YEARLY">Hàng năm</option>
               </select>
             </div>
 
@@ -655,7 +564,7 @@ export const BillingPage: React.FC = () => {
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
                   <tr>
                     <th className="py-3 px-4">Kỳ thu</th>
-                    <th className="py-3 px-4">Tháng tính phí</th>
+                    <th className="py-3 px-4">Tháng / Chu kỳ</th>
                     <th className="py-3 px-4">Hạn thanh toán</th>
                     <th className="py-3 px-4">Tính phí gần nhất</th>
                     <th className="py-3 px-4 text-center">Trạng thái</th>
@@ -673,8 +582,13 @@ export const BillingPage: React.FC = () => {
                     periods.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td className="py-3.5 px-4 font-bold text-slate-900">{p.name}</td>
-                        <td className="py-3.5 px-4 font-mono text-blue-700 font-semibold">
-                          {p.period_month}
+                        <td className="py-3.5 px-4">
+                          <span className="font-mono text-blue-700 font-semibold block">
+                            {p.period_month}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {getCycleLabel(p.cycle)}
+                          </span>
                         </td>
                         <td className="py-3.5 px-4 font-mono text-slate-600">
                           {p.due_date || '---'}
@@ -706,7 +620,31 @@ export const BillingPage: React.FC = () => {
                             >
                               Giấy báo phí
                             </button>
-                            {p.status !== 'CLOSED' && (
+                            {p.status !== 'DRAFT' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={exportingKey !== null}
+                                  onClick={() => handleExportPeriodNotices(p, 'pdf')}
+                                  className="text-[11px] font-semibold text-rose-700 hover:text-rose-900 px-2 py-1 rounded hover:bg-rose-50 transition inline-flex items-center gap-1 disabled:opacity-50"
+                                  title="Xuất hàng loạt PDF giấy báo phí"
+                                >
+                                  <Download className="w-3 h-3" />
+                                  <span>{exportingKey === `${p.id}-pdf` ? 'Đang xuất...' : 'PDF'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={exportingKey !== null}
+                                  onClick={() => handleExportPeriodNotices(p, 'xlsx')}
+                                  className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 px-2 py-1 rounded hover:bg-emerald-50 transition inline-flex items-center gap-1 disabled:opacity-50"
+                                  title="Xuất hàng loạt Excel giấy báo phí"
+                                >
+                                  <FileSpreadsheet className="w-3 h-3" />
+                                  <span>{exportingKey === `${p.id}-xlsx` ? 'Đang xuất...' : 'Excel'}</span>
+                                </button>
+                              </>
+                            )}
+                            {isAccountant && p.status !== 'CLOSED' && (
                               <Button
                                 variant="primary"
                                 size="sm"
@@ -717,7 +655,7 @@ export const BillingPage: React.FC = () => {
                                 {p.status === 'OPEN' ? 'Tính lại phí' : 'Tính phí tự động'}
                               </Button>
                             )}
-                            {p.status === 'OPEN' && (
+                            {isAccountant && p.status === 'OPEN' && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -764,201 +702,7 @@ export const BillingPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: UTILITY READINGS */}
-      {activeTab === 'utilities' && (
-        <div className="space-y-4 no-print">
-          {meteredFees.length === 0 && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900">
-              Chưa có khoản thu nào có phương pháp tính <strong>Theo chỉ số công tơ</strong> đang hoạt động. Vui lòng tạo khoản thu Điện/Nước tại Danh mục Khoản thu trước khi nhập chỉ số.
-            </div>
-          )}
-
-          {readingsError && (
-            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
-                <span>{readingsError}</span>
-              </div>
-              <Button size="sm" variant="outline" onClick={loadReadings}>
-                Thử lại
-              </Button>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3 rounded-2xl border border-slate-200">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Kỳ thu</label>
-              <select
-                value={utilPeriodFilter}
-                onChange={(e) => {
-                  setUtilPeriodFilter(e.target.value);
-                  setReadingsPage(1);
-                }}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              >
-                <option value="ALL">Tất cả kỳ thu</option>
-                {allPeriods.map((p) => (
-                  <option key={p.id} value={String(p.id)}>
-                    {p.name} ({p.period_month})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Loại dịch vụ (Công tơ)</label>
-              <select
-                value={utilFeeFilter}
-                onChange={(e) => {
-                  setUtilFeeFilter(e.target.value);
-                  setReadingsPage(1);
-                }}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              >
-                <option value="ALL">Tất cả khoản thu chỉ số</option>
-                {meteredFees.map((f) => (
-                  <option key={f.id} value={String(f.id)}>
-                    {f.code} - {f.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Hộ gia đình</label>
-              <select
-                value={utilHouseholdFilter}
-                onChange={(e) => {
-                  setUtilHouseholdFilter(e.target.value);
-                  setReadingsPage(1);
-                }}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              >
-                <option value="ALL">Tất cả hộ gia đình</option>
-                {households.map((h) => (
-                  <option key={h.id} value={String(h.id)}>
-                    {h.household_code} {h.apartment_code ? `(${h.apartment_code})` : ''} -{' '}
-                    {h.head_name || 'Chưa rõ chủ hộ'}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
-                  <tr>
-                    <th className="py-3 px-4">Kỳ thu</th>
-                    <th className="py-3 px-4">Hộ gia đình</th>
-                    <th className="py-3 px-4">Dịch vụ</th>
-                    <th className="py-3 px-4 text-right">Chỉ số cũ</th>
-                    <th className="py-3 px-4 text-right">Chỉ số mới</th>
-                    <th className="py-3 px-4 text-right">Tiêu thụ</th>
-                    <th className="py-3 px-4 text-right">Đơn giá</th>
-                    <th className="py-3 px-4 text-right">Thành tiền</th>
-                    <th className="py-3 px-4 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {readings.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="py-8 text-center text-slate-400">
-                        {loadingReadings ? 'Đang tải danh sách chỉ số...' : 'Chưa có dữ liệu chỉ số nào.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    readings.map((r) => {
-                      const period = r.billing_period_id ? periodMap.get(r.billing_period_id) : undefined;
-                      const isClosed = period?.status === 'CLOSED';
-                      return (
-                        <tr key={r.id} className="hover:bg-slate-50">
-                          <td className="py-3.5 px-4 text-slate-700 font-medium">
-                            {period
-                              ? period.name
-                              : r.billing_month
-                              ? `Tháng ${r.billing_month.slice(0, 7)}`
-                              : `Kỳ #${r.billing_period_id ?? '---'}`}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-blue-700">
-                            {r.household_code}
-                          </td>
-                          <td className="py-3.5 px-4 font-semibold text-slate-800">{r.fee_name}</td>
-                          <td className="py-3.5 px-4 text-right font-mono text-slate-600">
-                            {r.previous_index}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono text-slate-900 font-semibold">
-                            {r.current_index}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono font-bold text-indigo-700">
-                            {r.consumption}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono text-slate-600">
-                            {formatVND(r.unit_price)}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
-                            {formatVND(r.amount)}
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            {!isClosed ? (
-                              <button
-                                onClick={() => {
-                                  setEditReadingTarget(r);
-                                  setEditPrevIndex(String(r.previous_index));
-                                  setEditCurrIndex(String(r.current_index));
-                                  setEditReadUnitPrice(
-                                    r.unit_price !== null && r.unit_price !== undefined
-                                      ? String(r.unit_price)
-                                      : ''
-                                  );
-                                  setEditReadingOpen(true);
-                                }}
-                                className="p-1.5 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition"
-                                title="Cập nhật chỉ số"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                            ) : (
-                              <span className="text-[11px] text-slate-400">Đã chốt</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
-              <span>
-                Trang {readingsPage} / {readingsTotalPages} (Tổng {readingsTotal} bản ghi)
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={readingsPage <= 1 || loadingReadings}
-                  onClick={() => setReadingsPage((p) => Math.max(1, p - 1))}
-                >
-                  Trang trước
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={readingsPage >= readingsTotalPages || loadingReadings}
-                  onClick={() => setReadingsPage((p) => Math.min(readingsTotalPages, p + 1))}
-                >
-                  Trang sau
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: INVOICES */}
+      {/* TAB 2: INVOICES */}
       {activeTab === 'invoices' && (
         <div className="space-y-4 no-print">
           {invoicesError && (
@@ -1026,6 +770,7 @@ export const BillingPage: React.FC = () => {
                 <option value="ALL">Tất cả trạng thái</option>
                 <option value="UNPAID">Chưa nộp</option>
                 <option value="PARTIAL">Nộp một phần</option>
+                <option value="OVERDUE">Quá hạn</option>
                 <option value="PAID">Đã nộp đủ</option>
               </select>
             </div>
@@ -1098,17 +843,34 @@ export const BillingPage: React.FC = () => {
                             {formatVND(inv.paid_amount)}
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            {getInvoiceStatusBadge(inv.status)}
+                            {getInvoiceStatusBadge(inv.status, inv.days_overdue)}
+                            {inv.due_date && (
+                              <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                                Hạn: {inv.due_date}
+                              </p>
+                            )}
                           </td>
                           <td className="py-3.5 px-4 text-right">
-                            <button
-                              onClick={() => handleOpenInvoice(inv.id)}
-                              disabled={loadingInvoiceDetail}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 p-1 rounded transition"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Xem & In</span>
-                            </button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadInvoicePdf(inv)}
+                                disabled={downloadingInvId === inv.id}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-800 px-1.5 py-1 rounded hover:bg-rose-50 transition disabled:opacity-50"
+                                title="Tải PDF giấy báo nộp phí"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>{downloadingInvId === inv.id ? '...' : 'PDF'}</span>
+                              </button>
+                              <button
+                                onClick={() => handleOpenInvoice(inv.id)}
+                                disabled={loadingInvoiceDetail}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 p-1 rounded transition"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Xem & In</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1153,13 +915,29 @@ export const BillingPage: React.FC = () => {
         description="Khởi tạo kỳ tính phí hàng tháng (ngày bắt đầu kỳ thu mặc định là ngày 01 của tháng)."
       >
         <form onSubmit={handleCreatePeriod} className="space-y-4">
-          <Input
-            label="Tháng tính phí"
-            type="month"
-            value={newMonth}
-            onChange={(e) => handleMonthChange(e.target.value)}
-            required
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Tháng tính phí"
+              type="month"
+              value={newMonth}
+              onChange={(e) => handleMonthChange(e.target.value)}
+              required
+            />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Chu kỳ thu phí <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={newCycle}
+                onChange={(e) => setNewCycle(e.target.value as FeeCycle)}
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              >
+                <option value="MONTHLY">Hàng tháng</option>
+                <option value="QUARTERLY">Hàng quý</option>
+                <option value="YEARLY">Hàng năm</option>
+              </select>
+            </div>
+          </div>
 
           <Input
             label="Tên kỳ thu"
@@ -1170,11 +948,12 @@ export const BillingPage: React.FC = () => {
           />
 
           <Input
-            label="Hạn thanh toán (Tùy chọn)"
+            label="Hạn thanh toán"
             type="date"
             min={newMonth ? `${newMonth}-01` : undefined}
             value={newDueDate}
             onChange={(e) => setNewDueDate(e.target.value)}
+            required
           />
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
@@ -1207,6 +986,12 @@ export const BillingPage: React.FC = () => {
               <div>
                 <span className="text-slate-400 block">Trạng thái</span>
                 <div className="mt-0.5">{getPeriodStatusBadge(periodDetail.status)}</div>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Chu kỳ thu</span>
+                <span className="font-semibold text-slate-800">
+                  {getCycleLabel(periodDetail.cycle)}
+                </span>
               </div>
               <div>
                 <span className="text-slate-400 block">Hạn thanh toán</span>
@@ -1299,180 +1084,10 @@ export const BillingPage: React.FC = () => {
         </Modal>
       )}
 
-      {/* Modal: Nhập chỉ số công tơ */}
-      <Modal
-        isOpen={addReadingOpen}
-        onClose={() => setAddReadingOpen(false)}
-        title="Nhập chỉ số Điện / Nước"
-        description="Ghi nhận chỉ số tiêu thụ cho hộ gia đình trong kỳ thu chưa chốt."
-      >
-        <form onSubmit={handleAddReading} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Kỳ thu <span className="text-rose-500">*</span>
-            </label>
-            <select
-              value={readPeriodId}
-              onChange={(e) => setReadPeriodId(e.target.value ? Number(e.target.value) : '')}
-              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              required
-            >
-              <option value="">-- Chọn kỳ thu chưa chốt --</option>
-              {allPeriods
-                .filter((p) => p.status !== 'CLOSED')
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.period_month})
-                  </option>
-                ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Hộ gia đình <span className="text-rose-500">*</span>
-            </label>
-            <select
-              value={readHouseholdId}
-              onChange={(e) => setReadHouseholdId(e.target.value ? Number(e.target.value) : '')}
-              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              required
-            >
-              <option value="">-- Chọn hộ gia đình --</option>
-              {households
-                .filter((h) => h.status === 'ACTIVE')
-                .map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.household_code} {h.apartment_code ? `(${h.apartment_code})` : ''} -{' '}
-                    {h.head_name || 'Chưa rõ chủ hộ'}
-                  </option>
-                ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Khoản thu theo chỉ số <span className="text-rose-500">*</span>
-            </label>
-            <select
-              value={readFeeTypeId}
-              onChange={(e) => setReadFeeTypeId(e.target.value ? Number(e.target.value) : '')}
-              className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              required
-            >
-              <option value="">-- Chọn khoản thu công tơ --</option>
-              {meteredFees.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.code} - {f.name} (
-                  {f.current_unit_price !== null && f.current_unit_price !== undefined
-                    ? `${formatVND(f.current_unit_price)}/${f.unit_label}`
-                    : 'Chưa có đơn giá'}
-                  )
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Chỉ số cũ"
-              type="number"
-              step="any"
-              min="0"
-              value={prevIndex}
-              onChange={(e) => setPrevIndex(e.target.value)}
-              required
-            />
-            <Input
-              label="Chỉ số mới"
-              type="number"
-              step="any"
-              min={prevIndex || '0'}
-              value={currIndex}
-              onChange={(e) => setCurrIndex(e.target.value)}
-              required
-            />
-          </div>
-
-          {previewConsumption !== null && (
-            <div className="p-2.5 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-900 flex justify-between">
-              <span>Sản lượng tiêu thụ dự kiến:</span>
-              <span className="font-mono font-bold">{previewConsumption}</span>
-            </div>
-          )}
-
-          <Input
-            label="Đơn giá áp dụng riêng (VNĐ - Tùy chọn)"
-            type="number"
-            min="0"
-            step="1"
-            placeholder="Để trống để tự động lấy đơn giá theo biểu phí hiện hành"
-            value={readUnitPrice}
-            onChange={(e) => setReadUnitPrice(e.target.value)}
-          />
-
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-            <Button variant="outline" type="button" onClick={() => setAddReadingOpen(false)}>
-              Hủy
-            </Button>
-            <Button variant="primary" type="submit">
-              Lưu chỉ số
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Modal: Sửa chỉ số công tơ */}
-      <Modal
-        isOpen={editReadingOpen}
-        onClose={() => setEditReadingOpen(false)}
-        title={`Cập nhật chỉ số — Hộ ${editReadingTarget?.household_code || ''}`}
-        description={editReadingTarget ? `${editReadingTarget.fee_name}` : undefined}
-      >
-        <form onSubmit={handleEditReading} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Chỉ số cũ"
-              type="number"
-              step="any"
-              min="0"
-              value={editPrevIndex}
-              onChange={(e) => setEditPrevIndex(e.target.value)}
-              required
-            />
-            <Input
-              label="Chỉ số mới"
-              type="number"
-              step="any"
-              min={editPrevIndex || '0'}
-              value={editCurrIndex}
-              onChange={(e) => setEditCurrIndex(e.target.value)}
-              required
-            />
-          </div>
-
-          <Input
-            label="Đơn giá (VNĐ)"
-            type="number"
-            min="0"
-            step="1"
-            value={editReadUnitPrice}
-            onChange={(e) => setEditReadUnitPrice(e.target.value)}
-          />
-
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-            <Button variant="outline" type="button" onClick={() => setEditReadingOpen(false)}>
-              Hủy
-            </Button>
-            <Button variant="primary" type="submit">
-              Lưu thay đổi
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
       {/* Modal: Chi tiết & In Giấy báo nộp phí (US-17, US-47) */}
       {invoiceDetail && (() => {
+        const invoiceDueDate =
+          invoiceDetail.due_date || periodMap.get(invoiceDetail.billing_period_id || -1)?.due_date;
         const invoicePrintSheet = (
           <div className="printable-area bg-white p-4 sm:p-6 border border-slate-200 rounded-2xl space-y-5 text-xs print:border-0 print:rounded-none print:p-0">
             {/* Printable Header */}
@@ -1492,13 +1107,11 @@ export const BillingPage: React.FC = () => {
                 </p>
               </div>
               <div className="text-right">
-                {getInvoiceStatusBadge(invoiceDetail.status)}
-                {periodMap.get(invoiceDetail.billing_period_id || -1)?.due_date && (
+                {getInvoiceStatusBadge(invoiceDetail.status, invoiceDetail.days_overdue)}
+                {invoiceDueDate && (
                   <p className="text-[11px] text-slate-500 mt-1">
                     Hạn nộp:{' '}
-                    <span className="font-mono font-semibold">
-                      {periodMap.get(invoiceDetail.billing_period_id || -1)?.due_date}
-                    </span>
+                    <span className="font-mono font-semibold">{invoiceDueDate}</span>
                   </p>
                 )}
               </div>
@@ -1537,13 +1150,14 @@ export const BillingPage: React.FC = () => {
                     <th className="py-2.5 px-3 text-right">Đơn giá</th>
                     <th className="py-2.5 px-3 text-right">Thành tiền</th>
                     <th className="py-2.5 px-3 text-right">Miễn giảm</th>
+                    <th className="py-2.5 px-3 text-right">Bù trừ dư</th>
                     <th className="py-2.5 px-3 text-right">Phải nộp</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {invoiceDetail.items.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-4 text-center text-slate-400">
+                      <td colSpan={8} className="py-4 text-center text-slate-400">
                         Không có dòng chi tiết khoản thu.
                       </td>
                     </tr>
@@ -1555,6 +1169,11 @@ export const BillingPage: React.FC = () => {
                           <p className="font-semibold text-slate-900">{item.fee_name}</p>
                           {item.description && (
                             <p className="text-[11px] text-slate-500">{item.description}</p>
+                          )}
+                          {item.exemption_reason && (
+                            <p className="text-[11px] text-emerald-700">
+                              Miễn giảm: {item.exemption_reason}
+                            </p>
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono text-slate-700">
@@ -1569,6 +1188,11 @@ export const BillingPage: React.FC = () => {
                         <td className="py-2.5 px-3 text-right font-mono text-emerald-700">
                           {item.discount_amount > 0
                             ? `-${formatVND(item.discount_amount)}`
+                            : '0 đ'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-blue-700">
+                          {item.credit_applied > 0
+                            ? `-${formatVND(item.credit_applied)}`
                             : '0 đ'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
@@ -1642,6 +1266,14 @@ export const BillingPage: React.FC = () => {
                 <div className="flex justify-end gap-2 no-print">
                   <Button variant="outline" onClick={() => setInvoiceDetail(null)}>
                     Đóng
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    isLoading={downloadingInvId === invoiceDetail.id}
+                    onClick={() => handleDownloadInvoicePdf(invoiceDetail)}
+                    icon={<Download className="w-4 h-4" />}
+                  >
+                    Tải PDF
                   </Button>
                   <Button
                     variant="primary"
