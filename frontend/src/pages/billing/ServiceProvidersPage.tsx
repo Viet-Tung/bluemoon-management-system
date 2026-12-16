@@ -6,22 +6,32 @@ import {
   AlertCircle,
   CheckCircle2,
   Handshake,
+  Receipt,
+  Download,
+  FileSpreadsheet,
+  Ban,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import {
-  BillingPeriod,
   ProviderSettlement,
   ServiceProvider,
   ServiceType,
+  UtilityPayment,
 } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { useToast } from '../../context/ToastContext';
-import { formatVND, getTodayISO } from '../../utils/format';
+import { formatVND, getTodayISO, triggerBlobDownload } from '../../utils/format';
 
 const PAGE_SIZE = 20;
+
+const getCurrentMonthYM = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 
 const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
   ELECTRIC: 'Điện lực',
@@ -30,12 +40,24 @@ const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
   OTHER: 'Dịch vụ khác',
 };
 
+type ServiceProvidersTab = 'providers' | 'utility-payments' | 'settlements';
+
 export const ServiceProvidersPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isBqt = hasRole('BQT');
+  const isAccountant = hasRole('ACCOUNTANT');
+  const isTreasurer = hasRole('TREASURER');
+  const canViewProviders = isBqt || isAccountant;
+  const canViewUtilityPayments = isAccountant || isTreasurer;
+  const canViewSettlements = isBqt || isAccountant;
+
   const { success, error: toastError } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'providers' | 'settlements'>('providers');
+  const [activeTab, setActiveTab] = useState<ServiceProvidersTab>(() =>
+    canViewProviders ? 'providers' : 'utility-payments'
+  );
 
-  // Providers state
+  // Providers state (BQT read-only, ACCOUNTANT read/write; NEVER called by TREASURER)
   const [providers, setProviders] = useState<ServiceProvider[]>([]);
   const [allProviders, setAllProviders] = useState<ServiceProvider[]>([]);
   const [provTotal, setProvTotal] = useState(0);
@@ -43,25 +65,47 @@ export const ServiceProvidersPage: React.FC = () => {
   const [loadingProv, setLoadingProv] = useState(false);
   const [provError, setProvError] = useState<string | null>(null);
 
-  // Create provider modal
+  // Create provider modal (ACCOUNTANT only)
   const [addProvOpen, setAddProvOpen] = useState(false);
   const [provName, setProvName] = useState('');
   const [provType, setProvType] = useState<ServiceType>('ELECTRIC');
   const [provContact, setProvContact] = useState('');
   const [submittingProv, setSubmittingProv] = useState(false);
 
-  // Settlements state
-  const [billingPeriods, setBillingPeriods] = useState<BillingPeriod[]>([]);
+  // Utility Payments state (ACCOUNTANT & TREASURER only; NEVER called by BQT)
+  const [utilPayments, setUtilPayments] = useState<UtilityPayment[]>([]);
+  const [upTotal, setUpTotal] = useState(0);
+  const [upPage, setUpPage] = useState(1);
+  const [upMonthFilter, setUpMonthFilter] = useState('');
+  const [upProvFilter, setUpProvFilter] = useState('');
+  const [upStatusFilter, setUpStatusFilter] = useState('ALL');
+  const [loadingUp, setLoadingUp] = useState(false);
+  const [upError, setUpError] = useState<string | null>(null);
+  const [downloadingUpId, setDownloadingUpId] = useState<number | null>(null);
+
+  // Cancel utility payment modal (ACCOUNTANT only)
+  const [cancelUpTarget, setCancelUpTarget] = useState<UtilityPayment | null>(null);
+  const [cancelUpReason, setCancelUpReason] = useState('');
+  const [submittingCancelUp, setSubmittingCancelUp] = useState(false);
+
+  // Settlements state (BQT read-only + export, ACCOUNTANT full; NEVER called by TREASURER)
   const [settlements, setSettlements] = useState<ProviderSettlement[]>([]);
   const [settleTotal, setSettleTotal] = useState(0);
   const [settlePage, setSettlePage] = useState(1);
   const [settleProvFilter, setSettleProvFilter] = useState('');
-  const [settlePeriodFilter, setSettlePeriodFilter] = useState('');
+  const [settleMonthFilter, setSettleMonthFilter] = useState('');
   const [settleStatusFilter, setSettleStatusFilter] = useState('ALL');
   const [loadingSettle, setLoadingSettle] = useState(false);
   const [settleError, setSettleError] = useState<string | null>(null);
+  const [exportingSettle, setExportingSettle] = useState<'xlsx' | 'pdf' | null>(null);
 
-  // Reconcile modal
+  // Create settlement modal (ACCOUNTANT only)
+  const [createSettleOpen, setCreateSettleOpen] = useState(false);
+  const [newSettleProvId, setNewSettleProvId] = useState<string>('');
+  const [newSettleMonth, setNewSettleMonth] = useState(() => getCurrentMonthYM());
+  const [submittingCreateSettle, setSubmittingCreateSettle] = useState(false);
+
+  // Reconcile modal (ACCOUNTANT only)
   const [reconcileTarget, setReconcileTarget] = useState<ProviderSettlement | null>(null);
   const [amountRemitted, setAmountRemitted] = useState('');
   const [remittedDate, setRemittedDate] = useState(() => getTodayISO());
@@ -74,26 +118,18 @@ export const ServiceProvidersPage: React.FC = () => {
     return m;
   }, [allProviders]);
 
-  const periodMap = useMemo(() => {
-    const m = new Map<number, BillingPeriod>();
-    billingPeriods.forEach((bp) => m.set(bp.id, bp));
-    return m;
-  }, [billingPeriods]);
+  const activeProviders = useMemo(() => allProviders.filter((p) => p.is_active), [allProviders]);
 
   const loadLookupData = useCallback(async () => {
-    const [provList, periodList] = await Promise.all([
-      ApiClient.fetchAllPages((p, ps) => ApiClient.getServiceProviders({ page: p, page_size: ps })).catch(
-        () => []
-      ),
-      ApiClient.fetchAllPages((p, ps) => ApiClient.getBillingPeriods({ page: p, page_size: ps })).catch(
-        () => []
-      ),
-    ]);
+    if (!canViewProviders) return;
+    const provList = await ApiClient.fetchAllPages((p, ps) =>
+      ApiClient.getServiceProviders({ page: p, page_size: ps })
+    ).catch(() => []);
     setAllProviders(provList);
-    setBillingPeriods(periodList);
-  }, []);
+  }, [canViewProviders]);
 
   const loadProviders = useCallback(async () => {
+    if (!canViewProviders) return;
     setLoadingProv(true);
     setProvError(null);
     try {
@@ -105,15 +141,37 @@ export const ServiceProvidersPage: React.FC = () => {
     } finally {
       setLoadingProv(false);
     }
-  }, [provPage]);
+  }, [canViewProviders, provPage]);
+
+  const loadUtilityPayments = useCallback(async () => {
+    if (!canViewUtilityPayments) return;
+    setLoadingUp(true);
+    setUpError(null);
+    try {
+      const res = await ApiClient.getUtilityPayments({
+        page: upPage,
+        page_size: PAGE_SIZE,
+        billing_month: upMonthFilter ? `${upMonthFilter}-01` : undefined,
+        provider_id: upProvFilter ? Number(upProvFilter) : undefined,
+        status: upStatusFilter !== 'ALL' ? upStatusFilter : undefined,
+      });
+      setUtilPayments(res.items || []);
+      setUpTotal(res.total || 0);
+    } catch (err: any) {
+      setUpError(err.message || 'Không thể tải danh sách giao dịch thu hộ tiện ích.');
+    } finally {
+      setLoadingUp(false);
+    }
+  }, [canViewUtilityPayments, upPage, upMonthFilter, upProvFilter, upStatusFilter]);
 
   const loadSettlements = useCallback(async () => {
+    if (!canViewSettlements) return;
     setLoadingSettle(true);
     setSettleError(null);
     try {
       const params: any = { page: settlePage, page_size: PAGE_SIZE };
       if (settleProvFilter) params.provider_id = Number(settleProvFilter);
-      if (settlePeriodFilter) params.billing_period_id = Number(settlePeriodFilter);
+      if (settleMonthFilter) params.billing_month = `${settleMonthFilter}-01`;
       if (settleStatusFilter !== 'ALL') params.status = settleStatusFilter;
 
       const res = await ApiClient.getProviderSettlements(params);
@@ -124,19 +182,29 @@ export const ServiceProvidersPage: React.FC = () => {
     } finally {
       setLoadingSettle(false);
     }
-  }, [settlePage, settleProvFilter, settlePeriodFilter, settleStatusFilter]);
+  }, [canViewSettlements, settlePage, settleProvFilter, settleMonthFilter, settleStatusFilter]);
 
   useEffect(() => {
     loadLookupData();
   }, [loadLookupData]);
 
   useEffect(() => {
-    if (activeTab === 'providers') {
+    if (activeTab === 'providers' && canViewProviders) {
       loadProviders();
-    } else {
+    } else if (activeTab === 'utility-payments' && canViewUtilityPayments) {
+      loadUtilityPayments();
+    } else if (activeTab === 'settlements' && canViewSettlements) {
       loadSettlements();
     }
-  }, [activeTab, loadProviders, loadSettlements]);
+  }, [
+    activeTab,
+    canViewProviders,
+    canViewUtilityPayments,
+    canViewSettlements,
+    loadProviders,
+    loadUtilityPayments,
+    loadSettlements,
+  ]);
 
   const handleCreateProvider = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,6 +222,7 @@ export const ServiceProvidersPage: React.FC = () => {
       success(`Đã thêm nhà cung cấp "${provName.trim()}".`);
       setAddProvOpen(false);
       setProvName('');
+      setProvType('ELECTRIC');
       setProvContact('');
       loadProviders();
       loadLookupData();
@@ -161,6 +230,94 @@ export const ServiceProvidersPage: React.FC = () => {
       toastError(err.message);
     } finally {
       setSubmittingProv(false);
+    }
+  };
+
+  const handleDownloadUtilityReceipt = async (p: UtilityPayment) => {
+    if (p.status === 'CANCELLED') return;
+    setDownloadingUpId(p.id);
+    try {
+      const { blob, filename, printCount } = await ApiClient.downloadUtilityPaymentReceipt(p.id);
+      triggerBlobDownload(blob, filename || `bien-lai-thu-ho-${p.receipt_no}.pdf`);
+      if (printCount !== undefined) {
+        setUtilPayments((prev) =>
+          prev.map((item) => (item.id === p.id ? { ...item, print_count: printCount } : item))
+        );
+      } else {
+        loadUtilityPayments();
+      }
+      success(`Đã tải biên lai thu hộ ${p.receipt_no}.`);
+    } catch (err: any) {
+      toastError(err.message || 'Không thể tải biên lai PDF thu hộ.');
+    } finally {
+      setDownloadingUpId(null);
+    }
+  };
+
+  const handleConfirmCancelUtilityPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelUpTarget) return;
+    if (!cancelUpReason.trim()) {
+      toastError('Vui lòng nhập lý do hủy giao dịch thu hộ.');
+      return;
+    }
+    setSubmittingCancelUp(true);
+    try {
+      await ApiClient.cancelUtilityPayment(cancelUpTarget.id, cancelUpReason.trim());
+      success(`Đã hủy biên lai thu hộ ${cancelUpTarget.receipt_no}.`);
+      setCancelUpTarget(null);
+      setCancelUpReason('');
+      loadUtilityPayments();
+    } catch (err: any) {
+      toastError(err.message);
+    } finally {
+      setSubmittingCancelUp(false);
+    }
+  };
+
+  const handleCreateSettlement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSettleProvId || !newSettleMonth || !/^\d{4}-\d{2}$/.test(newSettleMonth)) {
+      toastError('Vui lòng chọn nhà cung cấp và tháng đối soát hợp lệ.');
+      return;
+    }
+    setSubmittingCreateSettle(true);
+    try {
+      await ApiClient.createProviderSettlement({
+        provider_id: Number(newSettleProvId),
+        billing_month: `${newSettleMonth}-01`,
+      });
+      success(`Đã lập bảng đối soát tháng ${newSettleMonth} thành công!`);
+      setCreateSettleOpen(false);
+      setNewSettleProvId('');
+      loadSettlements();
+    } catch (err: any) {
+      toastError(err.message);
+    } finally {
+      setSubmittingCreateSettle(false);
+    }
+  };
+
+  const handleExportSettlements = async (format: 'xlsx' | 'pdf') => {
+    setExportingSettle(format);
+    try {
+      const { blob, filename } = await ApiClient.downloadProviderSettlements({
+        format,
+        provider_id: settleProvFilter ? Number(settleProvFilter) : undefined,
+        billing_month: settleMonthFilter ? `${settleMonthFilter}-01` : undefined,
+        status: settleStatusFilter !== 'ALL' ? settleStatusFilter : undefined,
+      });
+      const fallback = `doi-soat-thu-ho-${settleMonthFilter || 'tat-ca'}.${format}`;
+      triggerBlobDownload(blob, filename || fallback);
+      success(
+        format === 'pdf'
+          ? 'Đã tải bảng đối soát thu hộ PDF.'
+          : 'Đã tải bảng đối soát thu hộ Excel (.xlsx).'
+      );
+    } catch (err: any) {
+      toastError(err.message || `Không thể xuất báo cáo đối soát ${format.toUpperCase()}.`);
+    } finally {
+      setExportingSettle(null);
     }
   };
 
@@ -190,6 +347,7 @@ export const ServiceProvidersPage: React.FC = () => {
   };
 
   const provTotalPages = Math.max(1, Math.ceil(provTotal / PAGE_SIZE));
+  const upTotalPages = Math.max(1, Math.ceil(upTotal / PAGE_SIZE));
   const settleTotalPages = Math.max(1, Math.ceil(settleTotal / PAGE_SIZE));
 
   return (
@@ -198,63 +356,106 @@ export const ServiceProvidersPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Handshake className="w-6 h-6 text-blue-600" />
-            <span>Nhà cung cấp & Đối soát thu hộ</span>
+            <span>
+              {isTreasurer
+                ? 'Biên lai Thu hộ Tiện ích (TH...)'
+                : 'Nhà cung cấp, Biên lai & Đối soát Thu hộ'}
+            </span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Quản lý đơn vị cung cấp điện, nước, internet và đối soát chuyển trả tiền thu hộ theo từng kỳ thu.
+            {isTreasurer
+              ? 'Tra cứu và tải biên lai PDF giao dịch thu hộ tiện ích (Điện / Nước / Internet).'
+              : 'Quản lý đơn vị cung cấp dịch vụ thu hộ, biên lai thu hộ TH... và bảng đối soát chuyển trả theo tháng.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
-            onClick={() => (activeTab === 'providers' ? loadProviders() : loadSettlements())}
-            isLoading={loadingProv || loadingSettle}
+            onClick={() => {
+              if (activeTab === 'providers') loadProviders();
+              else if (activeTab === 'utility-payments') loadUtilityPayments();
+              else loadSettlements();
+            }}
+            isLoading={loadingProv || loadingUp || loadingSettle}
             icon={<RefreshCw className="w-3.5 h-3.5" />}
           >
             Làm mới
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setAddProvOpen(true)}
-            icon={<Plus className="w-4 h-4" />}
-          >
-            Thêm nhà cung cấp
-          </Button>
+          {isAccountant && activeTab === 'providers' && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setAddProvOpen(true)}
+              icon={<Plus className="w-4 h-4" />}
+            >
+              Thêm nhà cung cấp
+            </Button>
+          )}
+          {isAccountant && activeTab === 'settlements' && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setNewSettleMonth(settleMonthFilter || getCurrentMonthYM());
+                setCreateSettleOpen(true);
+              }}
+              icon={<Plus className="w-4 h-4" />}
+            >
+              Lập bảng đối soát
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Role-scoped Tabs */}
       <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-slate-200 w-fit">
-        <button
-          onClick={() => setActiveTab('providers')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${
-            activeTab === 'providers'
-              ? 'bg-blue-600 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Building className="w-3.5 h-3.5" />
-          <span>Danh sách Nhà cung cấp</span>
-        </button>
+        {canViewProviders && (
+          <button
+            onClick={() => setActiveTab('providers')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${
+              activeTab === 'providers'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Building className="w-3.5 h-3.5" />
+            <span>Danh sách Nhà cung cấp</span>
+          </button>
+        )}
 
-        <button
-          onClick={() => setActiveTab('settlements')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${
-            activeTab === 'settlements'
-              ? 'bg-blue-600 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Handshake className="w-3.5 h-3.5" />
-          <span>Đối soát thu hộ theo kỳ</span>
-        </button>
+        {canViewUtilityPayments && (
+          <button
+            onClick={() => setActiveTab('utility-payments')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${
+              activeTab === 'utility-payments'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Giao dịch Thu hộ (TH...)</span>
+          </button>
+        )}
+
+        {canViewSettlements && (
+          <button
+            onClick={() => setActiveTab('settlements')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${
+              activeTab === 'settlements'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Handshake className="w-3.5 h-3.5" />
+            <span>Đối soát thu hộ theo tháng</span>
+          </button>
+        )}
       </div>
 
       {/* TAB 1: SERVICE PROVIDERS */}
-      {activeTab === 'providers' && (
+      {activeTab === 'providers' && canViewProviders && (
         <div className="space-y-4">
           {provError && (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center justify-between gap-3">
@@ -344,8 +545,242 @@ export const ServiceProvidersPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: SETTLEMENTS */}
-      {activeTab === 'settlements' && (
+      {/* TAB 2: UTILITY PAYMENTS (TH...) — ACCOUNTANT & TREASURER */}
+      {activeTab === 'utility-payments' && canViewUtilityPayments && (
+        <div className="space-y-4">
+          {upError && (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
+                <span>{upError}</span>
+              </div>
+              <Button size="sm" variant="outline" onClick={loadUtilityPayments}>
+                Thử lại
+              </Button>
+            </div>
+          )}
+
+          <div className="bg-white p-3 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="month"
+                value={upMonthFilter}
+                onChange={(e) => {
+                  setUpMonthFilter(e.target.value);
+                  setUpPage(1);
+                }}
+                className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-700"
+              />
+              {upMonthFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUpMonthFilter('');
+                    setUpPage(1);
+                  }}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-blue-600"
+                >
+                  Xóa tháng
+                </button>
+              )}
+
+              {canViewProviders && (
+                <select
+                  value={upProvFilter}
+                  onChange={(e) => {
+                    setUpProvFilter(e.target.value);
+                    setUpPage(1);
+                  }}
+                  className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
+                >
+                  <option value="">Tất cả nhà cung cấp</option>
+                  {allProviders.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={upStatusFilter}
+                onChange={(e) => {
+                  setUpStatusFilter(e.target.value);
+                  setUpPage(1);
+                }}
+                className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
+              >
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="VALID">Hợp lệ</option>
+                <option value="CANCELLED">Đã hủy</option>
+              </select>
+            </div>
+
+            <span className="text-xs font-mono text-slate-500">Tổng số: {upTotal} giao dịch</span>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px]">
+                  <tr>
+                    <th className="py-3 px-4">Số biên lai</th>
+                    <th className="py-3 px-4">Hộ / Căn hộ</th>
+                    <th className="py-3 px-4">Nhà cung cấp / Tháng</th>
+                    <th className="py-3 px-4">Thời gian thu</th>
+                    <th className="py-3 px-4 text-right">Số tiền</th>
+                    <th className="py-3 px-4">Hình thức / Ghi chú</th>
+                    <th className="py-3 px-4 text-center">Trạng thái</th>
+                    <th className="py-3 px-4 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {utilPayments.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        {loadingUp
+                          ? 'Đang tải danh sách biên lai thu hộ...'
+                          : 'Chưa có giao dịch thu hộ tiện ích nào.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    utilPayments.map((up) => (
+                      <tr key={up.id} className="hover:bg-slate-50">
+                        <td className="py-3.5 px-4 font-mono">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-indigo-700">{up.receipt_no}</span>
+                            {up.print_count > 1 && (
+                              <Badge variant="warning" size="sm">
+                                Bản sao
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="font-mono font-bold text-slate-800">
+                            {up.household_code || `Hộ #${up.household_id}`}
+                          </span>
+                          {up.apartment_code && (
+                            <span className="ml-1.5 bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-mono text-[10px]">
+                              {up.apartment_code}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <p className="font-semibold text-slate-900">
+                            {up.provider_name ||
+                              providerMap.get(up.provider_id)?.name ||
+                              `NCC #${up.provider_id}`}
+                          </p>
+                          {up.billing_month && (
+                            <p className="font-mono text-[11px] text-slate-500">
+                              Tháng {up.billing_month.slice(0, 7)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-600">
+                          {new Date(up.paid_at).toLocaleString('vi-VN')}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
+                          {formatVND(up.amount)}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 max-w-xs">
+                          <Badge
+                            variant={up.method === 'BANK_TRANSFER' ? 'info' : 'neutral'}
+                            size="sm"
+                          >
+                            {up.method === 'BANK_TRANSFER' ? 'Chuyển khoản' : 'Tiền mặt'}
+                          </Badge>
+                          {up.note && (
+                            <p className="text-[11px] text-slate-500 mt-0.5 truncate" title={up.note}>
+                              {up.note}
+                            </p>
+                          )}
+                          {up.cancel_reason && (
+                            <p className="text-[11px] text-rose-700 mt-0.5">
+                              Lý do hủy: {up.cancel_reason}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <Badge
+                            variant={up.status === 'VALID' ? 'success' : 'danger'}
+                            dot
+                            size="sm"
+                          >
+                            {up.status === 'VALID' ? 'Hợp lệ' : 'Đã hủy'}
+                          </Badge>
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={up.status === 'CANCELLED' || downloadingUpId === up.id}
+                              onClick={() => handleDownloadUtilityReceipt(up)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-800 px-2 py-1 rounded hover:bg-blue-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                              title={
+                                up.status === 'CANCELLED'
+                                  ? 'Biên lai đã hủy không thể in'
+                                  : 'Tải PDF biên lai thu hộ'
+                              }
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>{downloadingUpId === up.id ? '...' : 'PDF'}</span>
+                            </button>
+                            {isAccountant && up.status === 'VALID' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCancelUpTarget(up);
+                                  setCancelUpReason('');
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded hover:bg-rose-50 transition"
+                                title="Hủy giao dịch thu hộ (Kế toán)"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Hủy</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {upTotalPages > 1 && (
+              <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                <span>
+                  Trang {upPage} / {upTotalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={upPage <= 1 || loadingUp}
+                    onClick={() => setUpPage((p) => Math.max(1, p - 1))}
+                  >
+                    Trang trước
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={upPage >= upTotalPages || loadingUp}
+                    onClick={() => setUpPage((p) => Math.min(upTotalPages, p + 1))}
+                  >
+                    Trang sau
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: SETTLEMENTS — BQT (read-only + export) & ACCOUNTANT (full) */}
+      {activeTab === 'settlements' && canViewSettlements && (
         <div className="space-y-4">
           {settleError && (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center justify-between gap-3">
@@ -377,21 +812,27 @@ export const ServiceProvidersPage: React.FC = () => {
                 ))}
               </select>
 
-              <select
-                value={settlePeriodFilter}
+              <input
+                type="month"
+                value={settleMonthFilter}
                 onChange={(e) => {
-                  setSettlePeriodFilter(e.target.value);
+                  setSettleMonthFilter(e.target.value);
                   setSettlePage(1);
                 }}
-                className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
-              >
-                <option value="">Tất cả kỳ thu</option>
-                {billingPeriods.map((bp) => (
-                  <option key={bp.id} value={bp.id}>
-                    {bp.name} ({bp.period_month.slice(0, 7)})
-                  </option>
-                ))}
-              </select>
+                className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-700"
+              />
+              {settleMonthFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettleMonthFilter('');
+                    setSettlePage(1);
+                  }}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-blue-600"
+                >
+                  Xóa tháng
+                </button>
+              )}
 
               <select
                 value={settleStatusFilter}
@@ -407,52 +848,76 @@ export const ServiceProvidersPage: React.FC = () => {
               </select>
             </div>
 
-            <span className="text-xs font-mono text-slate-500">Tổng số: {settleTotal} kỳ đối soát</span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                isLoading={exportingSettle === 'xlsx'}
+                disabled={exportingSettle !== null}
+                onClick={() => handleExportSettlements('xlsx')}
+                icon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />}
+              >
+                Xuất Excel
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                isLoading={exportingSettle === 'pdf'}
+                disabled={exportingSettle !== null}
+                onClick={() => handleExportSettlements('pdf')}
+                icon={<Download className="w-3.5 h-3.5 text-rose-600" />}
+              >
+                Xuất PDF
+              </Button>
+            </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-800">Bảng đối soát chuyển trả nhà cung cấp</h3>
+              <span className="text-xs font-mono text-slate-500">Tổng số: {settleTotal} kỳ đối soát</span>
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px]">
                   <tr>
                     <th className="py-3 px-4">Nhà cung cấp</th>
-                    <th className="py-3 px-4">Kỳ thu</th>
+                    <th className="py-3 px-4">Tháng đối soát</th>
                     <th className="py-3 px-4 text-right">Đã thu hộ cư dân</th>
-                    <th className="py-3 px-4 text-right">Đã nộp lại NCC</th>
-                    <th className="py-3 px-4">Ngày nộp lại</th>
+                    <th className="py-3 px-4 text-right">Đã chuyển trả NCC</th>
+                    <th className="py-3 px-4 text-right">Còn phải chuyển</th>
+                    <th className="py-3 px-4">Ngày chuyển trả</th>
                     <th className="py-3 px-4 text-center">Trạng thái</th>
-                    <th className="py-3 px-4 text-right">Thao tác</th>
+                    {isAccountant && <th className="py-3 px-4 text-right">Thao tác</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {settlements.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400">
+                      <td colSpan={isAccountant ? 8 : 7} className="py-8 text-center text-slate-400">
                         {loadingSettle ? 'Đang tải danh sách đối soát...' : 'Chưa có kỳ đối soát thu hộ nào.'}
                       </td>
                     </tr>
                   ) : (
                     settlements.map((s) => {
                       const prov = providerMap.get(s.provider_id);
-                      const period = s.billing_period_id ? periodMap.get(s.billing_period_id) : undefined;
                       return (
                         <tr key={s.id} className="hover:bg-slate-50">
                           <td className="py-3.5 px-4 font-semibold text-slate-900">
                             {s.provider_name || prov?.name || `Nhà cung cấp #${s.provider_id}`}
                           </td>
-                          <td className="py-3.5 px-4 text-slate-700">
-                            {s.billing_period_name ||
-                              (period
-                                ? `${period.name} (${period.period_month.slice(0, 7)})`
-                                : s.billing_month
-                                ? `Tháng ${s.billing_month.slice(0, 7)}`
-                                : `Kỳ #${s.billing_period_id ?? '---'}`)}
+                          <td className="py-3.5 px-4 font-mono text-slate-700">
+                            {s.billing_month ? `Tháng ${s.billing_month.slice(0, 7)}` : '---'}
                           </td>
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
                             {formatVND(s.total_collected)}
                           </td>
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-700">
                             {formatVND(s.amount_remitted)}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-amber-700">
+                            {formatVND(s.amount_to_remit)}
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">
                             {s.remitted_date || '---'}
@@ -466,23 +931,25 @@ export const ServiceProvidersPage: React.FC = () => {
                               {s.status === 'RECONCILED' ? 'Đã đối soát' : 'Chờ đối soát'}
                             </Badge>
                           </td>
-                          <td className="py-3.5 px-4 text-right">
-                            {s.status === 'PENDING' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setReconcileTarget(s);
-                                  setAmountRemitted(String(s.total_collected));
-                                  setRemittedDate(getTodayISO());
-                                  setReconcileNote(s.note || '');
-                                }}
-                                icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
-                              >
-                                Ghi nhận nộp lại
-                              </Button>
-                            )}
-                          </td>
+                          {isAccountant && (
+                            <td className="py-3.5 px-4 text-right">
+                              {s.status === 'PENDING' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setReconcileTarget(s);
+                                    setAmountRemitted(String(s.amount_to_remit || s.total_collected));
+                                    setRemittedDate(getTodayISO());
+                                    setReconcileNote(s.note || '');
+                                  }}
+                                  icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
+                                >
+                                  Ghi nhận nộp lại
+                                </Button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       );
                     })
@@ -520,7 +987,7 @@ export const ServiceProvidersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Thêm nhà cung cấp */}
+      {/* Modal: Thêm nhà cung cấp (ACCOUNTANT only) */}
       <Modal
         isOpen={addProvOpen}
         onClose={() => setAddProvOpen(false)}
@@ -570,21 +1037,61 @@ export const ServiceProvidersPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* Modal: Đối soát nộp lại nhà cung cấp */}
+      {/* Modal: Lập bảng đối soát thu hộ theo tháng (ACCOUNTANT only) */}
+      <Modal
+        isOpen={createSettleOpen}
+        onClose={() => setCreateSettleOpen(false)}
+        title="Lập bảng đối soát thu hộ theo tháng"
+        description="Hệ thống tự động tổng hợp tổng số tiền đã thu hộ hợp lệ của nhà cung cấp trong tháng."
+      >
+        <form onSubmit={handleCreateSettlement} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Nhà cung cấp <span className="text-rose-500">*</span>
+            </label>
+            <select
+              value={newSettleProvId}
+              onChange={(e) => setNewSettleProvId(e.target.value)}
+              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-900"
+              required
+            >
+              <option value="">-- Chọn nhà cung cấp đang hoạt động --</option>
+              {activeProviders.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({SERVICE_TYPE_LABELS[p.service_type] || p.service_type})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <Input
+            label="Tháng đối soát"
+            type="month"
+            value={newSettleMonth}
+            onChange={(e) => setNewSettleMonth(e.target.value)}
+            required
+          />
+
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+            <Button variant="outline" type="button" onClick={() => setCreateSettleOpen(false)}>
+              Hủy
+            </Button>
+            <Button variant="primary" type="submit" isLoading={submittingCreateSettle}>
+              Tạo bảng đối soát
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Đối soát nộp lại nhà cung cấp (ACCOUNTANT only) */}
       {reconcileTarget && (
         <Modal
           isOpen={true}
           onClose={() => setReconcileTarget(null)}
           title="Ghi nhận nộp lại nhà cung cấp"
-          description={`${
-            reconcileTarget.billing_period_name ||
-            (reconcileTarget.billing_period_id
-              ? periodMap.get(reconcileTarget.billing_period_id)?.name
-              : undefined) ||
-            (reconcileTarget.billing_month
-              ? `Tháng ${reconcileTarget.billing_month.slice(0, 7)}`
-              : `Kỳ thu hộ #${reconcileTarget.billing_period_id ?? '---'}`)
-          } • Đã thu cư dân: ${formatVND(reconcileTarget.total_collected)}`}
+          description={`Tháng ${reconcileTarget.billing_month.slice(0, 7)} • Đã thu cư dân: ${formatVND(
+            reconcileTarget.total_collected
+          )} • Còn phải chuyển: ${formatVND(reconcileTarget.amount_to_remit)}`}
         >
           <form onSubmit={handleReconcile} className="space-y-4">
             <Input
@@ -616,6 +1123,36 @@ export const ServiceProvidersPage: React.FC = () => {
               </Button>
               <Button variant="success" type="submit" isLoading={submittingReconcile}>
                 Xác nhận đã đối soát
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Modal: Hủy giao dịch thu hộ (ACCOUNTANT only) */}
+      {cancelUpTarget && (
+        <Modal
+          isOpen={true}
+          onClose={() => setCancelUpTarget(null)}
+          title={`Hủy biên lai thu hộ ${cancelUpTarget.receipt_no}`}
+          description={`Hộ ${cancelUpTarget.household_code || `#${cancelUpTarget.household_id}`} • Số tiền: ${formatVND(
+            cancelUpTarget.amount
+          )}. Lưu ý: không thể hủy nếu kỳ đối soát nhà cung cấp tháng đó đã RECONCILED.`}
+        >
+          <form onSubmit={handleConfirmCancelUtilityPayment} className="space-y-4">
+            <Input
+              label="Lý do hủy giao dịch thu hộ"
+              placeholder="Ví dụ: Thu nhầm số tiền, sai hộ gia đình..."
+              value={cancelUpReason}
+              onChange={(e) => setCancelUpReason(e.target.value)}
+              required
+            />
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <Button variant="outline" type="button" onClick={() => setCancelUpTarget(null)}>
+                Đóng
+              </Button>
+              <Button variant="danger" type="submit" isLoading={submittingCancelUp}>
+                Xác nhận hủy giao dịch
               </Button>
             </div>
           </form>

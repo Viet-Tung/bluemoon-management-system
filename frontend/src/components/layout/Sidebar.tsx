@@ -17,6 +17,7 @@ import {
   HeartHandshake,
   Home,
   FileCheck2,
+  Gauge,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { RoleCode } from '../../types';
@@ -114,10 +115,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           roles: ['BQT', 'ACCOUNTANT'],
         },
         {
-          name: 'Nhà cung cấp thu hộ',
+          name: 'Thu hộ tiện ích',
+          path: '/utilities',
+          icon: Gauge,
+          roles: ['BQT', 'ACCOUNTANT'],
+        },
+        {
+          name: 'Nhà cung cấp & Đối soát',
           path: '/service-providers',
           icon: Handshake,
-          roles: ['BQT', 'ACCOUNTANT'],
+          roles: ['BQT', 'ACCOUNTANT', 'TREASURER'],
         },
         {
           name: 'Quầy thu ngân & Công nợ',

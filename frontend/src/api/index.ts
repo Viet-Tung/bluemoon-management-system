@@ -910,7 +910,6 @@ export class ApiClient {
     page_size?: number;
     billing_month?: string;
     provider_id?: number;
-    billing_period_id?: number;
     fee_type_id?: number;
     household_id?: number;
   }): Promise<Page<UtilityReading>> {
@@ -919,7 +918,6 @@ export class ApiClient {
     if (params?.page_size) query.append('page_size', String(params.page_size));
     if (params?.billing_month) query.append('billing_month', params.billing_month);
     if (params?.provider_id) query.append('provider_id', String(params.provider_id));
-    if (params?.billing_period_id) query.append('billing_period_id', String(params.billing_period_id));
     if (params?.fee_type_id) query.append('fee_type_id', String(params.fee_type_id));
     if (params?.household_id) query.append('household_id', String(params.household_id));
 
@@ -930,8 +928,7 @@ export class ApiClient {
   static async createUtilityReading(payload: {
     household_id: number;
     fee_type_id: number;
-    billing_month?: string;
-    billing_period_id?: number;
+    billing_month: string;
     previous_index: number;
     current_index: number;
     unit_price?: number | null;
@@ -1492,7 +1489,6 @@ export class ApiClient {
     page_size?: number;
     provider_id?: number;
     billing_month?: string;
-    billing_period_id?: number;
     status?: string;
   }): Promise<Page<ProviderSettlement>> {
     const query = new URLSearchParams();
@@ -1500,7 +1496,6 @@ export class ApiClient {
     if (params?.page_size) query.append('page_size', String(params.page_size));
     if (params?.provider_id) query.append('provider_id', String(params.provider_id));
     if (params?.billing_month) query.append('billing_month', params.billing_month);
-    if (params?.billing_period_id) query.append('billing_period_id', String(params.billing_period_id));
     if (params?.status) query.append('status', params.status);
 
     const qs = query.toString() ? `?${query.toString()}` : '';

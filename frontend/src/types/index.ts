@@ -388,8 +388,6 @@ export interface UtilityReading {
   fee_type_id: number;
   fee_name?: string | null;
   billing_month: string;
-  /** @deprecated Legacy field retained briefly until BillingPage utility tab moves to /utilities in PR 3/4 */
-  billing_period_id?: number | null;
   previous_index: number;
   current_index: number;
   consumption: number;
@@ -663,9 +661,6 @@ export interface ProviderSettlement {
   provider_id: number;
   provider_name?: string | null;
   billing_month: string;
-  /** @deprecated Legacy fields retained briefly until ServiceProvidersPage updates in PR 4 */
-  billing_period_id?: number | null;
-  billing_period_name?: string | null;
   total_collected: number;
   amount_remitted: number;
   amount_to_remit: number;
