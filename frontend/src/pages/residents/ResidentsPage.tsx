@@ -14,8 +14,9 @@ import {
   Building2,
   History,
   Printer,
+  FileText,
 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiClient } from '../../api';
 import {
   Household,
@@ -63,7 +64,8 @@ const calculateAge = (dobStr: string): number | null => {
 
 export const ResidentsPage: React.FC = () => {
   const { hasRole } = useAuth();
-  const isAdmin = hasRole('ADMIN');
+  const isBqt = hasRole('BQT');
+  const navigate = useNavigate();
   const { success, error: toastError } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -88,9 +90,9 @@ export const ResidentsPage: React.FC = () => {
   const [loadingResidents, setLoadingResidents] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Import Excel modal (ADMIN only)
+  // Import Excel modal (BQT only)
   const [importOpen, setImportOpen] = useState(
-    () => isAdmin && searchParams.get('import') === '1'
+    () => isBqt && searchParams.get('import') === '1'
   );
 
   // Create Resident Modal
@@ -99,10 +101,16 @@ export const ResidentsPage: React.FC = () => {
   const [dob, setDob] = useState('1995-01-01');
   const [gender, setGender] = useState('NAM');
   const [cccd, setCccd] = useState('');
+  const [noCccdReason, setNoCccdReason] = useState('');
+  const [permanentAddress, setPermanentAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [relationship, setRelationship] = useState('');
   const [isHead, setIsHead] = useState(false);
+  const [recordArrivalEvent, setRecordArrivalEvent] = useState(false);
+  const [arrivalEventType, setArrivalEventType] = useState<'CHUYEN_DEN' | 'SINH'>('CHUYEN_DEN');
+  const [arrivalEventDate, setArrivalEventDate] = useState(() => getTodayISO());
+  const [arrivalEventReason, setArrivalEventReason] = useState('');
 
   // Edit Resident Modal
   const [editOpen, setEditOpen] = useState(false);
@@ -111,9 +119,19 @@ export const ResidentsPage: React.FC = () => {
   const [editDob, setEditDob] = useState('');
   const [editGender, setEditGender] = useState('NAM');
   const [editCccd, setEditCccd] = useState('');
+  const [editNoCccdReason, setEditNoCccdReason] = useState('');
+  const [editPermanentAddress, setEditPermanentAddress] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editRelationship, setEditRelationship] = useState('');
+
+  // Household Residency Events Modal (US-10 / AC-10.1)
+  const [hhEventsOpen, setHhEventsOpen] = useState(false);
+  const [hhEvents, setHhEvents] = useState<ResidencyEvent[]>([]);
+  const [hhEventsTotal, setHhEventsTotal] = useState(0);
+  const [hhEventsPage, setHhEventsPage] = useState(1);
+  const [loadingHhEvents, setLoadingHhEvents] = useState(false);
+  const [hhEventsError, setHhEventsError] = useState<string | null>(null);
 
   // Detail Modal
   const [detailResident, setDetailResident] = useState<Resident | null>(null);
@@ -225,7 +243,7 @@ export const ResidentsPage: React.FC = () => {
         page,
         page_size: PAGE_SIZE,
         residence_status: statusFilter !== 'ALL' ? statusFilter : undefined,
-        include_deleted: isAdmin ? includeDeleted : undefined,
+        include_deleted: isBqt ? includeDeleted : undefined,
       });
       setResidents(res.items || []);
       setTotalResidents(res.total || 0);
@@ -236,7 +254,29 @@ export const ResidentsPage: React.FC = () => {
     } finally {
       setLoadingResidents(false);
     }
-  }, [selectedHouseholdId, page, statusFilter, includeDeleted, isAdmin, toastError]);
+  }, [selectedHouseholdId, page, statusFilter, includeDeleted, isBqt, toastError]);
+
+  const loadHouseholdEvents = useCallback(async () => {
+    if (!selectedHouseholdId || !hhEventsOpen) return;
+    setLoadingHhEvents(true);
+    setHhEventsError(null);
+    try {
+      const res = await ApiClient.getHouseholdEvents(selectedHouseholdId, {
+        page: hhEventsPage,
+        page_size: PAGE_SIZE,
+      });
+      setHhEvents(res.items || []);
+      setHhEventsTotal(res.total || 0);
+    } catch (err: any) {
+      setHhEventsError(err.message || 'Không thể tải lịch sử biến động của hộ gia đình.');
+    } finally {
+      setLoadingHhEvents(false);
+    }
+  }, [selectedHouseholdId, hhEventsOpen, hhEventsPage]);
+
+  useEffect(() => {
+    loadHouseholdEvents();
+  }, [loadHouseholdEvents]);
 
   useEffect(() => {
     loadResidents();
@@ -254,20 +294,66 @@ export const ResidentsPage: React.FC = () => {
     }
   };
 
+  const resetAddForm = () => {
+    setFullName('');
+    setDob('1995-01-01');
+    setGender('NAM');
+    setCccd('');
+    setNoCccdReason('');
+    setPermanentAddress('');
+    setPhone('');
+    setEmail('');
+    setRelationship('');
+    setIsHead(false);
+    setRecordArrivalEvent(false);
+    setArrivalEventType('CHUYEN_DEN');
+    setArrivalEventDate(getTodayISO());
+    setArrivalEventReason('');
+  };
+
   const handleAddResident = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedHouseholdId) return;
 
     const age = calculateAge(dob);
     const trimmedCccd = cccd.trim();
+    const trimmedNoCccdReason = noCccdReason.trim();
+    const trimmedPermAddr = permanentAddress.trim();
+    const trimmedRel = relationship.trim() || (isHead ? 'Chủ hộ' : '');
+
+    if (!trimmedPermAddr) {
+      toastError('Vui lòng nhập địa chỉ thường trú.');
+      return;
+    }
+    if (!trimmedRel) {
+      toastError('Vui lòng nhập quan hệ với chủ hộ.');
+      return;
+    }
+
     if (age !== null && age >= 14) {
-      if (!/^[0-9]{9,12}$/.test(trimmedCccd)) {
-        toastError('Nhân khẩu từ 14 tuổi trở lên bắt buộc nhập CCCD/CMND hợp lệ (9–12 chữ số).');
+      if (!/^([0-9]{9}|[0-9]{12})$/.test(trimmedCccd)) {
+        toastError('Nhân khẩu từ 14 tuổi trở lên bắt buộc nhập CCCD/CMND hợp lệ (9 hoặc 12 chữ số).');
         return;
       }
-    } else if (trimmedCccd && !/^[0-9]{9,12}$/.test(trimmedCccd)) {
-      toastError('CCCD/CMND phải gồm từ 9 đến 12 chữ số.');
+    } else if (trimmedCccd) {
+      if (!/^([0-9]{9}|[0-9]{12})$/.test(trimmedCccd)) {
+        toastError('CCCD/CMND phải gồm 9 hoặc 12 chữ số.');
+        return;
+      }
+    } else if (!trimmedNoCccdReason) {
+      toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD (quy tắc D-08).');
       return;
+    }
+
+    if (recordArrivalEvent) {
+      if (!arrivalEventDate || (dob && arrivalEventDate < dob)) {
+        toastError('Ngày hiệu lực biến động không được nhỏ hơn ngày sinh.');
+        return;
+      }
+      if (!arrivalEventReason.trim()) {
+        toastError('Vui lòng nhập lý do biến động kèm theo.');
+        return;
+      }
     }
 
     try {
@@ -275,20 +361,24 @@ export const ResidentsPage: React.FC = () => {
         full_name: fullName.trim(),
         date_of_birth: dob,
         gender,
-        cccd: trimmedCccd || undefined,
+        cccd: trimmedCccd || null,
+        no_cccd_reason: trimmedCccd ? null : trimmedNoCccdReason || null,
+        permanent_address: trimmedPermAddr,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        relationship_to_head: relationship.trim() || (isHead ? 'Chủ hộ' : undefined),
+        relationship_to_head: trimmedRel,
         is_head: isHead,
+        arrival_event: recordArrivalEvent
+          ? {
+              event_type: arrivalEventType,
+              effective_date: arrivalEventDate,
+              reason: arrivalEventReason.trim(),
+            }
+          : undefined,
       });
       success(`Đã thêm nhân khẩu "${fullName.trim()}" vào hộ gia đình!`);
       setAddOpen(false);
-      setFullName('');
-      setCccd('');
-      setPhone('');
-      setEmail('');
-      setRelationship('');
-      setIsHead(false);
+      resetAddForm();
       loadResidents();
       loadHouseholds();
     } catch (err: any) {
@@ -302,13 +392,20 @@ export const ResidentsPage: React.FC = () => {
 
     const age = calculateAge(editDob);
     const trimmedCccd = editCccd.trim();
+    const trimmedNoCccdReason = editNoCccdReason.trim();
+
     if (age !== null && age >= 14) {
-      if (!/^[0-9]{9,12}$/.test(trimmedCccd)) {
-        toastError('Nhân khẩu từ 14 tuổi trở lên bắt buộc nhập CCCD/CMND hợp lệ (9–12 chữ số).');
+      if (!/^([0-9]{9}|[0-9]{12})$/.test(trimmedCccd)) {
+        toastError('Nhân khẩu từ 14 tuổi trở lên bắt buộc nhập CCCD/CMND hợp lệ (9 hoặc 12 chữ số).');
         return;
       }
-    } else if (trimmedCccd && !/^[0-9]{9,12}$/.test(trimmedCccd)) {
-      toastError('CCCD/CMND phải gồm từ 9 đến 12 chữ số.');
+    } else if (trimmedCccd) {
+      if (!/^([0-9]{9}|[0-9]{12})$/.test(trimmedCccd)) {
+        toastError('CCCD/CMND phải gồm 9 hoặc 12 chữ số.');
+        return;
+      }
+    } else if (!trimmedNoCccdReason) {
+      toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD (quy tắc D-08).');
       return;
     }
 
@@ -319,8 +416,10 @@ export const ResidentsPage: React.FC = () => {
         gender: editGender,
         cccd:
           (age !== null && age < 14) || trimmedCccd !== (editTarget.cccd || '')
-            ? trimmedCccd
+            ? trimmedCccd || null
             : undefined,
+        no_cccd_reason: trimmedCccd ? null : trimmedNoCccdReason || null,
+        permanent_address: editPermanentAddress.trim() || undefined,
         phone: editPhone.trim(),
         email: editEmail.trim(),
         relationship_to_head: editRelationship.trim(),
@@ -410,12 +509,16 @@ export const ResidentsPage: React.FC = () => {
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!eventsTarget || submittingEvent) return;
+    if (!newEventReason.trim()) {
+      toastError('Vui lòng nhập lý do biến động cư trú.');
+      return;
+    }
     setSubmittingEvent(true);
     try {
       await ApiClient.createResidentEvent(eventsTarget.id, {
         event_type: newEventType,
         effective_date: newEventDate,
-        reason: newEventReason.trim() || undefined,
+        reason: newEventReason.trim(),
       });
 
       setNewEventReason('');
@@ -516,8 +619,28 @@ export const ResidentsPage: React.FC = () => {
           >
             Làm mới
           </Button>
-          {isAdmin && (
+          {isBqt && (
             <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/police-report')}
+                icon={<FileText className="w-3.5 h-3.5 text-indigo-600" />}
+              >
+                Báo cáo Công an (DOC-03)
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!selectedHouseholdId}
+                onClick={() => {
+                  setHhEventsPage(1);
+                  setHhEventsOpen(true);
+                }}
+                icon={<History className="w-3.5 h-3.5 text-indigo-600" />}
+              >
+                Lịch sử biến động hộ
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"
@@ -530,7 +653,10 @@ export const ResidentsPage: React.FC = () => {
                 variant="primary"
                 size="sm"
                 disabled={!selectedHouseholdId}
-                onClick={() => setAddOpen(true)}
+                onClick={() => {
+                  resetAddForm();
+                  setAddOpen(true);
+                }}
                 icon={<Plus className="w-3.5 h-3.5" />}
               >
                 Thêm nhân khẩu
@@ -645,7 +771,7 @@ export const ResidentsPage: React.FC = () => {
             <option value="DA_QUA_DOI">Đã qua đời</option>
           </select>
 
-          {isAdmin && (
+          {isBqt && (
             <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -743,7 +869,7 @@ export const ResidentsPage: React.FC = () => {
                             <History className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {isAdmin && !r.is_deleted && (
+                        {isBqt && !r.is_deleted && (
                           <>
                             <button
                               onClick={() => {
@@ -752,6 +878,8 @@ export const ResidentsPage: React.FC = () => {
                                 setEditDob(r.date_of_birth);
                                 setEditGender(r.gender);
                                 setEditCccd(r.cccd || '');
+                                setEditNoCccdReason(r.no_cccd_reason || '');
+                                setEditPermanentAddress(r.permanent_address || '');
                                 setEditPhone(r.phone || '');
                                 setEditEmail(r.email || '');
                                 setEditRelationship(r.relationship_to_head || '');
@@ -849,23 +977,44 @@ export const ResidentsPage: React.FC = () => {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Số CCCD/CMND"
+              placeholder={
+                addAge !== null && addAge < 14
+                  ? 'Không bắt buộc với trẻ dưới 14 tuổi'
+                  : '9 hoặc 12 chữ số (Bắt buộc từ 14 tuổi)'
+              }
+              value={cccd}
+              onChange={(e) => {
+                setCccd(e.target.value);
+                if (e.target.value.trim()) setNoCccdReason('');
+              }}
+              required={addAge !== null && addAge >= 14}
+              helperText={
+                addAge !== null
+                  ? addAge >= 14
+                    ? `Tuổi hiện tại: ${addAge} tuổi — Bắt buộc có CCCD/CMND.`
+                    : `Tuổi hiện tại: ${addAge} tuổi — Có thể để trống kèm lý do.`
+                  : undefined
+              }
+            />
+            <Input
+              label="Lý do chưa có CCCD (D-08)"
+              placeholder="Ví dụ: Trẻ em dưới 14 tuổi chưa cấp CCCD"
+              value={noCccdReason}
+              onChange={(e) => setNoCccdReason(e.target.value)}
+              disabled={cccd.trim().length > 0}
+              required={addAge !== null && addAge < 14 && cccd.trim().length === 0}
+            />
+          </div>
+
           <Input
-            label="Số CCCD/CMND"
-            placeholder={
-              addAge !== null && addAge < 14
-                ? 'Không bắt buộc với trẻ dưới 14 tuổi'
-                : '9–12 chữ số (Bắt buộc từ 14 tuổi)'
-            }
-            value={cccd}
-            onChange={(e) => setCccd(e.target.value)}
-            required={addAge !== null && addAge >= 14}
-            helperText={
-              addAge !== null
-                ? addAge >= 14
-                  ? `Tuổi hiện tại: ${addAge} tuổi — Bắt buộc có số CCCD/CMND (9–12 chữ số).`
-                  : `Tuổi hiện tại: ${addAge} tuổi — Có thể để trống CCCD/CMND.`
-                : undefined
-            }
+            label="Địa chỉ thường trú"
+            placeholder="Số nhà, xã/phường, quận/huyện, tỉnh/thành phố..."
+            value={permanentAddress}
+            onChange={(e) => setPermanentAddress(e.target.value)}
+            required
           />
 
           <div className="grid grid-cols-2 gap-3">
@@ -889,17 +1038,73 @@ export const ResidentsPage: React.FC = () => {
             placeholder="Ví dụ: Vợ, Con, Bố, Mẹ..."
             value={relationship}
             onChange={(e) => setRelationship(e.target.value)}
+            required={!isHead}
           />
 
           <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
             <input
               type="checkbox"
               checked={isHead}
-              onChange={(e) => setIsHead(e.target.checked)}
+              onChange={(e) => {
+                setIsHead(e.target.checked);
+                if (e.target.checked && !relationship.trim()) {
+                  setRelationship('Chủ hộ');
+                }
+              }}
               className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
             />
             <span>Đặt làm chủ hộ (Chỉ dùng nếu hộ hiện chưa có chủ hộ)</span>
           </label>
+
+          {/* Optional arrival_event (AC-07.1) */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={recordArrivalEvent}
+                onChange={(e) => setRecordArrivalEvent(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Ghi nhận đồng thời biến động cư trú (Chuyển đến / Mới sinh)</span>
+            </label>
+
+            {recordArrivalEvent && (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Loại biến động <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={arrivalEventType}
+                      onChange={(e) =>
+                        setArrivalEventType(e.target.value as 'CHUYEN_DEN' | 'SINH')
+                      }
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    >
+                      <option value="CHUYEN_DEN">Chuyển đến</option>
+                      <option value="SINH">Mới sinh</option>
+                    </select>
+                  </div>
+                  <Input
+                    label="Ngày hiệu lực"
+                    type="date"
+                    min={dob || undefined}
+                    value={arrivalEventDate}
+                    onChange={(e) => setArrivalEventDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <Input
+                  label="Lý do biến động"
+                  placeholder="Ví dụ: Chuyển về sống cùng gia đình, khai sinh mới..."
+                  value={arrivalEventReason}
+                  onChange={(e) => setArrivalEventReason(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+          </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
             <Button variant="outline" type="button" onClick={() => setAddOpen(false)}>
@@ -951,19 +1156,38 @@ export const ResidentsPage: React.FC = () => {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Số CCCD/CMND"
+              placeholder="9 hoặc 12 chữ số"
+              value={editCccd}
+              onChange={(e) => {
+                setEditCccd(e.target.value);
+                if (e.target.value.trim()) setEditNoCccdReason('');
+              }}
+              required={editAge !== null && editAge >= 14}
+              helperText={
+                editAge !== null
+                  ? editAge >= 14
+                    ? `Tuổi hiện tại: ${editAge} tuổi — Bắt buộc có CCCD/CMND.`
+                    : `Tuổi hiện tại: ${editAge} tuổi — Có thể để trống kèm lý do.`
+                  : undefined
+              }
+            />
+            <Input
+              label="Lý do chưa có CCCD (D-08)"
+              placeholder="Trẻ em dưới 14 tuổi..."
+              value={editNoCccdReason}
+              onChange={(e) => setEditNoCccdReason(e.target.value)}
+              disabled={editCccd.trim().length > 0}
+              required={editAge !== null && editAge < 14 && editCccd.trim().length === 0}
+            />
+          </div>
+
           <Input
-            label="Số CCCD/CMND"
-            placeholder="9–12 chữ số"
-            value={editCccd}
-            onChange={(e) => setEditCccd(e.target.value)}
-            required={editAge !== null && editAge >= 14}
-            helperText={
-              editAge !== null
-                ? editAge >= 14
-                  ? `Tuổi hiện tại: ${editAge} tuổi — Bắt buộc có CCCD/CMND (9–12 chữ số).`
-                  : `Tuổi hiện tại: ${editAge} tuổi — Có thể để trống CCCD/CMND.`
-                : undefined
-            }
+            label="Địa chỉ thường trú"
+            value={editPermanentAddress}
+            onChange={(e) => setEditPermanentAddress(e.target.value)}
           />
 
           <div className="grid grid-cols-2 gap-3">
@@ -1030,6 +1254,16 @@ export const ResidentsPage: React.FC = () => {
               <div>
                 <span className="text-slate-400 block">Số CCCD/CMND</span>
                 <span className="font-mono text-slate-800">{detailResident.cccd || '---'}</span>
+              </div>
+              {!detailResident.cccd && detailResident.no_cccd_reason && (
+                <div>
+                  <span className="text-slate-400 block">Lý do chưa có CCCD</span>
+                  <span className="text-slate-700">{detailResident.no_cccd_reason}</span>
+                </div>
+              )}
+              <div className="col-span-2">
+                <span className="text-slate-400 block">Địa chỉ thường trú</span>
+                <span className="text-slate-800">{detailResident.permanent_address || '---'}</span>
               </div>
               <div>
                 <span className="text-slate-400 block">Số điện thoại</span>
@@ -1188,7 +1422,7 @@ export const ResidentsPage: React.FC = () => {
                   </div>
                 )}
 
-                {isAdmin &&
+                {isBqt &&
                   !eventsTarget.is_deleted &&
                   (eventsTarget.residence_status === 'DA_QUA_DOI' ? (
                     <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
@@ -1217,7 +1451,6 @@ export const ResidentsPage: React.FC = () => {
                             <option value="CHUYEN_DEN">Chuyển đến</option>
                             <option value="SINH">Mới sinh</option>
                             <option value="QUA_DOI">Qua đời</option>
-                            <option value="TRO_VE">Trở về</option>
                           </select>
                         </div>
                         <Input
@@ -1230,9 +1463,10 @@ export const ResidentsPage: React.FC = () => {
                       </div>
                       <Input
                         label="Lý do / Ghi chú biến động"
-                        placeholder="Ví dụ: Chuyển nơi ở mới, khai sinh, trở về thường trú..."
+                        placeholder="Ví dụ: Chuyển nơi ở mới, khai sinh, chuyển đến ở cùng gia đình..."
                         value={newEventReason}
                         onChange={(e) => setNewEventReason(e.target.value)}
+                        required
                       />
                       <div className="flex justify-end">
                         <Button variant="primary" size="sm" type="submit" isLoading={submittingEvent}>
@@ -1271,8 +1505,125 @@ export const ResidentsPage: React.FC = () => {
         );
       })()}
 
+      {/* Modal: Lịch sử biến động toàn hộ gia đình (US-10 / AC-10.1) */}
+      <Modal
+        isOpen={hhEventsOpen}
+        onClose={() => setHhEventsOpen(false)}
+        size="lg"
+        title={`Lịch sử biến động cư trú — Hộ ${selectedHousehold?.household_code || ''}`}
+        description="Tổng hợp đầy đủ lịch sử biến động (Chuyển đến, Chuyển đi, Sinh, Qua đời, Tạm trú, Tạm vắng, Trở về) của toàn bộ hộ gia đình."
+      >
+        <div className="space-y-4 text-xs">
+          {hhEventsError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-2">
+              <span>{hhEventsError}</span>
+              <Button size="sm" variant="outline" onClick={loadHouseholdEvents}>
+                Thử lại
+              </Button>
+            </div>
+          )}
+
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px]">
+                  <tr>
+                    <th className="py-2.5 px-3">Ngày hiệu lực</th>
+                    <th className="py-2.5 px-3">Loại biến động</th>
+                    <th className="py-2.5 px-3">Cư dân liên quan</th>
+                    <th className="py-2.5 px-3">Lý do / Ghi chú</th>
+                    <th className="py-2.5 px-3">Cán bộ ghi nhận</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loadingHhEvents ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400">
+                        Đang tải lịch sử biến động hộ...
+                      </td>
+                    </tr>
+                  ) : hhEvents.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400">
+                        Chưa có biến động cư trú nào của hộ gia đình này.
+                      </td>
+                    </tr>
+                  ) : (
+                    hhEvents.map((ev) => {
+                      const meta = EVENT_TYPE_META[ev.event_type] || {
+                        label: ev.event_type,
+                        variant: 'neutral' as const,
+                      };
+                      return (
+                        <tr key={ev.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-mono text-slate-700">
+                            {ev.effective_date}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <Badge variant={meta.variant} size="sm">
+                              {meta.label}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-3 font-medium text-slate-800">
+                            {ev.resident_name || '---'}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">{ev.reason || '---'}</td>
+                          <td className="py-2.5 px-3 text-slate-500">
+                            {ev.created_by_name || (ev.created_by ? `User #${ev.created_by}` : '---')}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {Math.ceil(hhEventsTotal / PAGE_SIZE) > 1 && (
+              <div className="px-3 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                <span>
+                  Trang {hhEventsPage} / {Math.max(1, Math.ceil(hhEventsTotal / PAGE_SIZE))} (Tổng:{' '}
+                  {hhEventsTotal})
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={hhEventsPage <= 1 || loadingHhEvents}
+                    onClick={() => setHhEventsPage((p) => Math.max(1, p - 1))}
+                  >
+                    Trang trước
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      hhEventsPage >= Math.max(1, Math.ceil(hhEventsTotal / PAGE_SIZE)) ||
+                      loadingHhEvents
+                    }
+                    onClick={() =>
+                      setHhEventsPage((p) =>
+                        Math.min(Math.max(1, Math.ceil(hhEventsTotal / PAGE_SIZE)), p + 1)
+                      )
+                    }
+                  >
+                    Trang sau
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end">
+            <Button variant="primary" size="sm" onClick={() => setHhEventsOpen(false)}>
+              Đóng
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Modal: Import Excel */}
-      {isAdmin && (
+      {isBqt && (
         <ExcelImportModal
           isOpen={importOpen}
           onClose={() => setImportOpen(false)}

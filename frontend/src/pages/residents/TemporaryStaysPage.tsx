@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   CalendarClock,
+  Pencil,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import {
@@ -27,6 +28,19 @@ import { useToast } from '../../context/ToastContext';
 import { getTodayISO } from '../../utils/format';
 
 const PAGE_SIZE = 20;
+
+const calculateAge = (dobStr: string): number | null => {
+  if (!dobStr) return null;
+  const dob = new Date(dobStr);
+  if (isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age;
+};
 
 type ActiveTab = 'expiring' | 'stays' | 'absences';
 
@@ -95,11 +109,20 @@ export const TemporaryStaysPage: React.FC = () => {
   const [stayDob, setStayDob] = useState('');
   const [stayGender, setStayGender] = useState('NAM');
   const [stayCccd, setStayCccd] = useState('');
+  const [stayNoCccdReason, setStayNoCccdReason] = useState('');
   const [stayPhone, setStayPhone] = useState('');
   const [stayPermanentAddr, setStayPermanentAddr] = useState('');
   const [stayStartDate, setStayStartDate] = useState(() => getTodayISO());
   const [stayEndDate, setStayEndDate] = useState('');
   const [stayNote, setStayNote] = useState('');
+
+  // Extend / Edit Temporary Stay Modal (US-08 / US-09)
+  const [editStayTarget, setEditStayTarget] = useState<TemporaryStay | null>(null);
+  const [editStayEndDate, setEditStayEndDate] = useState('');
+  const [editStayPhone, setEditStayPhone] = useState('');
+  const [editStayPermAddr, setEditStayPermAddr] = useState('');
+  const [editStayNote, setEditStayNote] = useState('');
+  const [submittingEditStay, setSubmittingEditStay] = useState(false);
 
   // Create Temporary Absence Modal (US-10)
   const [createAbsOpen, setCreateAbsOpen] = useState(false);
@@ -112,6 +135,18 @@ export const TemporaryStaysPage: React.FC = () => {
   const [absEndDate, setAbsEndDate] = useState('');
   const [absDestination, setAbsDestination] = useState('');
   const [absReason, setAbsReason] = useState('');
+
+  // Extend / Edit Temporary Absence Modal (US-08 / US-09 / US-10)
+  const [editAbsTarget, setEditAbsTarget] = useState<TemporaryAbsence | null>(null);
+  const [editAbsEndDate, setEditAbsEndDate] = useState('');
+  const [editAbsDestination, setEditAbsDestination] = useState('');
+  const [editAbsReason, setEditAbsReason] = useState('');
+  const [submittingEditAbs, setSubmittingEditAbs] = useState(false);
+
+  // Quick Extend Modal from Expiring tab
+  const [quickExtendItem, setQuickExtendItem] = useState<ExpiringStay | null>(null);
+  const [quickExtendEndDate, setQuickExtendEndDate] = useState('');
+  const [submittingQuickExtend, setSubmittingQuickExtend] = useState(false);
 
   // Return Temporary Absence Modal (US-10)
   const [returnTarget, setReturnTarget] = useState<TemporaryAbsence | null>(null);
@@ -450,6 +485,8 @@ export const TemporaryStaysPage: React.FC = () => {
     ? householdMap.get(Number(stayHouseholdId)) || null
     : null;
 
+  const stayAge = calculateAge(stayDob);
+
   const handleCreateStay = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStayHousehold || !selectedStayHousehold.apartment_id) {
@@ -460,8 +497,28 @@ export const TemporaryStaysPage: React.FC = () => {
       toastError('Vui lòng nhập họ và tên người tạm trú.');
       return;
     }
-    if (!/^[0-9]{9,12}$/.test(stayCccd.trim())) {
-      toastError('Số CCCD/CMND người tạm trú bắt buộc gồm 9–12 chữ số.');
+    if (!stayDob) {
+      toastError('Vui lòng nhập ngày sinh người tạm trú.');
+      return;
+    }
+    if (stayDob > getTodayISO()) {
+      toastError('Ngày sinh không được lớn hơn ngày hiện tại.');
+      return;
+    }
+    const trimmedCccd = stayCccd.trim();
+    const trimmedNoCccdReason = stayNoCccdReason.trim();
+    if (stayAge !== null && stayAge >= 14) {
+      if (!/^[0-9]{9,12}$/.test(trimmedCccd)) {
+        toastError('Người tạm trú từ 14 tuổi trở lên bắt buộc nhập CCCD/CMND gồm 9–12 chữ số.');
+        return;
+      }
+    } else if (trimmedCccd) {
+      if (!/^[0-9]{9,12}$/.test(trimmedCccd)) {
+        toastError('Số CCCD/CMND phải gồm 9–12 chữ số.');
+        return;
+      }
+    } else if (!trimmedNoCccdReason) {
+      toastError('Trẻ dưới 14 tuổi chưa có CCCD bắt buộc nhập lý do chưa có CCCD (D-08).');
       return;
     }
     if (!stayPermanentAddr.trim()) {
@@ -472,6 +529,10 @@ export const TemporaryStaysPage: React.FC = () => {
       toastError('Ngày kết thúc tạm trú phải lớn hơn ngày bắt đầu.');
       return;
     }
+    if (stayStartDate < stayDob) {
+      toastError('Ngày bắt đầu tạm trú không được nhỏ hơn ngày sinh.');
+      return;
+    }
 
     setSubmittingStay(true);
     try {
@@ -479,9 +540,10 @@ export const TemporaryStaysPage: React.FC = () => {
         household_id: selectedStayHousehold.id,
         apartment_id: selectedStayHousehold.apartment_id,
         full_name: stayFullName.trim(),
-        date_of_birth: stayDob || undefined,
-        gender: stayGender || undefined,
-        cccd: stayCccd.trim(),
+        date_of_birth: stayDob,
+        gender: stayGender,
+        cccd: trimmedCccd || null,
+        no_cccd_reason: trimmedCccd ? null : trimmedNoCccdReason || null,
         phone: stayPhone.trim() || undefined,
         permanent_address: stayPermanentAddr.trim(),
         start_date: stayStartDate,
@@ -490,11 +552,15 @@ export const TemporaryStaysPage: React.FC = () => {
       });
       success(`Đã đăng ký tạm trú cho ${stayFullName.trim()}.`);
       setCreateStayOpen(false);
+      setStayHouseholdId('');
       setStayFullName('');
       setStayDob('');
+      setStayGender('NAM');
       setStayCccd('');
+      setStayNoCccdReason('');
       setStayPhone('');
       setStayPermanentAddr('');
+      setStayStartDate(getTodayISO());
       setStayEndDate('');
       setStayNote('');
       loadStays();
@@ -503,6 +569,39 @@ export const TemporaryStaysPage: React.FC = () => {
       toastError(err.message);
     } finally {
       setSubmittingStay(false);
+    }
+  };
+
+  const handleEditStay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editStayTarget) return;
+    if (!editStayEndDate || editStayEndDate <= editStayTarget.start_date) {
+      toastError(
+        `Ngày kết thúc tạm trú phải lớn hơn ngày bắt đầu (${editStayTarget.start_date}).`
+      );
+      return;
+    }
+    if (!editStayPermAddr.trim()) {
+      toastError('Địa chỉ thường trú gốc không được để trống.');
+      return;
+    }
+
+    setSubmittingEditStay(true);
+    try {
+      await ApiClient.updateTemporaryStay(editStayTarget.id, {
+        end_date: editStayEndDate,
+        phone: editStayPhone.trim() || null,
+        permanent_address: editStayPermAddr.trim(),
+        note: editStayNote.trim() || null,
+      });
+      success(`Đã cập nhật / gia hạn hồ sơ tạm trú của ${editStayTarget.full_name}.`);
+      setEditStayTarget(null);
+      loadStays();
+      loadExpiring();
+    } catch (err: any) {
+      toastError(err.message);
+    } finally {
+      setSubmittingEditStay(false);
     }
   };
 
@@ -534,6 +633,14 @@ export const TemporaryStaysPage: React.FC = () => {
       toastError('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
       return;
     }
+    if (!absDestination.trim()) {
+      toastError('Vui lòng nhập nơi đến.');
+      return;
+    }
+    if (!absReason.trim()) {
+      toastError('Vui lòng nhập lý do tạm vắng.');
+      return;
+    }
 
     setSubmittingAbs(true);
     try {
@@ -541,8 +648,8 @@ export const TemporaryStaysPage: React.FC = () => {
         resident_id: Number(absResidentId),
         start_date: absStartDate,
         end_date: absEndDate,
-        destination: absDestination.trim() || undefined,
-        reason: absReason.trim() || undefined,
+        destination: absDestination.trim(),
+        reason: absReason.trim(),
       });
       success('Đã đăng ký tạm vắng thành công.');
       setCreateAbsOpen(false);
@@ -559,6 +666,71 @@ export const TemporaryStaysPage: React.FC = () => {
       toastError(err.message);
     } finally {
       setSubmittingAbs(false);
+    }
+  };
+
+  const handleEditAbsence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editAbsTarget) return;
+    if (!editAbsEndDate || editAbsEndDate < editAbsTarget.start_date) {
+      toastError(
+        `Ngày dự kiến về phải lớn hơn hoặc bằng ngày bắt đầu (${editAbsTarget.start_date}).`
+      );
+      return;
+    }
+    if (!editAbsDestination.trim()) {
+      toastError('Nơi đến không được để trống.');
+      return;
+    }
+    if (!editAbsReason.trim()) {
+      toastError('Lý do tạm vắng không được để trống.');
+      return;
+    }
+
+    setSubmittingEditAbs(true);
+    try {
+      await ApiClient.updateTemporaryAbsence(editAbsTarget.id, {
+        end_date: editAbsEndDate,
+        destination: editAbsDestination.trim(),
+        reason: editAbsReason.trim(),
+      });
+      success('Đã cập nhật / gia hạn hồ sơ tạm vắng thành công.');
+      setEditAbsTarget(null);
+      reloadAbsences();
+      loadExpiring();
+    } catch (err: any) {
+      toastError(err.message);
+    } finally {
+      setSubmittingEditAbs(false);
+    }
+  };
+
+  const handleQuickExtend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickExtendItem || !quickExtendEndDate) {
+      toastError('Vui lòng chọn ngày hết hạn mới.');
+      return;
+    }
+    setSubmittingQuickExtend(true);
+    try {
+      if (quickExtendItem.stay_type === 'TAM_TRU') {
+        await ApiClient.updateTemporaryStay(quickExtendItem.record_id, {
+          end_date: quickExtendEndDate,
+        });
+      } else {
+        await ApiClient.updateTemporaryAbsence(quickExtendItem.record_id, {
+          end_date: quickExtendEndDate,
+        });
+      }
+      success(`Đã gia hạn hồ sơ cho ${quickExtendItem.full_name} đến ${quickExtendEndDate}.`);
+      setQuickExtendItem(null);
+      loadExpiring();
+      loadStays();
+      reloadAbsences();
+    } catch (err: any) {
+      toastError(err.message);
+    } finally {
+      setSubmittingQuickExtend(false);
     }
   };
 
@@ -766,11 +938,15 @@ export const TemporaryStaysPage: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {expiringList.map((item) => {
-                      const isOverdue = item.days_left < 0;
-                      const isToday = item.days_left === 0;
-                      const isUrgent = item.days_left <= 7;
+                      const isOverdue = Boolean(item.is_overdue) || item.days_left < 0;
+                      const overdueDays = item.days_overdue > 0 ? item.days_overdue : Math.abs(item.days_left);
+                      const isToday = !isOverdue && item.days_left === 0;
+                      const isUrgent = !isOverdue && item.days_left <= 7;
                       return (
-                        <tr key={`${item.stay_type}-${item.record_id}`} className="hover:bg-slate-50">
+                        <tr
+                          key={`${item.stay_type}-${item.record_id}`}
+                          className={`hover:bg-slate-50 ${isOverdue ? 'bg-rose-50/40' : ''}`}
+                        >
                           <td className="py-3 px-4">
                             <Badge
                               variant={item.stay_type === 'TAM_TRU' ? 'purple' : 'info'}
@@ -793,22 +969,36 @@ export const TemporaryStaysPage: React.FC = () => {
                               size="sm"
                             >
                               {isOverdue
-                                ? `Quá hạn ${Math.abs(item.days_left)} ngày`
+                                ? `Quá hạn ${overdueDays} ngày`
                                 : isToday
                                   ? 'Hết hạn hôm nay'
                                   : `Còn ${item.days_left} ngày`}
                             </Badge>
                           </td>
                           <td className="py-3 px-4 text-right">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setActiveTab(item.stay_type === 'TAM_TRU' ? 'stays' : 'absences')
-                              }
-                            >
-                              Xem danh sách
-                            </Button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => {
+                                  setQuickExtendItem(item);
+                                  setQuickExtendEndDate(
+                                    item.end_date > getTodayISO() ? item.end_date : getTodayISO()
+                                  );
+                                }}
+                              >
+                                Gia hạn
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setActiveTab(item.stay_type === 'TAM_TRU' ? 'stays' : 'absences')
+                                }
+                              >
+                                Xem danh sách
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -911,7 +1101,13 @@ export const TemporaryStaysPage: React.FC = () => {
                             )}
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-700">
-                            <p>{s.cccd}</p>
+                            {s.cccd ? (
+                              <p>{s.cccd}</p>
+                            ) : (
+                              <p className="font-sans text-[11px] text-slate-500 italic">
+                                {s.no_cccd_reason ? `Chưa có (${s.no_cccd_reason})` : 'Chưa có CCCD'}
+                              </p>
+                            )}
                             {s.phone && <p className="text-[11px] text-slate-400">{s.phone}</p>}
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-700">
@@ -929,16 +1125,34 @@ export const TemporaryStaysPage: React.FC = () => {
                             </Badge>
                           </td>
                           <td className="py-3.5 px-4 text-right">
-                            {s.status === 'ACTIVE' && (
-                              <button
-                                type="button"
-                                disabled={endingStayId === s.id}
-                                onClick={() => handleEndStay(s)}
-                                className="text-[11px] font-semibold text-rose-600 hover:text-rose-800 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition disabled:opacity-50"
-                              >
-                                {endingStayId === s.id ? 'Đang kết thúc...' : 'Kết thúc tạm trú'}
-                              </button>
-                            )}
+                            <div className="flex items-center justify-end gap-1.5">
+                              {(s.status === 'ACTIVE' || s.status === 'EXPIRED') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditStayTarget(s);
+                                    setEditStayEndDate(s.end_date);
+                                    setEditStayPhone(s.phone || '');
+                                    setEditStayPermAddr(s.permanent_address || '');
+                                    setEditStayNote(s.note || '');
+                                  }}
+                                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 px-2.5 py-1 rounded-lg hover:bg-blue-50 transition inline-flex items-center gap-1"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>Gia hạn / Sửa</span>
+                                </button>
+                              )}
+                              {s.status === 'ACTIVE' && (
+                                <button
+                                  type="button"
+                                  disabled={endingStayId === s.id}
+                                  onClick={() => handleEndStay(s)}
+                                  className="text-[11px] font-semibold text-rose-600 hover:text-rose-800 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition disabled:opacity-50"
+                                >
+                                  {endingStayId === s.id ? 'Đang kết thúc...' : 'Kết thúc'}
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1006,6 +1220,7 @@ export const TemporaryStaysPage: React.FC = () => {
               >
                 <option value="ALL">Tất cả trạng thái</option>
                 <option value="ACTIVE">Đang tạm vắng</option>
+                <option value="EXPIRED">Đã hết hạn</option>
                 <option value="RETURNED">Đã trở về</option>
                 <option value="ENDED">Đã kết thúc</option>
               </select>
@@ -1135,18 +1350,36 @@ export const TemporaryStaysPage: React.FC = () => {
                             </Badge>
                           </td>
                           <td className="py-3.5 px-4 text-right">
-                            {a.status === 'ACTIVE' && (
-                              <button
-                                onClick={() => {
-                                  setReturnTarget(a);
-                                  setReturnedDate(getTodayISO());
-                                }}
-                                className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-800 px-2.5 py-1 rounded-lg hover:bg-emerald-50 transition inline-flex items-center gap-1"
-                              >
-                                <Clock className="w-3 h-3" />
-                                <span>Báo về sớm</span>
-                              </button>
-                            )}
+                            <div className="flex items-center justify-end gap-1.5">
+                              {(a.status === 'ACTIVE' || a.status === 'EXPIRED') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditAbsTarget(a);
+                                    setEditAbsEndDate(a.end_date);
+                                    setEditAbsDestination(a.destination || '');
+                                    setEditAbsReason(a.reason || '');
+                                  }}
+                                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 px-2.5 py-1 rounded-lg hover:bg-blue-50 transition inline-flex items-center gap-1"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>Gia hạn / Sửa</span>
+                                </button>
+                              )}
+                              {a.status === 'ACTIVE' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReturnTarget(a);
+                                    setReturnedDate(getTodayISO());
+                                  }}
+                                  className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-800 px-2.5 py-1 rounded-lg hover:bg-emerald-50 transition inline-flex items-center gap-1"
+                                >
+                                  <Clock className="w-3 h-3" />
+                                  <span>Báo về sớm</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1214,7 +1447,7 @@ export const TemporaryStaysPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input
               label="Họ và tên người tạm trú"
               placeholder="Ví dụ: Trần Văn C"
@@ -1223,26 +1456,21 @@ export const TemporaryStaysPage: React.FC = () => {
               required
             />
             <Input
-              label="Số CCCD/CMND"
-              placeholder="9–12 chữ số"
-              value={stayCccd}
-              onChange={(e) => setStayCccd(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Input
               label="Ngày sinh"
               type="date"
+              max={getTodayISO()}
               value={stayDob}
               onChange={(e) => setStayDob(e.target.value)}
+              required
             />
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Giới tính</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Giới tính <span className="text-rose-500">*</span>
+              </label>
               <select
                 value={stayGender}
                 onChange={(e) => setStayGender(e.target.value)}
+                required
                 className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
                 <option value="NAM">Nam</option>
@@ -1250,6 +1478,31 @@ export const TemporaryStaysPage: React.FC = () => {
                 <option value="KHAC">Khác</option>
               </select>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              label="Số CCCD/CMND"
+              placeholder={
+                stayAge !== null && stayAge < 14
+                  ? 'Trẻ < 14 tuổi có thể để trống'
+                  : '9–12 chữ số'
+              }
+              value={stayCccd}
+              onChange={(e) => {
+                setStayCccd(e.target.value);
+                if (e.target.value.trim()) setStayNoCccdReason('');
+              }}
+              required={stayAge === null || stayAge >= 14}
+            />
+            <Input
+              label="Lý do chưa có CCCD (D-08)"
+              placeholder="Trẻ em dưới 14 tuổi..."
+              value={stayNoCccdReason}
+              onChange={(e) => setStayNoCccdReason(e.target.value)}
+              disabled={stayCccd.trim().length > 0}
+              required={stayAge !== null && stayAge < 14 && stayCccd.trim().length === 0}
+            />
             <Input
               label="Số điện thoại"
               placeholder="0912345678"
@@ -1377,6 +1630,7 @@ export const TemporaryStaysPage: React.FC = () => {
             placeholder="Địa phương, cơ quan công tác, trường học..."
             value={absDestination}
             onChange={(e) => setAbsDestination(e.target.value)}
+            required
           />
 
           <Input
@@ -1384,6 +1638,7 @@ export const TemporaryStaysPage: React.FC = () => {
             placeholder="Ví dụ: Đi công tác dài hạn, du học..."
             value={absReason}
             onChange={(e) => setAbsReason(e.target.value)}
+            required
           />
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
@@ -1422,6 +1677,122 @@ export const TemporaryStaysPage: React.FC = () => {
               </Button>
               <Button variant="success" type="submit" isLoading={submittingReturn}>
                 Xác nhận đã trở về
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Modal: Gia hạn / Sửa Tạm trú */}
+      {editStayTarget && (
+        <Modal
+          isOpen={true}
+          onClose={() => setEditStayTarget(null)}
+          title={`Gia hạn / Cập nhật tạm trú — ${editStayTarget.full_name}`}
+          description={`Bắt đầu từ ${editStayTarget.start_date}. Nếu hồ sơ đã hết hạn và gia hạn đến ngày >= hôm nay, hệ thống sẽ tự kích hoạt lại.`}
+        >
+          <form onSubmit={handleEditStay} className="space-y-4">
+            <Input
+              label="Ngày kết thúc mới"
+              type="date"
+              min={editStayTarget.start_date}
+              value={editStayEndDate}
+              onChange={(e) => setEditStayEndDate(e.target.value)}
+              required
+            />
+            <Input
+              label="Số điện thoại"
+              value={editStayPhone}
+              onChange={(e) => setEditStayPhone(e.target.value)}
+            />
+            <Input
+              label="Địa chỉ thường trú gốc"
+              value={editStayPermAddr}
+              onChange={(e) => setEditStayPermAddr(e.target.value)}
+              required
+            />
+            <Input
+              label="Ghi chú"
+              value={editStayNote}
+              onChange={(e) => setEditStayNote(e.target.value)}
+            />
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <Button variant="outline" type="button" onClick={() => setEditStayTarget(null)}>
+                Hủy
+              </Button>
+              <Button variant="primary" type="submit" isLoading={submittingEditStay}>
+                Lưu thay đổi
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Modal: Gia hạn / Sửa Tạm vắng */}
+      {editAbsTarget && (
+        <Modal
+          isOpen={true}
+          onClose={() => setEditAbsTarget(null)}
+          title={`Gia hạn / Cập nhật tạm vắng — ${editAbsTarget.resident_name || `Nhân khẩu #${editAbsTarget.resident_id}`}`}
+          description={`Bắt đầu từ ${editAbsTarget.start_date}. Ngày kết thúc mới phải lớn hơn hoặc bằng ngày bắt đầu.`}
+        >
+          <form onSubmit={handleEditAbsence} className="space-y-4">
+            <Input
+              label="Ngày dự kiến về mới"
+              type="date"
+              min={editAbsTarget.start_date}
+              value={editAbsEndDate}
+              onChange={(e) => setEditAbsEndDate(e.target.value)}
+              required
+            />
+            <Input
+              label="Nơi đến"
+              value={editAbsDestination}
+              onChange={(e) => setEditAbsDestination(e.target.value)}
+              required
+            />
+            <Input
+              label="Lý do tạm vắng"
+              value={editAbsReason}
+              onChange={(e) => setEditAbsReason(e.target.value)}
+              required
+            />
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <Button variant="outline" type="button" onClick={() => setEditAbsTarget(null)}>
+                Hủy
+              </Button>
+              <Button variant="primary" type="submit" isLoading={submittingEditAbs}>
+                Lưu thay đổi
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Modal: Gia hạn nhanh từ danh sách Cảnh báo hết hạn */}
+      {quickExtendItem && (
+        <Modal
+          isOpen={true}
+          onClose={() => setQuickExtendItem(null)}
+          title={`Gia hạn nhanh — ${quickExtendItem.full_name}`}
+          description={`Loại hồ sơ: ${
+            quickExtendItem.stay_type === 'TAM_TRU' ? 'Tạm trú' : 'Tạm vắng'
+          } • Hạn hiện tại: ${quickExtendItem.end_date}`}
+        >
+          <form onSubmit={handleQuickExtend} className="space-y-4">
+            <Input
+              label="Ngày hết hạn mới"
+              type="date"
+              value={quickExtendEndDate}
+              onChange={(e) => setQuickExtendEndDate(e.target.value)}
+              required
+            />
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <Button variant="outline" type="button" onClick={() => setQuickExtendItem(null)}>
+                Hủy
+              </Button>
+              <Button variant="primary" type="submit" isLoading={submittingQuickExtend}>
+                Xác nhận gia hạn
               </Button>
             </div>
           </form>
