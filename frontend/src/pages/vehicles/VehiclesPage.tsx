@@ -22,7 +22,7 @@ const PAGE_SIZE = 20;
 
 export const VehiclesPage: React.FC = () => {
   const { hasRole } = useAuth();
-  const isAdmin = hasRole('ADMIN');
+  const isBqt = hasRole('BQT');
   const { success, error: toastError } = useToast();
   const [searchParams] = useSearchParams();
 
@@ -141,17 +141,28 @@ export const VehiclesPage: React.FC = () => {
       toastError('Vui lòng chọn hộ gia đình sở hữu phương tiện.');
       return;
     }
+    const normalizedPlate = newPlateNumber.trim().toUpperCase();
+    if (newVehicleType !== 'BICYCLE' && !normalizedPlate) {
+      toastError('Xe máy và Ô tô bắt buộc phải nhập biển số xe.');
+      return;
+    }
     try {
       await ApiClient.createVehicle({
         household_id: Number(newHouseholdId),
-        plate_number: newPlateNumber.trim().toUpperCase(),
+        plate_number: normalizedPlate || null,
         vehicle_type: newVehicleType,
         brand: newBrand.trim() || undefined,
         color: newColor.trim() || undefined,
         registered_date: newRegisteredDate || undefined,
       });
-      success(`Đã đăng ký phương tiện biển số ${newPlateNumber.trim().toUpperCase()}!`);
+      success(
+        normalizedPlate
+          ? `Đã đăng ký phương tiện biển số ${normalizedPlate}!`
+          : 'Đã đăng ký xe đạp / xe điện (không biển số)!'
+      );
       setAddOpen(false);
+      setNewHouseholdId('');
+      setNewVehicleType('MOTORBIKE');
       setNewPlateNumber('');
       setNewBrand('');
       setNewColor('');
@@ -164,14 +175,21 @@ export const VehiclesPage: React.FC = () => {
   const handleEditVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editTarget) return;
+    const normalizedPlate = editPlateNumber.trim().toUpperCase();
+    if (editVehicleType !== 'BICYCLE' && !normalizedPlate) {
+      toastError('Xe máy và Ô tô bắt buộc phải nhập biển số xe.');
+      return;
+    }
     try {
       await ApiClient.updateVehicle(editTarget.id, {
-        plate_number: editPlateNumber.trim().toUpperCase(),
+        plate_number: normalizedPlate || null,
         vehicle_type: editVehicleType,
-        brand: editBrand.trim(),
-        color: editColor.trim(),
+        brand: editBrand.trim() || null,
+        color: editColor.trim() || null,
       });
-      success(`Đã cập nhật thông tin phương tiện ${editPlateNumber.trim().toUpperCase()}!`);
+      success(
+        `Đã cập nhật thông tin phương tiện ${normalizedPlate || 'Không biển số'}!`
+      );
       setEditOpen(false);
       setEditTarget(null);
       loadVehicles();
@@ -187,7 +205,9 @@ export const VehiclesPage: React.FC = () => {
       await ApiClient.unregisterVehicle(unregisterTarget.id, {
         unregistered_date: unregisterDate || undefined,
       });
-      success(`Đã hủy đăng ký gửi xe ${unregisterTarget.plate_number}.`);
+      success(
+        `Đã hủy đăng ký gửi xe ${unregisterTarget.plate_number || 'Không biển số'}.`
+      );
       setUnregisterTarget(null);
       loadVehicles();
     } catch (err: any) {
@@ -234,7 +254,7 @@ export const VehiclesPage: React.FC = () => {
           >
             Làm mới
           </Button>
-          {isAdmin && (
+          {isBqt && (
             <Button
               variant="primary"
               size="sm"
@@ -344,13 +364,13 @@ export const VehiclesPage: React.FC = () => {
                 <th className="py-3 px-4">Ngày đăng ký</th>
                 <th className="py-3 px-4">Ngày hủy</th>
                 <th className="py-3 px-4 text-center">Trạng thái</th>
-                {isAdmin && <th className="py-3 px-4 text-right">Thao tác</th>}
+                {isBqt && <th className="py-3 px-4 text-right">Thao tác</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {vehicles.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 8 : 7} className="py-8 text-center text-slate-400">
+                  <td colSpan={isBqt ? 8 : 7} className="py-8 text-center text-slate-400">
                     {loading ? 'Đang tải danh sách phương tiện...' : 'Không tìm thấy phương tiện phù hợp.'}
                   </td>
                 </tr>
@@ -360,7 +380,11 @@ export const VehiclesPage: React.FC = () => {
                   return (
                     <tr key={v.id} className="hover:bg-slate-50">
                       <td className="py-3.5 px-4 font-mono font-bold text-blue-700">
-                        {v.plate_number}
+                        {v.plate_number || (
+                          <span className="font-sans font-normal text-slate-400 italic">
+                            Không biển số
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 font-medium text-slate-800">
                         {getVehicleTypeLabel(v.vehicle_type)}
@@ -402,7 +426,7 @@ export const VehiclesPage: React.FC = () => {
                           {v.status === 'ACTIVE' ? 'Đang gửi' : 'Đã hủy'}
                         </Badge>
                       </td>
-                      {isAdmin && (
+                      {isBqt && (
                         <td className="py-3.5 px-4 text-right">
                           {v.status === 'ACTIVE' && (
                             <div className="flex items-center justify-end gap-1.5">
@@ -499,11 +523,19 @@ export const VehiclesPage: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <Input
-              label="Biển số xe"
-              placeholder="Ví dụ: 29A-123.45"
+              label={
+                newVehicleType === 'BICYCLE'
+                  ? 'Biển số xe (Không bắt buộc)'
+                  : 'Biển số xe'
+              }
+              placeholder={
+                newVehicleType === 'BICYCLE'
+                  ? 'Để trống nếu xe đạp không biển số'
+                  : 'Ví dụ: 29A-123.45'
+              }
               value={newPlateNumber}
               onChange={(e) => setNewPlateNumber(e.target.value.toUpperCase())}
-              required
+              required={newVehicleType !== 'BICYCLE'}
             />
 
             <div>
@@ -559,16 +591,23 @@ export const VehiclesPage: React.FC = () => {
       <Modal
         isOpen={editOpen}
         onClose={() => setEditOpen(false)}
-        title={`Cập nhật phương tiện ${editTarget?.plate_number || ''}`}
+        title={`Cập nhật phương tiện ${editTarget?.plate_number || 'Không biển số'}`}
         description="Chỉnh sửa biển số, loại phương tiện, hãng hoặc màu sắc."
       >
         <form onSubmit={handleEditVehicle} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <Input
-              label="Biển số xe"
+              label={
+                editVehicleType === 'BICYCLE'
+                  ? 'Biển số xe (Không bắt buộc)'
+                  : 'Biển số xe'
+              }
+              placeholder={
+                editVehicleType === 'BICYCLE' ? 'Không bắt buộc' : 'Ví dụ: 29A-123.45'
+              }
               value={editPlateNumber}
               onChange={(e) => setEditPlateNumber(e.target.value.toUpperCase())}
-              required
+              required={editVehicleType !== 'BICYCLE'}
             />
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -616,7 +655,7 @@ export const VehiclesPage: React.FC = () => {
           isOpen={true}
           onClose={() => setUnregisterTarget(null)}
           title="Hủy đăng ký gửi xe"
-          description={`Phương tiện ${unregisterTarget.plate_number} sẽ ngừng tính phí từ ngày hủy đăng ký.`}
+          description={`Phương tiện ${unregisterTarget.plate_number || 'Không biển số'} sẽ ngừng tính phí từ ngày hủy đăng ký.`}
         >
           <form onSubmit={handleUnregister} className="space-y-4">
             <Input

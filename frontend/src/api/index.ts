@@ -468,17 +468,6 @@ export class ApiClient {
     });
   }
 
-  /** @deprecated Legacy 2-step transfer signature retained temporarily until PR 2 updates ApartmentsPage */
-  static async transferApartment(
-    id: number,
-    payload: { new_household_id: number; effective_date: string; reason?: string }
-  ): Promise<Household> {
-    return this.request<Household>(`/households/${id}/transfer`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  }
-
   static async changeHead(
     id: number,
     payload: {

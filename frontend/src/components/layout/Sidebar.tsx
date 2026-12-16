@@ -73,6 +73,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           roles: ['BQT'],
         },
         {
+          name: 'Báo cáo Công an (DOC-03)',
+          path: '/police-report',
+          icon: FileText,
+          roles: ['BQT'],
+        },
+        {
           name: 'Phương tiện gửi xe',
           path: '/vehicles',
           icon: Car,

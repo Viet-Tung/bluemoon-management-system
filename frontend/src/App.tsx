@@ -12,6 +12,7 @@ import { FeeCatalogPage } from './pages/billing/FeeCatalogPage';
 import { FeeExemptionsPage } from './pages/billing/FeeExemptionsPage';
 import { BillingPage } from './pages/billing/BillingPage';
 import { TemporaryStaysPage } from './pages/residents/TemporaryStaysPage';
+import { PoliceReportPage } from './pages/residents/PoliceReportPage';
 import { ServiceProvidersPage } from './pages/billing/ServiceProvidersPage';
 import { CashierPage } from './pages/cashier/CashierPage';
 import { DonationsPage } from './pages/donations/DonationsPage';
@@ -135,6 +136,14 @@ export const AppContent: React.FC = () => {
           element={
             <RoleRoute roles={['BQT']}>
               <TemporaryStaysPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="police-report"
+          element={
+            <RoleRoute roles={['BQT']}>
+              <PoliceReportPage />
             </RoleRoute>
           }
         />
