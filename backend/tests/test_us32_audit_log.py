@@ -320,23 +320,9 @@ class TestAuditLogAuthenticationAndRBAC:
         data = res.json()
         assert data.get("code") == "FORBIDDEN"
 
-    def test_10_audit_logs_treasurer_returns_403(self, client, db_session):
+    def test_10_audit_logs_treasurer_returns_403(self, client, db_session, auth_headers_treasurer):
         """Role TREASURER (role_id=3) is forbidden from viewing audit logs (403 FORBIDDEN)."""
-        treasurer = User(
-            id=5,
-            username="treasurer_test",
-            password_hash="dummy_hash_treasurer",
-            full_name="Thủ Quỹ Test",
-            email="treasurer@bluemoon.local",
-            role_id=3,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(treasurer)
-        db_session.commit()
-
-        token = make_token(sub="5", username="treasurer_test", role="TREASURER")
-        res = client.get("/api/v1/audit-logs", headers=auth_headers(token))
+        res = client.get("/api/v1/audit-logs", headers=auth_headers_treasurer)
         assert res.status_code == 403
         data = res.json()
         assert data.get("code") == "FORBIDDEN"
@@ -352,7 +338,7 @@ class TestAuditLogAuthenticationAndRBAC:
     def test_12_audit_logs_inactive_user_returns_401_or_403(self, client, db_session):
         """Inactive user account (is_active=False) must be denied access."""
         inactive_admin = User(
-            id=7,
+            id=107,
             username="admin_inactive",
             password_hash="dummy_hash_inactive",
             full_name="Admin Inactive Test",
@@ -364,7 +350,7 @@ class TestAuditLogAuthenticationAndRBAC:
         db_session.add(inactive_admin)
         db_session.commit()
 
-        token = make_token(sub="7", username="admin_inactive", role="ADMIN")
+        token = make_token(sub="107", username="admin_inactive", role="ADMIN")
         res = client.get("/api/v1/audit-logs", headers=auth_headers(token))
         assert res.status_code in [401, 403]
         data = res.json()
@@ -373,7 +359,7 @@ class TestAuditLogAuthenticationAndRBAC:
     def test_13_audit_logs_admin_must_change_password_returns_403_password_change_required(self, client, db_session):
         """Admin with must_change_password=True must receive 403 PASSWORD_CHANGE_REQUIRED."""
         admin_must_change = User(
-            id=6,
+            id=106,
             username="admin_must_change",
             password_hash="dummy_hash_must_change",
             full_name="Admin Cần Đổi Mật Khẩu",
@@ -385,7 +371,7 @@ class TestAuditLogAuthenticationAndRBAC:
         db_session.add(admin_must_change)
         db_session.commit()
 
-        token = make_token(sub="6", username="admin_must_change", role="ADMIN", must_change_password=True)
+        token = make_token(sub="106", username="admin_must_change", role="ADMIN", must_change_password=True)
         res = client.get("/api/v1/audit-logs", headers=auth_headers(token))
         assert res.status_code == 403
         data = res.json()
@@ -897,6 +883,8 @@ class TestAuditLogSchemaAndIntegrity:
         expected_fields = {
             "id",
             "user_id",
+            "username",
+            "user_full_name",
             "action",
             "entity_type",
             "entity_id",

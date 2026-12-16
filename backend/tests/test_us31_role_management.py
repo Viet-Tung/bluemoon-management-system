@@ -353,7 +353,7 @@ def test_22_ac31_1_promoted_staff_immediately_accesses_admin_routes(client, auth
     headers_before = make_auth_headers(user.id, user.username, "ACCOUNTANT")
 
     # Trước khi thăng quyền: gọi endpoint admin-only bị 403 FORBIDDEN
-    res_before = client.get(f"{settings.API_V1_STR}/test/admin-only", headers=headers_before)
+    res_before = client.get(ROLES_URL, headers=headers_before)
     assert res_before.status_code == 403
 
     # Admin thực hiện thăng quyền lên ADMIN (role_id=1)
@@ -361,9 +361,9 @@ def test_22_ac31_1_promoted_staff_immediately_accesses_admin_routes(client, auth
     assert res_promote.status_code == 200
 
     # Ngay request tiếp theo: Token của user được thăng quyền lập tức được chấp thuận (200 OK)
-    res_after = client.get(f"{settings.API_V1_STR}/test/admin-only", headers=headers_before)
+    res_after = client.get(ROLES_URL, headers=headers_before)
     assert res_after.status_code == 200
-    assert res_after.json()["role"] == "ADMIN"
+    assert any(r["code"] == "ADMIN" for r in res_after.json())
 
 
 def test_23_ac31_1_demoted_staff_immediately_loses_admin_routes(client, auth_headers_admin, test_staff_users):
@@ -372,7 +372,7 @@ def test_23_ac31_1_demoted_staff_immediately_loses_admin_routes(client, auth_hea
     headers_admin = make_auth_headers(user.id, user.username, "ADMIN")
 
     # Trước khi giáng quyền: gọi endpoint admin-only thành công 200 OK
-    res_before = client.get(f"{settings.API_V1_STR}/test/admin-only", headers=headers_admin)
+    res_before = client.get(ROLES_URL, headers=headers_admin)
     assert res_before.status_code == 200
 
     # Admin thực hiện hạ quyền xuống ACCOUNTANT (role_id=2)
@@ -380,7 +380,7 @@ def test_23_ac31_1_demoted_staff_immediately_loses_admin_routes(client, auth_hea
     assert res_demote.status_code == 200
 
     # Ngay request tiếp theo: Token cũ lập tức bị chặn 403 FORBIDDEN do hệ thống nạp role trực tiếp từ CSDL
-    res_after = client.get(f"{settings.API_V1_STR}/test/admin-only", headers=headers_admin)
+    res_after = client.get(ROLES_URL, headers=headers_admin)
     assert res_after.status_code == 403
     assert res_after.json()["code"] == "FORBIDDEN"
 
@@ -484,51 +484,51 @@ def test_34_set_role_zero_role_id_returns_400(client, auth_headers_admin, test_s
 
 
 def test_35_prohibit_staff_accountant_to_resident_returns_400(client, auth_headers_admin, test_staff_users):
-    """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Kế toán (400 VALIDATION_ERROR)."""
+    """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Kế toán (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["accountant"]
     res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 4})
-    assert res.status_code == 400
-    assert res.json()["code"] == "VALIDATION_ERROR"
+    assert res.status_code == 409
+    assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
 
 def test_36_prohibit_staff_treasurer_to_resident_returns_400(client, auth_headers_admin, test_staff_users):
-    """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Thủ quỹ (400 VALIDATION_ERROR)."""
+    """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Thủ quỹ (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["treasurer"]
     res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 4})
-    assert res.status_code == 400
-    assert res.json()["code"] == "VALIDATION_ERROR"
+    assert res.status_code == 409
+    assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
 
 def test_37_prohibit_staff_secondary_admin_to_resident_returns_400(client, auth_headers_admin, test_staff_users):
-    """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Admin phụ (400 VALIDATION_ERROR)."""
+    """Ràng buộc cô lập: Không được gán vai trò RESIDENT cho tài khoản Admin phụ (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["secondary_admin"]
     res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 4})
-    assert res.status_code == 400
-    assert res.json()["code"] == "VALIDATION_ERROR"
+    assert res.status_code == 409
+    assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
 
 def test_38_prohibit_resident_to_admin_returns_400(client, auth_headers_admin, test_staff_users):
-    """Ràng buộc cô lập: Không được gán vai trò ADMIN cho tài khoản Cư dân (400 VALIDATION_ERROR)."""
+    """Ràng buộc cô lập: Không được gán vai trò ADMIN cho tài khoản Cư dân (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["resident"]
     res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 1})
-    assert res.status_code == 400
-    assert res.json()["code"] == "VALIDATION_ERROR"
+    assert res.status_code == 409
+    assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
 
 def test_39_prohibit_resident_to_accountant_returns_400(client, auth_headers_admin, test_staff_users):
-    """Ràng buộc cô lập: Không được gán vai trò ACCOUNTANT cho tài khoản Cư dân (400 VALIDATION_ERROR)."""
+    """Ràng buộc cô lập: Không được gán vai trò ACCOUNTANT cho tài khoản Cư dân (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["resident"]
     res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 2})
-    assert res.status_code == 400
-    assert res.json()["code"] == "VALIDATION_ERROR"
+    assert res.status_code == 409
+    assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
 
 def test_40_prohibit_resident_to_treasurer_returns_400(client, auth_headers_admin, test_staff_users):
-    """Ràng buộc cô lập: Không được gán vai trò TREASURER cho tài khoản Cư dân (400 VALIDATION_ERROR)."""
+    """Ràng buộc cô lập: Không được gán vai trò TREASURER cho tài khoản Cư dân (409 ROLE_TYPE_MISMATCH)."""
     user = test_staff_users["resident"]
     res = client.put(f"{USERS_URL}/{user.id}/role", headers=auth_headers_admin, json={"role_id": 3})
-    assert res.status_code == 400
-    assert res.json()["code"] == "VALIDATION_ERROR"
+    assert res.status_code == 409
+    assert res.json()["code"] == "ROLE_TYPE_MISMATCH"
 
 
 # =====================================================================

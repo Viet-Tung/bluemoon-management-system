@@ -2,14 +2,15 @@
 Unit & Integration Tests for US-44: Bảo mật & Phân quyền nền tảng (Foundation Security & RBAC).
 Black-Box Testing Specification:
 - AC-44.1: Mật khẩu bắt buộc được băm bằng bcrypt với salt rounds >= 12.
-- AC-44.2: Ngăn chặn IDOR (Insecure Direct Object References) khi cư dân truy cập hộ khác (trả về 404, không trả 403).
+- AC-44.2: Ngăn chặn IDOR (Insecure Direct Object References) khi cư dân truy cập hộ khác (trả về 403 FORBIDDEN + ghi Audit Log ACCESS_DENIED).
 - AC-29.1: Chính sách độ mạnh mật khẩu (>= 8 ký tự, có hoa, thường, số).
 - AC-31.1: RBAC Middleware kiểm soát quyền truy cập theo vai trò.
 - JWT Access Token: Mã hóa, giải mã, hết hạn, từ chối token rác/giả mạo.
 - Audit Log: Tự động ghi vết sự kiện ACCESS_DENIED.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
+from decimal import Decimal
 import pytest
 from sqlalchemy import select
 from app.core.config import settings
@@ -20,6 +21,8 @@ from app.core.security import (
     validate_password_strength,
     verify_password,
 )
+from app.models.billing import BillingPeriod, Invoice
+from app.models.property import Apartment, ApartmentOccupancy, Household
 from app.models.user import AuditLog
 
 
@@ -365,11 +368,13 @@ def test_jwt_decode_malformed_and_tampered_tokens(invalid_token):
     ("ACCOUNTANT", 2, 403),
     ("RESIDENT", 3, 403),
     ("RESIDENT", 4, 403),
+    ("BQT", 5, 403),
+    ("TREASURER", 6, 403),
 ])
 def test_rbac_guard_role_access_matrix(client, role_code, user_id, expected_status):
-    """Kiểm thử ma trận RBAC: Chỉ duy nhất ADMIN được truy cập /test/admin-only."""
+    """Kiểm thử ma trận RBAC: Chỉ duy nhất ADMIN được truy cập GET /api/v1/roles."""
     token = create_access_token({"sub": str(user_id), "username": f"user_{role_code}", "role": role_code})
-    response = client.get("/api/v1/test/admin-only", headers={"Authorization": f"Bearer {token}"})
+    response = client.get("/api/v1/roles", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == expected_status
     if expected_status == 403:
         assert response.json()["code"] == "FORBIDDEN"
@@ -385,7 +390,7 @@ def test_rbac_guard_role_access_matrix(client, role_code, user_id, expected_stat
 def test_rbac_guard_nonexistent_user_rejected(client, user_id, role_code):
     """Kiểm thử token chứa user ID không tồn tại trong database bị từ chối 401 UNAUTHENTICATED."""
     token = create_access_token({"sub": str(user_id), "username": f"user_{user_id}", "role": role_code})
-    response = client.get("/api/v1/test/admin-only", headers={"Authorization": f"Bearer {token}"})
+    response = client.get("/api/v1/roles", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
     assert response.json()["code"] == "UNAUTHENTICATED"
 
@@ -410,14 +415,14 @@ def test_rbac_guard_nonexistent_user_rejected(client, user_id, role_code):
 def test_rbac_guard_malformed_auth_headers(client, header_value):
     """Kiểm thử header Authorization chứa các giá trị sai chuẩn bị từ chối 401."""
     headers = {"Authorization": header_value} if header_value else {}
-    response = client.get("/api/v1/test/admin-only", headers=headers)
+    response = client.get("/api/v1/roles", headers=headers)
     assert response.status_code == 401
     assert response.json()["code"] == "UNAUTHENTICATED"
 
 
 def test_rbac_guard_audit_log_recorded_on_access_denied(client, auth_headers_resident_101, db_session):
     """Ghi nhận nhật ký ACCESS_DENIED vào audit_logs khi vi phạm quyền RBAC."""
-    res = client.get("/api/v1/test/admin-only", headers=auth_headers_resident_101)
+    res = client.get("/api/v1/roles", headers=auth_headers_resident_101)
     assert res.status_code == 403
 
     stmt = select(AuditLog).where(
@@ -434,70 +439,65 @@ def test_rbac_guard_audit_log_recorded_on_access_denied(client, auth_headers_res
 # 5. KIỂM THỬ TIÊU CHÍ AC-44.2: CHỐNG LỖ HỔNG IDOR TRUY CẬP CHÉO HỘ
 # =====================================================================
 
-@pytest.mark.parametrize("requested_household_id, expected_status, expected_code", [
-    (101, 200, None),          # Chính chủ hộ 101 -> Hợp lệ
-    (102, 404, "NOT_FOUND"),    # Hộ khác 102 -> 404 (chống IDOR)
-    (103, 404, "NOT_FOUND"),    # Hộ khác 103 -> 404
-    (0, 404, "NOT_FOUND"),      # Hộ ID = 0 -> 404
-    (-1, 404, "NOT_FOUND"),     # Hộ ID âm -> 404
-    (-999, 404, "NOT_FOUND"),   # Hộ ID âm lớn -> 404
-    (999999, 404, "NOT_FOUND"), # Hộ cực lớn không tồn tại -> 404
-    (1, 404, "NOT_FOUND"),      # Hộ 1 -> 404
-    (200, 404, "NOT_FOUND"),    # Hộ 200 -> 404
-    (100, 404, "NOT_FOUND"),    # Hộ 100 -> 404
-])
-def test_ac44_2_idor_defense_matrix_resident_101(
-    client,
-    auth_headers_resident_101,
-    requested_household_id,
-    expected_status,
-    expected_code
-):
-    """Kiểm thử toàn diện chống rò rỉ IDOR cho cư dân hộ 101: Luôn trả 404 cho các hộ không phải của mình."""
-    response = client.get(
-        f"/api/v1/test/households/{requested_household_id}",
-        headers=auth_headers_resident_101
+def _seed_two_households_and_invoices(db_session):
+    apt1 = Apartment(code="SEC-101", address="101 BlueMoon", floor=1, area_m2=Decimal("80"), status="ACTIVE")
+    apt2 = Apartment(code="SEC-102", address="102 BlueMoon", floor=1, area_m2=Decimal("75"), status="ACTIVE")
+    hh1 = Household(id=101, household_code="HH-SEC-101", contact_phone="0901000101", status="ACTIVE")
+    hh2 = Household(id=102, household_code="HH-SEC-102", contact_phone="0901000102", status="ACTIVE")
+    db_session.add_all([apt1, apt2, hh1, hh2])
+    db_session.flush()
+    db_session.add_all([
+        ApartmentOccupancy(apartment_id=apt1.id, household_id=hh1.id, start_date=date(2025, 1, 1)),
+        ApartmentOccupancy(apartment_id=apt2.id, household_id=hh2.id, start_date=date(2025, 1, 1)),
+    ])
+    bp = BillingPeriod(period_month=date(2026, 6, 1), name="Kỳ 06/2026", cycle="MONTHLY", due_date=date(2026, 6, 15), status="OPEN")
+    db_session.add(bp)
+    db_session.flush()
+    inv1 = Invoice(id=1001, billing_period_id=bp.id, household_id=101, apartment_id=apt1.id, apartment_area=Decimal("80"), fee_amount=Decimal("500000"), total_due=Decimal("500000"), status="UNPAID")
+    inv2 = Invoice(id=1002, billing_period_id=bp.id, household_id=102, apartment_id=apt2.id, apartment_area=Decimal("75"), fee_amount=Decimal("400000"), total_due=Decimal("400000"), status="UNPAID")
+    db_session.add_all([inv1, inv2])
+    db_session.commit()
+
+
+def test_ac44_2_idor_defense_matrix_resident_101(client, db_session, auth_headers_resident_101):
+    """Kiểm thử toàn diện chống rò rỉ IDOR cho cư dân hộ 101: trả 403 FORBIDDEN khi truy cập hộ 102 và ghi log."""
+    _seed_two_households_and_invoices(db_session)
+    assert client.get("/api/v1/portal/invoices/1001", headers=auth_headers_resident_101).status_code == 200
+
+    res_cross = client.get("/api/v1/portal/invoices/1002", headers=auth_headers_resident_101)
+    assert res_cross.status_code == 403
+    assert res_cross.json()["code"] == "FORBIDDEN"
+
+    log = db_session.scalar(
+        select(AuditLog).where(AuditLog.action == "ACCESS_DENIED", AuditLog.entity_type == "INVOICE", AuditLog.entity_id == "1002")
     )
-    assert response.status_code == expected_status
-    if expected_code:
-        assert response.json()["code"] == expected_code
+    assert log is not None
+
+    assert client.get("/api/v1/portal/invoices/999999", headers=auth_headers_resident_101).status_code == 404
 
 
-@pytest.mark.parametrize("requested_household_id, expected_status, expected_code", [
-    (102, 200, None),          # Chính chủ hộ 102 -> Hợp lệ
-    (101, 404, "NOT_FOUND"),    # Hộ khác 101 -> 404
-    (103, 404, "NOT_FOUND"),    # Hộ khác 103 -> 404
-    (0, 404, "NOT_FOUND"),      # Hộ ID = 0 -> 404
-    (999999, 404, "NOT_FOUND"), # Hộ không tồn tại -> 404
-])
-def test_ac44_2_idor_defense_matrix_resident_102(
-    client,
-    auth_headers_resident_102,
-    requested_household_id,
-    expected_status,
-    expected_code
-):
-    """Kiểm thử toàn diện chống rò rỉ IDOR cho cư dân hộ 102: Chỉ được xem hộ 102."""
-    response = client.get(
-        f"/api/v1/test/households/{requested_household_id}",
-        headers=auth_headers_resident_102
-    )
-    assert response.status_code == expected_status
-    if expected_code:
-        assert response.json()["code"] == expected_code
+def test_ac44_2_idor_defense_matrix_resident_102(client, db_session, auth_headers_resident_102):
+    """Kiểm thử toàn diện chống rò rỉ IDOR cho cư dân hộ 102: chỉ được xem hộ 102."""
+    _seed_two_households_and_invoices(db_session)
+    assert client.get("/api/v1/portal/invoices/1002", headers=auth_headers_resident_102).status_code == 200
+    res_cross = client.get("/api/v1/portal/invoices/1001", headers=auth_headers_resident_102)
+    assert res_cross.status_code == 403
+    assert res_cross.json()["code"] == "FORBIDDEN"
+    assert client.get("/api/v1/portal/invoices/999999", headers=auth_headers_resident_102).status_code == 404
 
 
-@pytest.mark.parametrize("household_id", [101, 102, 103, 200, 999])
-def test_admin_bypass_household_restriction(client, auth_headers_admin, household_id):
-    """Admin được phép xem thông tin bất kỳ hộ nào mà không bị áp dụng giới hạn IDOR."""
-    res = client.get(f"/api/v1/test/households/{household_id}", headers=auth_headers_admin)
-    assert res.status_code == 200
+@pytest.mark.parametrize("household_id", [101, 102])
+def test_bqt_and_accountant_can_access_all_households(client, db_session, auth_headers_bqt, auth_headers_accountant, household_id):
+    """BQT và Kế toán được phép tra cứu thông tin hộ qua endpoint nội bộ mà không bị giới hạn IDOR cư dân."""
+    _seed_two_households_and_invoices(db_session)
+    assert client.get(f"/api/v1/households/{household_id}", headers=auth_headers_bqt).status_code == 200
+    assert client.get(f"/api/v1/households/{household_id}", headers=auth_headers_accountant).status_code == 200
 
 
-@pytest.mark.parametrize("household_id", [101, 102, 0, 999, -1])
-def test_idor_unauthenticated_requests(client, household_id):
-    """Yêu cầu truy cập tài nguyên hộ gia đình khi chưa đăng nhập bị từ chối 401 UNAUTHENTICATED."""
-    res = client.get(f"/api/v1/test/households/{household_id}")
+@pytest.mark.parametrize("invoice_id", [1001, 1002, 999])
+def test_idor_unauthenticated_requests(client, invoice_id):
+    """Yêu cầu truy cập tài nguyên khi chưa đăng nhập bị từ chối 401 UNAUTHENTICATED."""
+    res = client.get(f"/api/v1/portal/invoices/{invoice_id}")
     assert res.status_code == 401
     assert res.json()["code"] == "UNAUTHENTICATED"
 

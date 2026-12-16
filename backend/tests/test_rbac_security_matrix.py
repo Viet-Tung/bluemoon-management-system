@@ -54,7 +54,7 @@ _MIN_JSON_BODIES = {
         "discount_value": 50, "reason": "Hộ nghèo", "decision_no": "QD-01", "valid_from": "2030-01-01",
     },
     ("post", "/fee-exemptions/{id}/revoke"): {"reason": "Hết hiệu lực"},
-    ("post", "/fee-types"): {"code": "FT_RBAC", "name": "Phí RBAC", "fee_group": "MANAGEMENT", "calc_method": "FIXED", "unit_label": "tháng"},
+    ("post", "/fee-types"): {"code": "FT_RBAC", "name": "Phí RBAC", "fee_group": "MANAGEMENT", "calc_method": "PER_HOUSEHOLD", "unit_label": "tháng"},
     ("patch", "/fee-types/{id}"): {"description": "update"},
     ("post", "/fee-types/{id}/rates"): {"effective_from": "2030-01-01", "unit_price": 10000},
     ("post", "/households"): {

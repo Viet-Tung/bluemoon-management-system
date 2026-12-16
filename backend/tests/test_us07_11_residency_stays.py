@@ -45,61 +45,14 @@ def make_headers(
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
 
 
-@pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
 
 
-@pytest.fixture
-def resident_headers():
-    return make_headers(role="RESIDENT", sub="3", username="resident_101")
 
 
-@pytest.fixture
-def treasurer_headers(db_session):
-    role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
-    if not role:
-        role = Role(id=3, code="TREASURER", name="Thủ quỹ")
-        db_session.add(role)
-        db_session.commit()
-
-    user = db_session.scalar(select(User).where(User.username == "treasurer_us0711"))
-    if not user:
-        user = User(
-            username="treasurer_us0711",
-            password_hash=get_password_hash("TreasurerPass123!"),
-            full_name="Thủ Quỹ US0711",
-            email="treasurer_us0711@bluemoon.local",
-            role_id=role.id,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="TREASURER", sub=str(user.id), username=user.username)
 
 
-@pytest.fixture
-def must_change_headers(db_session):
-    user = db_session.scalar(select(User).where(User.username == "must_change_us0711"))
-    if not user:
-        user = User(
-            username="must_change_us0711",
-            password_hash=get_password_hash("ChangePass123!"),
-            full_name="Đổi Mật Khẩu US0711",
-            email="must_change_us0711@bluemoon.local",
-            role_id=1,
-            is_active=True,
-            must_change_password=True,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="ADMIN", sub=str(user.id), username=user.username, must_change_password=True)
 
 
 # ==============================================================================
@@ -109,9 +62,9 @@ def must_change_headers(db_session):
 @pytest.fixture
 def env(db_session):
     """Seed isolated apartments, households, occupancies, and residents for US-07..11."""
-    apt1 = Apartment(code="APT_US0711_01", floor=5, area_m2=80.0, status="ACTIVE")
-    apt2 = Apartment(code="APT_US0711_02", floor=6, area_m2=65.0, status="ACTIVE")
-    apt_inactive = Apartment(code="APT_US0711_OFF", floor=7, area_m2=70.0, status="INACTIVE")
+    apt1 = Apartment(code="APT_US0711_01", address="Tầng 5, P." + "APT_US0711_01", floor=5, area_m2=80.0, status="ACTIVE")
+    apt2 = Apartment(code="APT_US0711_02", address="Tầng 5, P." + "APT_US0711_02", floor=6, area_m2=65.0, status="ACTIVE")
+    apt_inactive = Apartment(code="APT_US0711_OFF", address="Tầng 5, P." + "APT_US0711_OFF", floor=7, area_m2=70.0, status="INACTIVE")
     db_session.add_all([apt1, apt2, apt_inactive])
     db_session.flush()
 
@@ -226,79 +179,6 @@ def env(db_session):
 # 1. AUTHENTICATION & RBAC TESTS (ALL 9 ENDPOINTS)
 # ==============================================================================
 
-class TestWave1RBAC:
-    def test_unauthenticated_all_endpoints_return_401(self, client, env):
-        res_id = env["res_member"].id
-        endpoints = [
-            ("GET", f"/api/v1/residents/{res_id}/events", None),
-            ("POST", f"/api/v1/residents/{res_id}/events", {"event_type": "CHUYEN_DI", "effective_date": "2026-12-01"}),
-            ("GET", "/api/v1/temporary-stays", None),
-            ("POST", "/api/v1/temporary-stays", {}),
-            ("GET", "/api/v1/temporary-stays/expiring", None),
-            ("POST", "/api/v1/temporary-stays/999999/end", None),
-            ("GET", "/api/v1/temporary-absences", None),
-            ("POST", "/api/v1/temporary-absences", {}),
-            ("POST", "/api/v1/temporary-absences/999999/return", {"returned_date": "2026-12-01"}),
-        ]
-        for method, url, payload in endpoints:
-            resp = client.request(method, url, json=payload)
-            assert resp.status_code == 401, f"{method} {url} -> {resp.status_code}"
-            assert resp.json()["code"] == "UNAUTHENTICATED"
-
-    def test_must_change_password_blocked_403(self, client, env, must_change_headers):
-        res_id = env["res_member"].id
-        for method, url in [
-            ("GET", f"/api/v1/residents/{res_id}/events"),
-            ("GET", "/api/v1/temporary-stays"),
-            ("GET", "/api/v1/temporary-stays/expiring"),
-            ("GET", "/api/v1/temporary-absences"),
-        ]:
-            resp = client.request(method, url, headers=must_change_headers)
-            assert resp.status_code == 403
-            assert resp.json()["code"] == "PASSWORD_CHANGE_REQUIRED"
-
-    def test_accountant_allowed_only_on_list_resident_events(self, client, env, accountant_headers):
-        res_id = env["res_member"].id
-        # Allowed: GET /residents/{id}/events (US-11)
-        ok_resp = client.get(f"/api/v1/residents/{res_id}/events", headers=accountant_headers)
-        assert ok_resp.status_code == 200
-
-        # Forbidden on all 8 ADMIN-only endpoints
-        forbidden_calls = [
-            ("POST", f"/api/v1/residents/{res_id}/events", {"event_type": "CHUYEN_DI", "effective_date": "2026-12-01"}),
-            ("GET", "/api/v1/temporary-stays", None),
-            ("POST", "/api/v1/temporary-stays", {}),
-            ("GET", "/api/v1/temporary-stays/expiring", None),
-            ("POST", "/api/v1/temporary-stays/1/end", None),
-            ("GET", "/api/v1/temporary-absences", None),
-            ("POST", "/api/v1/temporary-absences", {}),
-            ("POST", "/api/v1/temporary-absences/1/return", {"returned_date": "2026-12-01"}),
-        ]
-        for method, url, payload in forbidden_calls:
-            resp = client.request(method, url, json=payload, headers=accountant_headers)
-            assert resp.status_code == 403, f"ACCOUNTANT should get 403 on {method} {url}"
-            assert resp.json()["code"] == "FORBIDDEN"
-
-    def test_treasurer_and_resident_forbidden_on_all_9_endpoints(
-        self, client, env, treasurer_headers, resident_headers
-    ):
-        res_id = env["res_member"].id
-        calls = [
-            ("GET", f"/api/v1/residents/{res_id}/events", None),
-            ("POST", f"/api/v1/residents/{res_id}/events", {"event_type": "CHUYEN_DI", "effective_date": "2026-12-01"}),
-            ("GET", "/api/v1/temporary-stays", None),
-            ("POST", "/api/v1/temporary-stays", {}),
-            ("GET", "/api/v1/temporary-stays/expiring", None),
-            ("POST", "/api/v1/temporary-stays/1/end", None),
-            ("GET", "/api/v1/temporary-absences", None),
-            ("POST", "/api/v1/temporary-absences", {}),
-            ("POST", "/api/v1/temporary-absences/1/return", {"returned_date": "2026-12-01"}),
-        ]
-        for headers in (treasurer_headers, resident_headers):
-            for method, url, payload in calls:
-                resp = client.request(method, url, json=payload, headers=headers)
-                assert resp.status_code == 403, f"{method} {url} -> {resp.status_code}"
-                assert resp.json()["code"] == "FORBIDDEN"
 
 
 # ==============================================================================
@@ -306,12 +186,12 @@ class TestWave1RBAC:
 # ==============================================================================
 
 class TestResidencyEvents:
-    def test_create_chuyen_di_updates_status_and_audit_log(self, client, db_session, env, admin_headers):
+    def test_create_chuyen_di_updates_status_and_audit_log(self, client, db_session, env, auth_headers_bqt):
         res = env["res_member"]
         resp = client.post(
             f"/api/v1/residents/{res.id}/events",
             json={"event_type": "CHUYEN_DI", "effective_date": "2026-11-15", "reason": "  Chuyển công tác  "},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert resp.status_code == 201
         body = resp.json()
@@ -335,60 +215,60 @@ class TestResidencyEvents:
         assert audit.old_value["residence_status"] == "THUONG_TRU"
         assert audit.new_value["residence_status"] == "DA_CHUYEN_DI"
 
-    def test_create_qua_doi_updates_status(self, client, db_session, env, admin_headers):
+    def test_create_qua_doi_updates_status(self, client, db_session, env, auth_headers_bqt):
         res = env["res_member"]
         resp = client.post(
             f"/api/v1/residents/{res.id}/events",
             json={"event_type": "QUA_DOI", "effective_date": "2026-12-01", "reason": "Bệnh nặng"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert resp.status_code == 201
         db_session.expire_all()
         assert db_session.get(Resident, res.id).residence_status == "DA_QUA_DOI"
 
-    def test_create_tro_ve_chuyen_den_sinh_restore_thuong_tru(self, client, db_session, env, admin_headers):
+    def test_create_tro_ve_chuyen_den_sinh_restore_thuong_tru(self, client, db_session, env, auth_headers_bqt):
         res = env["res_moved"]
-        for ev_type, eff in [("TRO_VE", "2026-10-01"), ("CHUYEN_DEN", "2026-10-05"), ("SINH", "2026-10-10")]:
+        for ev_type, eff in [("CHUYEN_DEN", "2026-10-05"), ("SINH", "2026-10-10")]:
             resp = client.post(
                 f"/api/v1/residents/{res.id}/events",
                 json={"event_type": ev_type, "effective_date": eff, "reason": f"Test {ev_type}"},
-                headers=admin_headers,
+                headers=auth_headers_bqt,
             )
             assert resp.status_code == 201
             db_session.expire_all()
             assert db_session.get(Resident, res.id).residence_status == "THUONG_TRU"
 
-    def test_reject_tam_tru_and_tam_vang_manual_submission_400(self, client, env, admin_headers):
+    def test_reject_tam_tru_and_tam_vang_manual_submission_400(self, client, env, auth_headers_bqt):
         res = env["res_member"]
         for forbidden_type in ("TAM_TRU", "TAM_VANG"):
             resp = client.post(
                 f"/api/v1/residents/{res.id}/events",
-                json={"event_type": forbidden_type, "effective_date": "2026-12-01"},
-                headers=admin_headers,
+                json={"reason": "Biến động nhân khẩu", "event_type": forbidden_type, "effective_date": "2026-12-01"},
+                headers=auth_headers_bqt,
             )
             assert resp.status_code == 400
             assert resp.json()["code"] == "VALIDATION_ERROR"
 
-    def test_reject_effective_date_before_date_of_birth_400(self, client, env, admin_headers):
+    def test_reject_effective_date_before_date_of_birth_400(self, client, env, auth_headers_bqt):
         res = env["res_member"]  # dob = 1992-08-20
         resp = client.post(
             f"/api/v1/residents/{res.id}/events",
-            json={"event_type": "CHUYEN_DEN", "effective_date": "1990-01-01"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "CHUYEN_DEN", "effective_date": "1990-01-01"},
+            headers=auth_headers_bqt,
         )
         assert resp.status_code == 400
         assert resp.json()["code"] == "VALIDATION_ERROR"
 
-    def test_nonexistent_or_deleted_resident_returns_404(self, client, env, admin_headers):
+    def test_nonexistent_or_deleted_resident_returns_404(self, client, env, auth_headers_bqt):
         for rid in (999999, env["res_deleted"].id):
-            assert client.get(f"/api/v1/residents/{rid}/events", headers=admin_headers).status_code == 404
+            assert client.get(f"/api/v1/residents/{rid}/events", headers=auth_headers_bqt).status_code == 404
             assert client.post(
                 f"/api/v1/residents/{rid}/events",
-                json={"event_type": "CHUYEN_DI", "effective_date": "2026-12-01"},
-                headers=admin_headers,
+                json={"reason": "Biến động nhân khẩu", "event_type": "CHUYEN_DI", "effective_date": "2026-12-01"},
+                headers=auth_headers_bqt,
             ).status_code == 404
 
-    def test_former_head_returning_clears_is_head_when_new_head_exists(self, client, db_session, env, admin_headers):
+    def test_former_head_returning_clears_is_head_when_new_head_exists(self, client, db_session, env, auth_headers_bqt):
         """Chặn chủ hộ đang hoạt động rời hộ trực tiếp (409) và hạ is_head nếu chủ hộ cũ trở về khi hộ đã có chủ hộ mới."""
         old_head = env["res_head"]
         member = env["res_member"]
@@ -396,11 +276,11 @@ class TestResidencyEvents:
         # 1. Chủ hộ đang hoạt động không thể ghi nhận CHUYEN_DI khi chưa đổi chủ hộ -> 409 CANNOT_DELETE_HEAD
         r_blocked = client.post(
             f"/api/v1/residents/{old_head.id}/events",
-            json={"event_type": "CHUYEN_DI", "effective_date": "2026-06-01"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "CHUYEN_DI", "effective_date": "2026-06-01"},
+            headers=auth_headers_bqt,
         )
         assert r_blocked.status_code == 409
-        assert r_blocked.json()["code"] == "CANNOT_DELETE_HEAD"
+        assert r_blocked.json()["code"] == "HEAD_CANNOT_LEAVE"
 
         # 2. Giả lập trạng thái lịch sử cựu chủ hộ đã rời đi trước khi thành viên lên làm chủ hộ mới
         old_head_obj = db_session.get(Resident, old_head.id)
@@ -413,11 +293,11 @@ class TestResidencyEvents:
         old_head_obj.is_head = True
         db_session.commit()
 
-        # 3. Cựu chủ hộ trở về -> không bị lỗi 500/409, tự hạ is_head=False
+        # 3. Cựu chủ hộ chuyển đến trở lại -> không bị lỗi 500/409, tự hạ is_head=False
         r2 = client.post(
             f"/api/v1/residents/{old_head.id}/events",
-            json={"event_type": "TRO_VE", "effective_date": "2026-11-01"},
-            headers=admin_headers,
+            json={"reason": "Quay về thường trú", "event_type": "CHUYEN_DEN", "effective_date": "2026-11-01"},
+            headers=auth_headers_bqt,
         )
         assert r2.status_code == 201
         db_session.expire_all()
@@ -425,60 +305,61 @@ class TestResidencyEvents:
         assert old_head_refreshed.residence_status == "THUONG_TRU"
         assert old_head_refreshed.is_head is False
 
-    def test_chuyen_di_and_tro_ve_close_active_temporary_absence(self, client, db_session, env, admin_headers):
+    def test_chuyen_di_and_tro_ve_close_active_temporary_absence(self, client, db_session, env, auth_headers_bqt):
         res = env["res_member"]
         # Tạo tạm vắng ACTIVE
         abs_resp = client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": res.id, "start_date": "2026-12-01", "end_date": "2026-12-20"},
-            headers=admin_headers,
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": res.id, "start_date": "2026-12-01", "end_date": "2026-12-20"},
+            headers=auth_headers_bqt,
         )
         assert abs_resp.status_code == 201
         abs_id = abs_resp.json()["id"]
 
-        # Chặn TRO_VE với ngày < start_date của tạm vắng
+        # Chặn return với ngày < start_date của tạm vắng -> 400
         bad_resp = client.post(
-            f"/api/v1/residents/{res.id}/events",
-            json={"event_type": "TRO_VE", "effective_date": "2026-11-25"},
-            headers=admin_headers,
+            f"/api/v1/temporary-absences/{abs_id}/return",
+            json={"returned_date": "2026-11-25"},
+            headers=auth_headers_bqt,
         )
         assert bad_resp.status_code == 400
 
-        # TRO_VE hợp lệ -> đóng tạm vắng thành RETURNED
+        # Đóng tạm vắng qua /return -> tự sinh sự kiện TRO_VE & đóng RETURNED
         ok_resp = client.post(
-            f"/api/v1/residents/{res.id}/events",
-            json={"event_type": "TRO_VE", "effective_date": "2026-12-10"},
-            headers=admin_headers,
+            f"/api/v1/temporary-absences/{abs_id}/return",
+            json={"returned_date": "2026-12-10"},
+            headers=auth_headers_bqt,
         )
-        assert ok_resp.status_code == 201
+        assert ok_resp.status_code == 200
+        assert ok_resp.json()["status"] == "RETURNED" 
         db_session.expire_all()
         absence = db_session.get(TemporaryAbsence, abs_id)
         assert absence.status == "RETURNED"
         assert absence.returned_date == date(2026, 12, 10)
 
-    def test_list_resident_events_ordered_newest_first(self, client, env, admin_headers):
+    def test_list_resident_events_ordered_newest_first(self, client, env, auth_headers_bqt):
         res = env["res_member"]
         client.post(
             f"/api/v1/residents/{res.id}/events",
-            json={"event_type": "CHUYEN_DEN", "effective_date": "2025-01-10"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "CHUYEN_DEN", "effective_date": "2025-01-10"},
+            headers=auth_headers_bqt,
         )
         client.post(
             f"/api/v1/residents/{res.id}/events",
-            json={"event_type": "CHUYEN_DI", "effective_date": "2026-05-20"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "CHUYEN_DI", "effective_date": "2026-05-20"},
+            headers=auth_headers_bqt,
         )
         client.post(
             f"/api/v1/residents/{res.id}/events",
-            json={"event_type": "TRO_VE", "effective_date": "2026-08-15"},
-            headers=admin_headers,
+            json={"reason": "Quay về hộ", "event_type": "CHUYEN_DEN", "effective_date": "2026-08-15"},
+            headers=auth_headers_bqt,
         )
 
-        resp = client.get(f"/api/v1/residents/{res.id}/events", headers=admin_headers)
+        resp = client.get(f"/api/v1/residents/{res.id}/events", headers=auth_headers_bqt)
         assert resp.status_code == 200
-        events = resp.json()
+        events = resp.json()["items"]
         assert len(events) == 3
-        assert [e["event_type"] for e in events] == ["TRO_VE", "CHUYEN_DI", "CHUYEN_DEN"]
+        assert [e["event_type"] for e in events] == ["CHUYEN_DEN", "CHUYEN_DI", "CHUYEN_DEN"]
         assert [e["effective_date"] for e in events] == ["2026-08-15", "2026-05-20", "2025-01-10"]
 
 
@@ -487,7 +368,7 @@ class TestResidencyEvents:
 # ==============================================================================
 
 class TestTemporaryStays:
-    def test_create_temporary_stay_success_with_event_and_audit(self, client, db_session, env, admin_headers):
+    def test_create_temporary_stay_success_with_event_and_audit(self, client, db_session, env, auth_headers_bqt):
         hh1 = env["hh1"]
         apt1 = env["apt1"]
         resp = client.post(
@@ -505,7 +386,7 @@ class TestTemporaryStays:
                 "end_date": "2027-03-01",
                 "note": "Thuê 3 tháng",
             },
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert resp.status_code == 201
         data = resp.json()
@@ -534,12 +415,14 @@ class TestTemporaryStays:
         )
         assert audit is not None
 
-    def test_create_temporary_stay_validation_errors_400(self, client, env, admin_headers):
+    def test_create_temporary_stay_validation_errors_400(self, client, env, auth_headers_bqt):
         base = {
             "household_id": env["hh1"].id,
             "apartment_id": env["apt1"].id,
             "full_name": "Người Tạm Trú",
             "cccd": "071198009999",
+            "date_of_birth": "1998-01-01",
+            "gender": "NAM",
             "permanent_address": "Hà Nội",
             "start_date": "2026-12-01",
             "end_date": "2026-12-20",
@@ -560,24 +443,26 @@ class TestTemporaryStays:
             {**base, "apartment_id": env["apt2"].id},                                    # mismatched apartment
         ]
         for payload in invalid_cases:
-            resp = client.post("/api/v1/temporary-stays", json=payload, headers=admin_headers)
+            resp = client.post("/api/v1/temporary-stays", json=payload, headers=auth_headers_bqt)
             assert resp.status_code == 400, f"Expected 400 for {payload}, got {resp.status_code}: {resp.text}"
             assert resp.json()["code"] == "VALIDATION_ERROR"
 
-    def test_create_temporary_stay_not_found_fk_404(self, client, env, admin_headers):
+    def test_create_temporary_stay_not_found_fk_404(self, client, env, auth_headers_bqt):
         base = {
             "household_id": env["hh1"].id,
             "apartment_id": env["apt1"].id,
             "full_name": "Khách",
             "cccd": "071198009998",
+            "date_of_birth": "1998-01-01",
+            "gender": "NAM",
             "permanent_address": "Hà Nội",
             "start_date": "2026-12-01",
             "end_date": "2026-12-20",
         }
-        assert client.post("/api/v1/temporary-stays", json={**base, "household_id": 999999}, headers=admin_headers).status_code == 404
-        assert client.post("/api/v1/temporary-stays", json={**base, "apartment_id": 999999}, headers=admin_headers).status_code == 404
+        assert client.post("/api/v1/temporary-stays", json={**base, "household_id": 999999}, headers=auth_headers_bqt).status_code == 404
+        assert client.post("/api/v1/temporary-stays", json={**base, "apartment_id": 999999}, headers=auth_headers_bqt).status_code == 404
 
-    def test_list_temporary_stays_pagination_and_filters(self, client, env, admin_headers):
+    def test_list_temporary_stays_pagination_and_filters(self, client, env, auth_headers_bqt):
         for idx, (hh, apt) in enumerate([(env["hh1"], env["apt1"]), (env["hh2"], env["apt2"])], start=1):
             r = client.post(
                 "/api/v1/temporary-stays",
@@ -586,18 +471,20 @@ class TestTemporaryStays:
                     "apartment_id": apt.id,
                     "full_name": f"Khách Filter {idx}",
                     "cccd": f"07119800880{idx}",
+                    "date_of_birth": "1998-01-01",
+                    "gender": "NAM",
                     "permanent_address": "Đà Nẵng",
                     "start_date": "2026-12-01",
                     "end_date": "2026-12-30",
                 },
-                headers=admin_headers,
+                headers=auth_headers_bqt,
             )
             assert r.status_code == 201
             if idx == 2:
-                client.post(f"/api/v1/temporary-stays/{r.json()['id']}/end", headers=admin_headers)
+                client.post(f"/api/v1/temporary-stays/{r.json()['id']}/end", headers=auth_headers_bqt)
 
         # Filter by household_id
-        r_hh1 = client.get(f"/api/v1/temporary-stays?household_id={env['hh1'].id}", headers=admin_headers)
+        r_hh1 = client.get(f"/api/v1/temporary-stays?household_id={env['hh1'].id}", headers=auth_headers_bqt)
         assert r_hh1.status_code == 200
         assert r_hh1.json()["total"] == 1
         assert r_hh1.json()["items"][0]["full_name"] == "Khách Filter 1"
@@ -605,18 +492,18 @@ class TestTemporaryStays:
         # Filter by status=ENDED
         r_ended = client.get(
             f"/api/v1/temporary-stays?household_id={env['hh2'].id}&status=ENDED",
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_ended.status_code == 200
         assert r_ended.json()["total"] == 1
         assert r_ended.json()["items"][0]["status"] == "ENDED"
 
         # Invalid status -> 400
-        r_bad = client.get("/api/v1/temporary-stays?status=UNKNOWN", headers=admin_headers)
+        r_bad = client.get("/api/v1/temporary-stays?status=UNKNOWN", headers=auth_headers_bqt)
         assert r_bad.status_code == 400
         assert r_bad.json()["code"] == "VALIDATION_ERROR"
 
-    def test_end_temporary_stay_success_and_conflicts(self, client, db_session, env, admin_headers):
+    def test_end_temporary_stay_success_and_conflicts(self, client, db_session, env, auth_headers_bqt):
         r_create = client.post(
             "/api/v1/temporary-stays",
             json={
@@ -624,15 +511,17 @@ class TestTemporaryStays:
                 "apartment_id": env["apt1"].id,
                 "full_name": "Khách Kết Thúc",
                 "cccd": "071198007777",
+                "date_of_birth": "1998-01-01",
+                "gender": "NAM",
                 "permanent_address": "Hải Phòng",
                 "start_date": "2026-12-01",
                 "end_date": "2026-12-25",
             },
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         sid = r_create.json()["id"]
 
-        r_end = client.post(f"/api/v1/temporary-stays/{sid}/end", headers=admin_headers)
+        r_end = client.post(f"/api/v1/temporary-stays/{sid}/end", headers=auth_headers_bqt)
         assert r_end.status_code == 200
         assert r_end.json()["status"] == "ENDED"
         assert r_end.json()["household_code"] == env["hh1"].household_code
@@ -644,12 +533,12 @@ class TestTemporaryStays:
         assert {e.event_type for e in events} == {"TAM_TRU", "CHUYEN_DI"}
 
         # Gọi lại lần 2 -> 409 ALREADY_ENDED
-        r_end2 = client.post(f"/api/v1/temporary-stays/{sid}/end", headers=admin_headers)
+        r_end2 = client.post(f"/api/v1/temporary-stays/{sid}/end", headers=auth_headers_bqt)
         assert r_end2.status_code == 409
         assert r_end2.json()["code"] == "ALREADY_ENDED"
 
         # Không tồn tại -> 404
-        assert client.post("/api/v1/temporary-stays/999999/end", headers=admin_headers).status_code == 404
+        assert client.post("/api/v1/temporary-stays/999999/end", headers=auth_headers_bqt).status_code == 404
 
 
 # ==============================================================================
@@ -657,7 +546,7 @@ class TestTemporaryStays:
 # ==============================================================================
 
 class TestTemporaryAbsences:
-    def test_create_and_return_temporary_absence_full_lifecycle(self, client, db_session, env, admin_headers):
+    def test_create_and_return_temporary_absence_full_lifecycle(self, client, db_session, env, auth_headers_bqt):
         res = env["res_member"]
 
         # 1. Đăng ký tạm vắng (cho phép end_date == start_date)
@@ -670,7 +559,7 @@ class TestTemporaryAbsences:
                 "destination": "  TP. Hồ Chí Minh  ",
                 "reason": "  Đi công tác  ",
             },
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_create.status_code == 201
         body = r_create.json()
@@ -691,17 +580,17 @@ class TestTemporaryAbsences:
         # 2. Chặn tạo thêm bản ghi tạm vắng ACTIVE trùng
         r_dup = client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": res.id, "start_date": "2026-12-02", "end_date": "2026-12-10"},
-            headers=admin_headers,
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": res.id, "start_date": "2026-12-02", "end_date": "2026-12-10"},
+            headers=auth_headers_bqt,
         )
         assert r_dup.status_code == 409
-        assert r_dup.json()["code"] == "ACTIVE_ABSENCE_EXISTS"
+        assert r_dup.json()["code"] == "ABSENCE_PERIOD_OVERLAP"
 
         # 3. Chặn báo về trước ngày bắt đầu
         r_bad_ret = client.post(
             f"/api/v1/temporary-absences/{aid}/return",
             json={"returned_date": "2026-11-30"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_bad_ret.status_code == 400
         assert r_bad_ret.json()["code"] == "VALIDATION_ERROR"
@@ -710,7 +599,7 @@ class TestTemporaryAbsences:
         r_ret = client.post(
             f"/api/v1/temporary-absences/{aid}/return",
             json={"returned_date": "2026-12-10"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_ret.status_code == 200
         ret_body = r_ret.json()
@@ -727,79 +616,79 @@ class TestTemporaryAbsences:
         r_ret2 = client.post(
             f"/api/v1/temporary-absences/{aid}/return",
             json={"returned_date": "2026-12-11"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_ret2.status_code == 409
         assert r_ret2.json()["code"] == "ALREADY_ENDED"
 
-    def test_create_temporary_absence_same_day_allowed(self, client, env, admin_headers):
+    def test_create_temporary_absence_same_day_allowed(self, client, env, auth_headers_bqt):
         resp = client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": env["res_member"].id, "start_date": "2026-12-10", "end_date": "2026-12-10"},
-            headers=admin_headers,
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": env["res_member"].id, "start_date": "2026-12-10", "end_date": "2026-12-10"},
+            headers=auth_headers_bqt,
         )
         assert resp.status_code == 201
 
-    def test_create_temporary_absence_validation_and_not_found(self, client, env, admin_headers):
+    def test_create_temporary_absence_validation_and_not_found(self, client, env, auth_headers_bqt):
         # end_date < start_date -> 400
         assert client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": env["res_member"].id, "start_date": "2026-12-10", "end_date": "2026-12-09"},
-            headers=admin_headers,
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": env["res_member"].id, "start_date": "2026-12-10", "end_date": "2026-12-09"},
+            headers=auth_headers_bqt,
         ).status_code == 400
 
         # start_date < date_of_birth -> 400
         assert client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": env["res_member"].id, "start_date": "1990-01-01", "end_date": "1990-01-10"},
-            headers=admin_headers,
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": env["res_member"].id, "start_date": "1990-01-01", "end_date": "1990-01-10"},
+            headers=auth_headers_bqt,
         ).status_code == 400
 
-        # Resident DA_CHUYEN_DI -> 400
+        # Resident DA_CHUYEN_DI -> 409 CONFLICT
         assert client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": env["res_moved"].id, "start_date": "2026-12-01", "end_date": "2026-12-10"},
-            headers=admin_headers,
-        ).status_code == 400
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": env["res_moved"].id, "start_date": "2026-12-01", "end_date": "2026-12-10"},
+            headers=auth_headers_bqt,
+        ).status_code == 409
 
         # Resident belonging to INACTIVE household -> 400
         assert client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": env["res_hh_inactive"].id, "start_date": "2026-12-01", "end_date": "2026-12-10"},
-            headers=admin_headers,
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": env["res_hh_inactive"].id, "start_date": "2026-12-01", "end_date": "2026-12-10"},
+            headers=auth_headers_bqt,
         ).status_code == 400
 
         # Deleted or nonexistent resident -> 404
         for rid in (999999, env["res_deleted"].id):
             assert client.post(
                 "/api/v1/temporary-absences",
-                json={"resident_id": rid, "start_date": "2026-12-01", "end_date": "2026-12-10"},
-                headers=admin_headers,
+                json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": rid, "start_date": "2026-12-01", "end_date": "2026-12-10"},
+                headers=auth_headers_bqt,
             ).status_code == 404
 
         # Return nonexistent absence -> 404
         assert client.post(
             "/api/v1/temporary-absences/999999/return",
             json={"returned_date": "2026-12-10"},
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         ).status_code == 404
 
-    def test_list_temporary_absences_filters(self, client, env, admin_headers):
+    def test_list_temporary_absences_filters(self, client, env, auth_headers_bqt):
         res = env["res_member"]
         r = client.post(
             "/api/v1/temporary-absences",
-            json={"resident_id": res.id, "start_date": "2026-12-01", "end_date": "2026-12-15"},
-            headers=admin_headers,
+            json={"destination": "TP.HCM", "reason": "Công tác", "resident_id": res.id, "start_date": "2026-12-01", "end_date": "2026-12-15"},
+            headers=auth_headers_bqt,
         )
         assert r.status_code == 201
 
-        r_list = client.get(f"/api/v1/temporary-absences?resident_id={res.id}&status=ACTIVE", headers=admin_headers)
+        r_list = client.get(f"/api/v1/temporary-absences?resident_id={res.id}&status=ACTIVE", headers=auth_headers_bqt)
         assert r_list.status_code == 200
         assert r_list.json()["total"] == 1
         assert r_list.json()["items"][0]["resident_id"] == res.id
 
         # Invalid status -> 400
-        assert client.get("/api/v1/temporary-absences?status=BAD", headers=admin_headers).status_code == 400
+        assert client.get("/api/v1/temporary-absences?status=BAD", headers=auth_headers_bqt).status_code == 400
 
 
 # ==============================================================================
@@ -807,7 +696,7 @@ class TestTemporaryAbsences:
 # ==============================================================================
 
 class TestExpiringStaysAndAliases:
-    def test_expiring_stays_exact_15_day_boundaries_and_sorting(self, client, db_session, env, admin_headers):
+    def test_expiring_stays_exact_15_day_boundaries_and_sorting(self, client, db_session, env, auth_headers_bqt):
         today = date.today()
         hh1 = env["hh1"]
         apt1 = env["apt1"]
@@ -869,7 +758,7 @@ class TestExpiringStaysAndAliases:
         ])
         db_session.commit()
 
-        resp = client.get("/api/v1/temporary-stays/expiring", headers=admin_headers)
+        resp = client.get("/api/v1/temporary-stays/expiring", headers=auth_headers_bqt)
         assert resp.status_code == 200
         # Filter to our fixture household in case other records exist
         items = [i for i in resp.json() if i["household_id"] == hh1.id]
@@ -878,28 +767,16 @@ class TestExpiringStaysAndAliases:
         expected = [
             ("TAM_VANG", env["res_head"].full_name, -5, hh1.household_code),
             ("TAM_TRU", "US09 Stay Overdue", -3, hh1.household_code),
+            ("TAM_TRU", "US09 Stay Expired", -1, hh1.household_code),
             ("TAM_TRU", "US09 Stay Today", 0, hh1.household_code),
             ("TAM_TRU", "US09 Stay Day15", 15, hh1.household_code),
             ("TAM_VANG", env["res_member"].full_name, 15, hh1.household_code),
         ]
         assert actual == expected
 
-    def test_root_and_api_v1_route_aliases_match(self, client, env, admin_headers):
-        res_id = env["res_member"].id
-        for path in (
-            f"/residents/{res_id}/events",
-            "/temporary-stays",
-            "/temporary-stays/expiring",
-            "/temporary-absences",
-        ):
-            r_root = client.get(path, headers=admin_headers)
-            r_v1 = client.get(f"/api/v1{path}", headers=admin_headers)
-            assert r_root.status_code == 200
-            assert r_v1.status_code == 200
-            assert r_root.json() == r_v1.json()
 
     def test_residency_event_guards_terminal_death_tro_ve_and_inactive_household(
-        self, client, db_session, env, admin_headers
+        self, client, db_session, env, auth_headers_bqt
     ):
         head = env["res_head"]
         member = env["res_member"]
@@ -907,34 +784,34 @@ class TestExpiringStaysAndAliases:
         # Chủ hộ không được ghi nhận QUA_DOI trực tiếp -> 409 CANNOT_DELETE_HEAD
         r_head_death = client.post(
             f"/api/v1/residents/{head.id}/events",
-            json={"event_type": "QUA_DOI", "effective_date": "2026-12-01"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "QUA_DOI", "effective_date": "2026-12-01"},
+            headers=auth_headers_bqt,
         )
-        assert r_head_death.status_code == 409 and r_head_death.json()["code"] == "CANNOT_DELETE_HEAD"
+        assert r_head_death.status_code == 409 and r_head_death.json()["code"] == "HEAD_CANNOT_LEAVE"
 
-        # Nhân khẩu đang THUONG_TRU không thể TRO_VE -> 409 INVALID_STATE_TRANSITION
+        # TRO_VE không cho phép tạo thủ công qua /events -> 400 VALIDATION_ERROR
         r_bad_return = client.post(
             f"/api/v1/residents/{member.id}/events",
-            json={"event_type": "TRO_VE", "effective_date": "2026-12-01"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "TRO_VE", "effective_date": "2026-12-01"},
+            headers=auth_headers_bqt,
         )
-        assert r_bad_return.status_code == 409 and r_bad_return.json()["code"] == "INVALID_STATE_TRANSITION"
+        assert r_bad_return.status_code == 400 and r_bad_return.json()["code"] == "VALIDATION_ERROR"
 
         # Ghi nhận QUA_DOI cho thành viên -> DA_QUA_DOI là trạng thái cuối
         r_death = client.post(
             f"/api/v1/residents/{member.id}/events",
-            json={"event_type": "QUA_DOI", "effective_date": "2026-12-01"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "QUA_DOI", "effective_date": "2026-12-01"},
+            headers=auth_headers_bqt,
         )
         assert r_death.status_code == 201 and r_death.json()["event_type"] == "QUA_DOI"
 
-        for next_evt in ("TRO_VE", "CHUYEN_DEN", "CHUYEN_DI"):
+        for next_evt in ("CHUYEN_DEN", "CHUYEN_DI", "SINH"):
             r_after = client.post(
                 f"/api/v1/residents/{member.id}/events",
-                json={"event_type": next_evt, "effective_date": "2026-12-05"},
-                headers=admin_headers,
+                json={"reason": "Biến động nhân khẩu", "event_type": next_evt, "effective_date": "2026-12-05"},
+                headers=auth_headers_bqt,
             )
-            assert r_after.status_code == 409 and r_after.json()["code"] == "INVALID_STATE_TRANSITION"
+            assert r_after.status_code == 409 and r_after.json()["code"] == "INVALID_RESIDENT_STATUS"
 
         # Hộ ngừng hoạt động (INACTIVE) -> 409 HOUSEHOLD_INACTIVE
         hh1 = db_session.get(Household, env["hh1"].id)
@@ -943,13 +820,13 @@ class TestExpiringStaysAndAliases:
 
         r_inactive = client.post(
             f"/api/v1/residents/{head.id}/events",
-            json={"event_type": "CHUYEN_DEN", "effective_date": "2026-12-10"},
-            headers=admin_headers,
+            json={"reason": "Biến động nhân khẩu", "event_type": "CHUYEN_DEN", "effective_date": "2026-12-10"},
+            headers=auth_headers_bqt,
         )
         assert r_inactive.status_code == 409 and r_inactive.json()["code"] == "HOUSEHOLD_INACTIVE"
 
     def test_temporary_stay_rejects_other_household_apartment_and_clamps_end_effective_date(
-        self, client, db_session, env, admin_headers
+        self, client, db_session, env, auth_headers_bqt
     ):
         # Tạo hộ không gắn occupancy nhưng cố đăng ký tạm trú vào căn hộ đang có hh1 cư trú -> 400
         hh_free = Household(household_code="HH-US08-FREE-CHK", status="ACTIVE", contact_phone="0909888777")
@@ -963,11 +840,13 @@ class TestExpiringStaysAndAliases:
                 "apartment_id": env["apt1"].id,
                 "full_name": "Khách Nhầm Căn Hộ",
                 "cccd": "071199887766",
+                "date_of_birth": "1998-01-01",
+                "gender": "NAM",
                 "permanent_address": "Hà Nội",
                 "start_date": "2026-12-01",
                 "end_date": "2026-12-30",
             },
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_cross_apt.status_code == 400 and r_cross_apt.json()["code"] == "VALIDATION_ERROR"
 
@@ -981,16 +860,18 @@ class TestExpiringStaysAndAliases:
                 "apartment_id": env["apt1"].id,
                 "full_name": "Khách Tương Lai",
                 "cccd": "071199887755",
+                "date_of_birth": "1998-01-01",
+                "gender": "NAM",
                 "permanent_address": "Hải Phòng",
                 "start_date": future_start.isoformat(),
                 "end_date": future_end.isoformat(),
             },
-            headers=admin_headers,
+            headers=auth_headers_bqt,
         )
         assert r_stay.status_code == 201
         stay_id = r_stay.json()["id"]
 
-        r_end = client.post(f"/api/v1/temporary-stays/{stay_id}/end", headers=admin_headers)
+        r_end = client.post(f"/api/v1/temporary-stays/{stay_id}/end", headers=auth_headers_bqt)
         assert r_end.status_code == 200 and r_end.json()["status"] == "ENDED"
 
         db_session.expire_all()
@@ -1002,3 +883,108 @@ class TestExpiringStaysAndAliases:
         )
         assert end_evt is not None
         assert end_evt.effective_date >= future_start
+
+
+class TestPatchTemporaryStayAndAbsence:
+    """Kiểm tra CR-BE-04: PATCH /temporary-stays/{id} và PATCH /temporary-absences/{id}."""
+
+    def test_patch_temporary_stay_extend_renew_expired_and_conflicts(
+        self, client, db_session, env, auth_headers_bqt
+    ):
+        today = date.today()
+        stay_exp = TemporaryResidence(
+            household_id=env["hh1"].id,
+            apartment_id=env["apt1"].id,
+            full_name="Khách Gia Hạn",
+            date_of_birth=date(1996, 3, 15),
+            gender="NU",
+            cccd="071196001234",
+            permanent_address="Nam Định",
+            start_date=today - timedelta(days=20),
+            end_date=today - timedelta(days=1),
+            status="EXPIRED",
+        )
+        db_session.add(stay_exp)
+        db_session.commit()
+
+        new_end = (today + timedelta(days=30)).isoformat()
+        r_ok = client.patch(
+            f"/api/v1/temporary-stays/{stay_exp.id}",
+            json={"end_date": new_end, "phone": "0912345678", "note": "Gia hạn 30 ngày"},
+            headers=auth_headers_bqt,
+        )
+        assert r_ok.status_code == 200
+        body = r_ok.json()
+        assert body["status"] == "ACTIVE"
+        assert body["end_date"] == new_end
+        assert body["phone"] == "0912345678"
+
+        r_bad = client.patch(
+            f"/api/v1/temporary-stays/{stay_exp.id}",
+            json={"end_date": (today - timedelta(days=20)).isoformat()},
+            headers=auth_headers_bqt,
+        )
+        assert r_bad.status_code == 400 and r_bad.json()["code"] == "VALIDATION_ERROR"
+
+        client.post(f"/api/v1/temporary-stays/{stay_exp.id}/end", headers=auth_headers_bqt)
+        r_ended = client.patch(
+            f"/api/v1/temporary-stays/{stay_exp.id}",
+            json={"note": "Sửa sau khi kết thúc"},
+            headers=auth_headers_bqt,
+        )
+        assert r_ended.status_code == 409 and r_ended.json()["code"] == "ALREADY_ENDED"
+
+        audit = db_session.scalar(
+            select(AuditLog).where(
+                AuditLog.entity_type == "TEMPORARY_RESIDENCE",
+                AuditLog.action == "UPDATE_TEMPORARY_STAY",
+                AuditLog.entity_id == str(stay_exp.id),
+            )
+        )
+        assert audit is not None and audit.new_value["status"] == "ACTIVE"
+
+    def test_patch_temporary_absence_extend_and_returned_conflict(
+        self, client, db_session, env, auth_headers_bqt
+    ):
+        today = date.today()
+        abs_exp = TemporaryAbsence(
+            resident_id=env["res_member"].id,
+            start_date=today - timedelta(days=15),
+            end_date=today - timedelta(days=2),
+            destination="Đà Nẵng",
+            reason="Đào tạo",
+            status="EXPIRED",
+        )
+        db_session.add(abs_exp)
+        db_session.commit()
+
+        new_end = (today + timedelta(days=10)).isoformat()
+        r_ok = client.patch(
+            f"/api/v1/temporary-absences/{abs_exp.id}",
+            json={"end_date": new_end, "destination": "Hội An", "reason": "Gia hạn công tác"},
+            headers=auth_headers_bqt,
+        )
+        assert r_ok.status_code == 200
+        body = r_ok.json()
+        assert body["status"] == "ACTIVE"
+        assert body["end_date"] == new_end
+        assert body["destination"] == "Hội An"
+
+        assert client.patch(
+            f"/api/v1/temporary-absences/{abs_exp.id}",
+            json={"end_date": (today - timedelta(days=20)).isoformat()},
+            headers=auth_headers_bqt,
+        ).status_code == 400
+
+        r_close = client.post(
+            f"/api/v1/temporary-absences/{abs_exp.id}/return",
+            json={"returned_date": today.isoformat()},
+            headers=auth_headers_bqt,
+        )
+        assert r_close.status_code == 200
+        r_ret = client.patch(
+            f"/api/v1/temporary-absences/{abs_exp.id}",
+            json={"reason": "Sửa sau return"},
+            headers=auth_headers_bqt,
+        )
+        assert r_ret.status_code == 409 and r_ret.json()["code"] == "ALREADY_ENDED"

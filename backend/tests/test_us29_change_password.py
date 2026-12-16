@@ -36,14 +36,14 @@ ENDPOINT_LOGIN = f"{settings.API_V1_STR}/auth/login"
 HASH_ADMIN = get_password_hash("AdminPass123!")
 HASH_ACCOUNTANT = get_password_hash("AccPass123!")
 HASH_RESIDENT = get_password_hash("ResPass123!")
-HASH_TREASURER = get_password_hash("TreasurerPass123!")
+HASH_TREASURER = get_password_hash("TreasPass123!")
 
 DEFAULT_HASH_MAP = {
     1: HASH_ADMIN,
     2: HASH_ACCOUNTANT,
     3: HASH_RESIDENT,
     4: HASH_RESIDENT,
-    5: HASH_TREASURER,
+    6: HASH_TREASURER,
 }
 
 
@@ -86,11 +86,11 @@ def restore_seeded_users(db_session):
 
 @pytest.fixture
 def ensure_treasurer_user(db_session):
-    """Đảm bảo tài khoản Thủ quỹ (Role TREASURER id=3) tồn tại trong database SQLite."""
-    user = db_session.get(User, 5)
+    """Đảm bảo tài khoản Thủ quỹ (Role TREASURER id=3, seeded id=6) tồn tại trong database SQLite."""
+    user = db_session.get(User, 6)
     if not user:
         user = User(
-            id=5,
+            id=6,
             username="treasurer_test",
             password_hash=HASH_TREASURER,
             full_name="Thủ Quỹ Test",
@@ -261,8 +261,8 @@ def test_change_password_happy_path_treasurer(client, db_session, ensure_treasur
     - HTTP 204 No Content.
     - Database cập nhật và đăng nhập thành công.
     """
-    headers = make_auth_header(5, "treasurer_test", "TREASURER")
-    old_pwd = "TreasurerPass123!"
+    headers = make_auth_header(6, "treasurer_test", "TREASURER")
+    old_pwd = "TreasPass123!"
     new_pwd = "NewTreasurerPass2026!"
 
     res = client.post(
@@ -273,7 +273,7 @@ def test_change_password_happy_path_treasurer(client, db_session, ensure_treasur
     assert res.status_code == 204
     assert res.content == b""
 
-    user = db_session.get(User, 5)
+    user = db_session.get(User, 6)
     assert verify_password(new_pwd, user.password_hash) is True
     assert user.must_change_password is False
 
@@ -365,15 +365,15 @@ def test_change_password_when_must_change_password_is_true_treasurer(client, db_
     """
     Thủ quỹ có cờ must_change_password=True đổi mật khẩu thành công và cờ được gỡ.
     """
-    user = db_session.get(User, 5)
+    user = db_session.get(User, 6)
     user.must_change_password = True
     db_session.commit()
 
-    headers = make_auth_header(5, "treasurer_test", "TREASURER", must_change_password=True)
+    headers = make_auth_header(6, "treasurer_test", "TREASURER", must_change_password=True)
     res = client.post(
         ENDPOINT_CHANGE_PASSWORD,
         headers=headers,
-        json={"old_password": "TreasurerPass123!", "new_password": "FreshTreasurer2026!"},
+        json={"old_password": "TreasPass123!", "new_password": "FreshTreasurer2026!"},
     )
     assert res.status_code == 204
 

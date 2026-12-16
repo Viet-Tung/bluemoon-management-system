@@ -58,14 +58,14 @@ HASH_TREASURER = get_password_hash("TreasurerPass123!")
 def cleanup_users_and_logs(db_session):
     """
     Ensure complete database isolation before and after each test case:
-    - Removes any user added with id > 4 (or newly added usernames).
-    - Resets seeded users (IDs 1..4) to original active state, failed count = 0.
+    - Removes any user added with id > 6 (or newly added usernames).
+    - Resets seeded users (IDs 1..6) to original active state, failed count = 0.
     - Cleans audit logs.
     """
     yield
     try:
         # Delete non-seeded users
-        db_session.query(User).filter(User.id > 4).delete()
+        db_session.query(User).filter(User.id > 6).delete()
         # Reset seeded users
         u1 = db_session.get(User, 1)
         if u1:
@@ -921,16 +921,16 @@ def test_create_user_nonexistent_role_id(client, auth_headers_admin):
 
 
 def test_create_user_forbidden_resident_role(client, auth_headers_admin):
-    """Edge Case: Manual creation of RESIDENT role via endpoint returns 400 VALIDATION_ERROR."""
+    """Edge Case: Manual creation of RESIDENT role via endpoint returns 409 ROLE_TYPE_MISMATCH."""
     payload = {
         "username": "resident_manual",
         "full_name": "Cư Dân Tạo Thủ Công",
         "role_id": 4,  # RESIDENT role id
     }
     res = client.post(USERS_URL, headers=auth_headers_admin, json=payload)
-    assert res.status_code == 400
+    assert res.status_code == 409
     data = res.json()
-    assert data["code"] == "VALIDATION_ERROR"
+    assert data["code"] == "ROLE_TYPE_MISMATCH"
     assert "RESIDENT" in data["message"]
 
 
