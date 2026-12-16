@@ -870,12 +870,16 @@ export const BillingPage: React.FC = () => {
                     </tr>
                   ) : (
                     readings.map((r) => {
-                      const period = periodMap.get(r.billing_period_id);
+                      const period = r.billing_period_id ? periodMap.get(r.billing_period_id) : undefined;
                       const isClosed = period?.status === 'CLOSED';
                       return (
                         <tr key={r.id} className="hover:bg-slate-50">
                           <td className="py-3.5 px-4 text-slate-700 font-medium">
-                            {period ? period.name : `Kỳ #${r.billing_period_id}`}
+                            {period
+                              ? period.name
+                              : r.billing_month
+                              ? `Tháng ${r.billing_month.slice(0, 7)}`
+                              : `Kỳ #${r.billing_period_id ?? '---'}`}
                           </td>
                           <td className="py-3.5 px-4 font-mono font-bold text-blue-700">
                             {r.household_code}
@@ -903,7 +907,11 @@ export const BillingPage: React.FC = () => {
                                   setEditReadingTarget(r);
                                   setEditPrevIndex(String(r.previous_index));
                                   setEditCurrIndex(String(r.current_index));
-                                  setEditReadUnitPrice(String(r.unit_price));
+                                  setEditReadUnitPrice(
+                                    r.unit_price !== null && r.unit_price !== undefined
+                                      ? String(r.unit_price)
+                                      : ''
+                                  );
                                   setEditReadingOpen(true);
                                 }}
                                 className="p-1.5 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition"

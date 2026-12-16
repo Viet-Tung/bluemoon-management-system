@@ -434,7 +434,7 @@ export const ServiceProvidersPage: React.FC = () => {
                   ) : (
                     settlements.map((s) => {
                       const prov = providerMap.get(s.provider_id);
-                      const period = periodMap.get(s.billing_period_id);
+                      const period = s.billing_period_id ? periodMap.get(s.billing_period_id) : undefined;
                       return (
                         <tr key={s.id} className="hover:bg-slate-50">
                           <td className="py-3.5 px-4 font-semibold text-slate-900">
@@ -442,7 +442,11 @@ export const ServiceProvidersPage: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-4 text-slate-700">
                             {s.billing_period_name ||
-                              (period ? `${period.name} (${period.period_month.slice(0, 7)})` : `Kỳ #${s.billing_period_id}`)}
+                              (period
+                                ? `${period.name} (${period.period_month.slice(0, 7)})`
+                                : s.billing_month
+                                ? `Tháng ${s.billing_month.slice(0, 7)}`
+                                : `Kỳ #${s.billing_period_id ?? '---'}`)}
                           </td>
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
                             {formatVND(s.total_collected)}
@@ -574,8 +578,12 @@ export const ServiceProvidersPage: React.FC = () => {
           title="Ghi nhận nộp lại nhà cung cấp"
           description={`${
             reconcileTarget.billing_period_name ||
-            periodMap.get(reconcileTarget.billing_period_id)?.name ||
-            `Kỳ thu hộ #${reconcileTarget.billing_period_id}`
+            (reconcileTarget.billing_period_id
+              ? periodMap.get(reconcileTarget.billing_period_id)?.name
+              : undefined) ||
+            (reconcileTarget.billing_month
+              ? `Tháng ${reconcileTarget.billing_month.slice(0, 7)}`
+              : `Kỳ thu hộ #${reconcileTarget.billing_period_id ?? '---'}`)
           } • Đã thu cư dân: ${formatVND(reconcileTarget.total_collected)}`}
         >
           <form onSubmit={handleReconcile} className="space-y-4">

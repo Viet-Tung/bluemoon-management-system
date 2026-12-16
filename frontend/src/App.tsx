@@ -21,6 +21,7 @@ import { UsersManagementPage } from './pages/admin/UsersManagementPage';
 import { AuditLogsPage } from './pages/admin/AuditLogsPage';
 import { SystemBackupPage } from './pages/admin/SystemBackupPage';
 import { RoleCode } from './types';
+import { getDefaultRouteForRole } from './utils/rbac';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -42,15 +43,21 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 };
 
 const RoleRoute: React.FC<{ roles: RoleCode[]; children: React.ReactNode }> = ({ roles, children }) => {
-  const { hasRole, isLoading } = useAuth();
+  const { hasRole, role, isLoading } = useAuth();
 
   if (isLoading) return null;
 
   if (!hasRole(...roles)) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={getDefaultRouteForRole(role)} replace />;
   }
 
   return <>{children}</>;
+};
+
+const RoleHomeRedirect: React.FC = () => {
+  const { role, isLoading } = useAuth();
+  if (isLoading) return null;
+  return <Navigate to={getDefaultRouteForRole(role)} replace />;
 };
 
 export const AppContent: React.FC = () => {
@@ -66,12 +73,19 @@ export const AppContent: React.FC = () => {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<DashboardPage />} />
+        <Route index element={<RoleHomeRedirect />} />
+        <Route
+          path="dashboard"
+          element={
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
+              <DashboardPage />
+            </RoleRoute>
+          }
+        />
         <Route
           path="apartments"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
               <ApartmentsPage />
             </RoleRoute>
           }
@@ -79,7 +93,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="residents"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT']}>
               <ResidentsPage />
             </RoleRoute>
           }
@@ -87,7 +101,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="vehicles"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
               <VehiclesPage />
             </RoleRoute>
           }
@@ -95,7 +109,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="fee-catalog"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
               <FeeCatalogPage />
             </RoleRoute>
           }
@@ -103,7 +117,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="fee-exemptions"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
               <FeeExemptionsPage />
             </RoleRoute>
           }
@@ -111,7 +125,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="billing"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
               <BillingPage />
             </RoleRoute>
           }
@@ -119,7 +133,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="temporary-stays"
           element={
-            <RoleRoute roles={['ADMIN']}>
+            <RoleRoute roles={['BQT']}>
               <TemporaryStaysPage />
             </RoleRoute>
           }
@@ -127,7 +141,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="service-providers"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
               <ServiceProvidersPage />
             </RoleRoute>
           }
@@ -135,7 +149,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="cashier"
           element={
-            <RoleRoute roles={['TREASURER', 'ACCOUNTANT', 'ADMIN']}>
+            <RoleRoute roles={['TREASURER', 'ACCOUNTANT']}>
               <CashierPage />
             </RoleRoute>
           }
@@ -143,7 +157,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="donations"
           element={
-            <RoleRoute roles={['ADMIN', 'ACCOUNTANT', 'TREASURER']}>
+            <RoleRoute roles={['BQT', 'ACCOUNTANT', 'TREASURER']}>
               <DonationsPage />
             </RoleRoute>
           }
@@ -157,15 +171,18 @@ export const AppContent: React.FC = () => {
           }
         />
 
-        {/* Admin Management */}
+        {/* BQT Change Request Review (with legacy alias) */}
         <Route
-          path="admin/change-requests"
+          path="change-requests"
           element={
-            <RoleRoute roles={['ADMIN']}>
+            <RoleRoute roles={['BQT']}>
               <ChangeRequestsReviewPage />
             </RoleRoute>
           }
         />
+        <Route path="admin/change-requests" element={<Navigate to="/change-requests" replace />} />
+
+        {/* System Admin Management (ADMIN only) */}
         <Route
           path="admin/users"
           element={
@@ -191,7 +208,7 @@ export const AppContent: React.FC = () => {
           }
         />
 
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<RoleHomeRedirect />} />
       </Route>
     </Routes>
   );

@@ -45,7 +45,7 @@ export const UsersManagementPage: React.FC = () => {
   const [newFullName, setNewFullName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
-  const [newRoleId, setNewRoleId] = useState<number>(2);
+  const [newRoleId, setNewRoleId] = useState<number>(0);
 
   // Edit User Modal (PATCH /users/{id})
   const [editOpen, setEditOpen] = useState(false);
@@ -78,7 +78,12 @@ export const UsersManagementPage: React.FC = () => {
   const loadRoles = useCallback(async () => {
     try {
       const roleList = await ApiClient.getRoles();
-      setRoles(roleList || []);
+      const safeRoles = roleList || [];
+      setRoles(safeRoles);
+      const firstStaff = safeRoles.find((r) => r.code !== 'RESIDENT');
+      if (firstStaff) {
+        setNewRoleId((prev) => (prev > 0 ? prev : firstStaff.id));
+      }
     } catch {
       // Handled when loading users
     }
@@ -236,7 +241,7 @@ export const UsersManagementPage: React.FC = () => {
             <span>Quản trị Tài khoản & Phân quyền</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Quản lý tài khoản Ban Quản Trị, Kế toán, Thủ quỹ; phân vai trò và kiểm soát khóa/mở khóa tức thì.
+            Quản lý tài khoản Quản trị hệ thống, Ban Quản Trị, Kế toán, Thủ quỹ và tra cứu tài khoản Cư dân; phân vai trò và kiểm soát khóa/mở khóa tức thì.
           </p>
         </div>
 
@@ -296,7 +301,8 @@ export const UsersManagementPage: React.FC = () => {
             className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
           >
             <option value="ALL">Tất cả vai trò</option>
-            <option value="ADMIN">Ban Quản Trị</option>
+            <option value="ADMIN">Quản trị hệ thống</option>
+            <option value="BQT">Ban Quản Trị</option>
             <option value="ACCOUNTANT">Kế toán viên</option>
             <option value="TREASURER">Thủ quỹ</option>
             <option value="RESIDENT">Cư dân</option>
@@ -490,7 +496,7 @@ export const UsersManagementPage: React.FC = () => {
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Tạo tài khoản nhân sự mới"
-        description="Đăng ký tài khoản cho Ban Quản Trị, Kế toán hoặc Thủ quỹ. Mật khẩu tạm thời sẽ được tự động sinh."
+        description="Đăng ký tài khoản cho Quản trị hệ thống, Ban Quản Trị, Kế toán hoặc Thủ quỹ. Mật khẩu tạm thời sẽ được tự động sinh."
       >
         <form onSubmit={handleCreateUser} className="space-y-4">
           <Input

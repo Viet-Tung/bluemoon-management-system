@@ -10,47 +10,93 @@ import { useToast } from '../../context/ToastContext';
 const PAGE_SIZE = 20;
 
 const AUDIT_ACTION_OPTIONS = [
-  'CHANGE_ROLE',
-  'LOCK_USER',
-  'UNLOCK_USER',
-  'RESET_PASSWORD',
   'ACCESS_DENIED',
-  'DEACTIVATE_HOUSEHOLD',
-  'TRANSFER_APARTMENT',
+  'APPROVE_CHANGE_REQUEST',
+  'APPROVE_EXEMPTION',
+  'CANCEL_DONATION',
+  'CANCEL_RECEIPT',
+  'CANCEL_UTILITY_PAYMENT',
   'CHANGE_HEAD',
-  'CREATE_RESIDENT',
-  'UPDATE_RESIDENT',
-  'DELETE_RESIDENT',
-  'IMPORT_EXCEL',
-  'CREATE_VEHICLE',
-  'UPDATE_VEHICLE',
-  'UNREGISTER_VEHICLE',
-  'CREATE_FEE_TYPE',
-  'UPDATE_FEE_TYPE',
-  'DEACTIVATE_FEE',
-  'CREATE_FEE_RATE',
-  'CREATE_EXEMPTION',
-  'REVOKE_EXEMPTION',
-  'CREATE_BILLING_PERIOD',
-  'GENERATE_INVOICES',
+  'CHANGE_ROLE',
   'CLOSE_BILLING_PERIOD',
-  'CREATE_UTILITY_READING',
-  'UPDATE_UTILITY_READING',
+  'CLOSE_DONATION_CAMPAIGN',
+  'CREATE_APARTMENT',
   'CREATE_BACKUP',
+  'CREATE_BILLING_PERIOD',
+  'CREATE_CHANGE_REQUEST',
+  'CREATE_DONATION',
+  'CREATE_DONATION_CAMPAIGN',
+  'CREATE_EXEMPTION',
+  'CREATE_FEE_RATE',
+  'CREATE_FEE_TYPE',
+  'CREATE_HOUSEHOLD',
+  'CREATE_PAYMENT',
+  'CREATE_PROVIDER_SETTLEMENT',
+  'CREATE_RESIDENCY_EVENT',
+  'CREATE_RESIDENT',
+  'CREATE_SERVICE_PROVIDER',
+  'CREATE_TEMPORARY_ABSENCE',
+  'CREATE_TEMPORARY_STAY',
+  'CREATE_UTILITY_PAYMENT',
+  'CREATE_UTILITY_READING',
+  'CREATE_UTILITY_SUBSCRIPTION',
+  'CREATE_VEHICLE',
+  'DEACTIVATE_FEE',
+  'DEACTIVATE_HOUSEHOLD',
+  'DEACTIVATE_UTILITY_SUBSCRIPTION',
+  'DELETE_RESIDENT',
+  'END_TEMPORARY_STAY',
+  'GENERATE_INVOICES',
+  'GENERATE_UTILITY_BILLS',
+  'IMPORT_EXCEL',
+  'LOCK_USER',
+  'RECONCILE_PROVIDER_SETTLEMENT',
+  'REJECT_CHANGE_REQUEST',
+  'RESET_PASSWORD',
+  'RESTORE_BACKUP',
+  'RETURN_TEMPORARY_ABSENCE',
+  'REVOKE_EXEMPTION',
+  'TRANSFER_APARTMENT',
+  'UNLOCK_USER',
+  'UNREGISTER_VEHICLE',
+  'UPDATE_APARTMENT',
+  'UPDATE_BACKUP_POLICY',
+  'UPDATE_FEE_TYPE',
+  'UPDATE_HOUSEHOLD',
+  'UPDATE_RESIDENT',
+  'UPDATE_TEMPORARY_ABSENCE',
+  'UPDATE_TEMPORARY_STAY',
+  'UPDATE_UTILITY_READING',
+  'UPDATE_VEHICLE',
 ];
 
 const AUDIT_ENTITY_OPTIONS = [
-  'USER',
-  'HOUSEHOLD',
-  'RESIDENT',
-  'VEHICLE',
-  'FEE_TYPE',
-  'FEE_RATE',
-  'FEE_EXEMPTION',
+  'APARTMENT',
+  'BACKUP_JOB',
+  'BACKUP_POLICY',
   'BILLING_PERIOD',
-  'UTILITY_READING',
-  'SYSTEM',
+  'DONATION',
+  'DONATION_CAMPAIGN',
   'ENDPOINT',
+  'FEE_EXEMPTION',
+  'FEE_RATE',
+  'FEE_TYPE',
+  'HOUSEHOLD',
+  'INVOICE',
+  'PAYMENT',
+  'PROFILE_CHANGE_REQUEST',
+  'PROVIDER_SETTLEMENT',
+  'RESIDENT',
+  'SERVICE_PROVIDER',
+  'SYSTEM',
+  'TEMPORARY_ABSENCE',
+  'TEMPORARY_RESIDENCE',
+  'USER',
+  'UTILITY_BILL',
+  'UTILITY_PAYMENT',
+  'UTILITY_READING',
+  'UTILITY_SUBSCRIPTION',
+  'VEHICLE',
 ];
 
 export const AuditLogsPage: React.FC = () => {
@@ -153,6 +199,8 @@ export const AuditLogsPage: React.FC = () => {
     return (
       l.action.toLowerCase().includes(q) ||
       l.entity_type.toLowerCase().includes(q) ||
+      (l.username && l.username.toLowerCase().includes(q)) ||
+      (l.user_full_name && l.user_full_name.toLowerCase().includes(q)) ||
       (l.reason && l.reason.toLowerCase().includes(q)) ||
       (l.ip_address && l.ip_address.includes(q)) ||
       (l.entity_id && l.entity_id.toLowerCase().includes(q))
@@ -327,8 +375,19 @@ export const AuditLogsPage: React.FC = () => {
                     <td className="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">
                       {new Date(l.created_at).toLocaleString('vi-VN')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-600">
-                      {l.user_id ? `#${l.user_id}` : 'Hệ thống'}
+                    <td className="py-3.5 px-4 text-slate-700">
+                      {l.user_id ? (
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {l.user_full_name || l.username || `Tài khoản #${l.user_id}`}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-400">
+                            {l.username ? `@${l.username} · #${l.user_id}` : `#${l.user_id}`}
+                          </p>
+                        </div>
+                      ) : (
+                        <span className="font-mono text-slate-500">Hệ thống</span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="font-mono font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
@@ -394,7 +453,13 @@ export const AuditLogsPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl text-slate-700">
               <div>
                 <span className="text-slate-400">Người thực hiện:</span>{' '}
-                {selectedLog.user_id ? `#${selectedLog.user_id}` : 'Hệ thống'}
+                {selectedLog.user_id
+                  ? selectedLog.user_full_name || selectedLog.username
+                    ? `${selectedLog.user_full_name || ''}${
+                        selectedLog.username ? ` (@${selectedLog.username})` : ''
+                      } · #${selectedLog.user_id}`.trim()
+                    : `#${selectedLog.user_id}`
+                  : 'Hệ thống'}
               </div>
               <div>
                 <span className="text-slate-400">Địa chỉ IP:</span> {selectedLog.ip_address || '---'}

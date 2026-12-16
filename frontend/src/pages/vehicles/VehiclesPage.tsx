@@ -409,7 +409,7 @@ export const VehiclesPage: React.FC = () => {
                               <button
                                 onClick={() => {
                                   setEditTarget(v);
-                                  setEditPlateNumber(v.plate_number);
+                                  setEditPlateNumber(v.plate_number || '');
                                   setEditVehicleType(v.vehicle_type);
                                   setEditBrand(v.brand || '');
                                   setEditColor(v.color || '');
