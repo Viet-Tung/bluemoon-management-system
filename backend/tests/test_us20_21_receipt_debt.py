@@ -52,38 +52,10 @@ def _with_idem(headers: dict, key: str | None = None) -> dict:
     return {**headers, "Idempotency-Key": key or f"rpt-{uuid.uuid4().hex[:12]}"}
 
 
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
 
 
-@pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
 
 
-@pytest.fixture
-def treasurer_headers(db_session):
-    role = db_session.scalar(select(Role).where(Role.code == "TREASURER"))
-    if not role:
-        role = Role(id=3, code="TREASURER", name="Thủ quỹ")
-        db_session.add(role)
-        db_session.commit()
-
-    user = db_session.scalar(select(User).where(User.username == "treasurer_us20_21"))
-    if not user:
-        user = User(
-            username="treasurer_us20_21",
-            password_hash=get_password_hash("TreasurerPass123!"),
-            full_name="Thủ Quỹ US20-21",
-            email="treasurer_us20_21@bluemoon.local",
-            role_id=role.id,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="TREASURER", sub=str(user.id), username=user.username)
 
 
 @pytest.fixture
@@ -160,9 +132,9 @@ def receipt_debt_env(db_session):
     # Household 1: owes 2 periods (Jan: 300k + 100k = 400k, Feb: 300k) -> 700k total
     # Household 2: owes 1 period  (Jan: 200k, Feb: paid)              -> 200k total
     # Household 3: 0 debt         (Jan: paid, Feb: paid)              -> excluded from debt report
-    apt1 = Apartment(code="RPT2021-A1", floor=1, area_m2=Decimal("75"), status="ACTIVE")
-    apt2 = Apartment(code="RPT2021-A2", floor=1, area_m2=Decimal("80"), status="ACTIVE")
-    apt3 = Apartment(code="RPT2021-A3", floor=1, area_m2=Decimal("65"), status="ACTIVE")
+    apt1 = Apartment(address="Tầng 1, Bluemoon", code="RPT2021-A1", floor=1, area_m2=Decimal("75"), status="ACTIVE")
+    apt2 = Apartment(address="Tầng 1, Bluemoon", code="RPT2021-A2", floor=1, area_m2=Decimal("80"), status="ACTIVE")
+    apt3 = Apartment(address="Tầng 1, Bluemoon", code="RPT2021-A3", floor=1, area_m2=Decimal("65"), status="ACTIVE")
     hh1 = Household(household_code="HH-RPT2021-A1", status="ACTIVE", contact_phone="0903201001")
     hh2 = Household(household_code="HH-RPT2021-A2", status="ACTIVE", contact_phone="0903201002")
     hh3 = Household(household_code="HH-RPT2021-A3", status="ACTIVE", contact_phone="0903201003")
@@ -449,32 +421,32 @@ class TestCashierReceiptPdfUS20:
         self,
         client,
         receipt_debt_env,
-        admin_headers,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_bqt,
+        auth_headers_accountant,
+        auth_headers_treasurer,
         must_change_headers,
     ):
         p = client.post(
             "/api/v1/payments",
             json={"household_id": receipt_debt_env["hh1_id"], "amount": 200000, "method": "CASH"},
-            headers=_with_idem(treasurer_headers),
+            headers=_with_idem(auth_headers_treasurer),
         ).json()
         pid = p["id"]
 
         assert client.get(f"/api/v1/payments/{pid}/receipt").status_code == 401
-        assert client.get(f"/api/v1/payments/{pid}/receipt", headers=admin_headers).status_code == 403
+        assert client.get(f"/api/v1/payments/{pid}/receipt", headers=auth_headers_bqt).status_code == 403
         assert client.get(f"/api/v1/payments/{pid}/receipt", headers=receipt_debt_env["res1_headers"]).status_code == 403
         assert client.get(f"/api/v1/payments/{pid}/receipt", headers=must_change_headers).json()["code"] == "PASSWORD_CHANGE_REQUIRED"
-        assert client.get("/api/v1/payments/99999999/receipt", headers=treasurer_headers).status_code == 404
-        assert client.get(f"/api/v1/payments/{pid}/receipt", headers=accountant_headers).status_code == 200
+        assert client.get("/api/v1/payments/99999999/receipt", headers=auth_headers_treasurer).status_code == 404
+        assert client.get(f"/api/v1/payments/{pid}/receipt", headers=auth_headers_accountant).status_code == 200
 
     def test_print_count_watermark_ban_sao_cancelled_and_zero_n_plus_one(
         self,
         client,
         db_session,
         receipt_debt_env,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
     ):
         # Create payment covering 3 items (700k) + 150k overpayment = 850k
         p = client.post(
@@ -485,8 +457,9 @@ class TestCashierReceiptPdfUS20:
                 "method": "BANK_TRANSFER",
                 "reference_no": "VCB-US20-01",
                 "note": "Thanh toán 2 kỳ và nộp trước",
+                "confirm_overpayment": True,
             },
-            headers=_with_idem(treasurer_headers),
+            headers=_with_idem(auth_headers_treasurer),
         ).json()
         pid = p["id"]
         assert p["print_count"] == 0
@@ -500,7 +473,7 @@ class TestCashierReceiptPdfUS20:
 
         event.listen(engine, "before_cursor_execute", _capture)
         try:
-            r1 = client.get(f"/api/v1/payments/{pid}/receipt", headers=treasurer_headers)
+            r1 = client.get(f"/api/v1/payments/{pid}/receipt", headers=auth_headers_treasurer)
         finally:
             event.remove(engine, "before_cursor_execute", _capture)
 
@@ -513,13 +486,13 @@ class TestCashierReceiptPdfUS20:
         assert len(queries) <= 10, f"N+1 detected on receipt PDF: {len(queries)} queries"
 
         # Print #2 (Copy: print_count=2, BẢN SAO watermark — AC-20.2)
-        r2 = client.get(f"/api/v1/payments/{pid}/receipt", headers=treasurer_headers)
+        r2 = client.get(f"/api/v1/payments/{pid}/receipt", headers=auth_headers_treasurer)
         assert r2.status_code == 200
         assert r2.headers["x-receipt-print-count"] == "2"
         assert b"print_count=2 | copy=YES | status=VALID" in r2.content
 
-        # Print #3 via root alias without /api/v1
-        r3 = client.get(f"/payments/{pid}/receipt", headers=accountant_headers)
+        # Print #3 (/api/v1/payments/{pid}/receipt)
+        r3 = client.get(f"/api/v1/payments/{pid}/receipt", headers=auth_headers_accountant)
         assert r3.status_code == 200
         assert r3.headers["x-receipt-print-count"] == "3"
         assert b"print_count=3 | copy=YES | status=VALID" in r3.content
@@ -531,10 +504,10 @@ class TestCashierReceiptPdfUS20:
         assert client.post(
             f"/api/v1/payments/{pid}/cancel",
             json={"cancel_reason": "Nhập sai số tiền chuyển khoản"},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         ).status_code == 200
 
-        r4 = client.get(f"/api/v1/payments/{pid}/receipt", headers=accountant_headers)
+        r4 = client.get(f"/api/v1/payments/{pid}/receipt", headers=auth_headers_accountant)
         assert r4.status_code == 200
         assert r4.headers["x-receipt-print-count"] == "4"
         assert b"print_count=4 | copy=YES | status=CANCELLED" in r4.content
@@ -550,19 +523,18 @@ class TestPortalReceiptPdfAndIdorUS20:
         client,
         db_session,
         receipt_debt_env,
-        admin_headers,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
     ):
         p_hh1 = client.post(
             "/api/v1/payments",
             json={"household_id": receipt_debt_env["hh1_id"], "amount": 250000, "method": "CASH"},
-            headers=_with_idem(treasurer_headers),
+            headers=_with_idem(auth_headers_treasurer),
         ).json()
         p_hh2 = client.post(
             "/api/v1/payments",
             json={"household_id": receipt_debt_env["hh2_id"], "amount": 200000, "method": "CASH"},
-            headers=_with_idem(treasurer_headers),
+            headers=_with_idem(auth_headers_treasurer),
         ).json()
 
         res1_headers = receipt_debt_env["res1_headers"]
@@ -570,9 +542,9 @@ class TestPortalReceiptPdfAndIdorUS20:
 
         # RBAC checks
         assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt").status_code == 401
-        assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=admin_headers).status_code == 403
-        assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=accountant_headers).status_code == 403
-        assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=treasurer_headers).status_code == 403
+        assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=auth_headers_accountant).status_code == 403
+        assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=auth_headers_accountant).status_code == 403
+        assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=auth_headers_treasurer).status_code == 403
         assert client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=res_unlinked_headers).status_code == 403
 
         # Resident 1 downloads own receipt: 1st = Original, 2nd = BẢN SAO (via root alias too)
@@ -582,18 +554,17 @@ class TestPortalReceiptPdfAndIdorUS20:
         assert r1.headers["x-receipt-print-count"] == "1"
         assert r1.content.startswith(b"%PDF-") and b"print_count=1 | copy=NO" in r1.content
 
-        r2 = client.get(f"/portal/payments/{p_hh1['id']}/receipt", headers=res1_headers)
+        r2 = client.get(f"/api/v1/portal/payments/{p_hh1['id']}/receipt", headers=res1_headers)
         assert r2.status_code == 200
         assert r2.headers["x-receipt-print-count"] == "2"
         assert b"print_count=2 | copy=YES" in r2.content
 
-        # IDOR attack: Resident 1 attempts to download HH2's receipt -> 404 + ACCESS_DENIED AuditLog
+        # IDOR attack: Resident 1 attempts to download HH2's receipt -> 403 FORBIDDEN + ACCESS_DENIED AuditLog
         r_idor = client.get(f"/api/v1/portal/payments/{p_hh2['id']}/receipt", headers=res1_headers)
-        assert r_idor.status_code == 404 and r_idor.json()["code"] == "NOT_FOUND"
+        assert r_idor.status_code == 403 and r_idor.json()["code"] == "FORBIDDEN"
 
         r_missing = client.get("/api/v1/portal/payments/99999999/receipt", headers=res1_headers)
         assert r_missing.status_code == 404
-        assert r_idor.json()["message"] == r_missing.json()["message"]
 
         db_session.expire_all()
         assert db_session.get(Payment, p_hh2["id"]).print_count == 0
@@ -618,23 +589,22 @@ class TestDebtReportUS21:
         self,
         client,
         receipt_debt_env,
-        admin_headers,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
     ):
         assert client.get("/api/v1/reports/debt").status_code == 401
-        assert client.get("/api/v1/reports/debt", headers=treasurer_headers).status_code == 403
+        assert client.get("/api/v1/reports/debt", headers=auth_headers_treasurer).status_code == 403
         assert client.get("/api/v1/reports/debt", headers=receipt_debt_env["res1_headers"]).status_code == 403
-        assert client.get("/api/v1/reports/debt", headers=admin_headers).status_code == 200
-        assert client.get("/api/v1/reports/debt", headers=accountant_headers).status_code == 200
+        assert client.get("/api/v1/reports/debt", headers=auth_headers_accountant).status_code == 200
+        assert client.get("/api/v1/reports/debt", headers=auth_headers_accountant).status_code == 200
 
-        r_bad_fmt = client.get("/api/v1/reports/debt", params={"format": "csv"}, headers=admin_headers)
+        r_bad_fmt = client.get("/api/v1/reports/debt", params={"format": "csv"}, headers=auth_headers_accountant)
         assert r_bad_fmt.status_code == 400 and r_bad_fmt.json()["code"] == "VALIDATION_ERROR"
 
         r_unknown_bp = client.get(
             "/api/v1/reports/debt",
             params={"billing_period_id": 99999999},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_unknown_bp.status_code == 200
         assert r_unknown_bp.json() == {"rows": [], "total_debt": 0}
@@ -644,9 +614,8 @@ class TestDebtReportUS21:
         client,
         db_session,
         receipt_debt_env,
-        admin_headers,
-        accountant_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
     ):
         bp_jan_id = receipt_debt_env["bp_jan_id"]
         bp_feb_id = receipt_debt_env["bp_feb_id"]
@@ -656,7 +625,7 @@ class TestDebtReportUS21:
 
         # Seed 6 extra debtor households in bp_jan to verify Zero N+1 scaling
         for idx in range(1, 7):
-            apt = Apartment(code=f"RPT2021-E{idx}", floor=2, area_m2=Decimal("60"), status="ACTIVE")
+            apt = Apartment(address="Tầng 1, Bluemoon", code=f"RPT2021-E{idx}", floor=2, area_m2=Decimal("60"), status="ACTIVE")
             hh = Household(household_code=f"HH-RPT2021-E{idx}", status="ACTIVE")
             db_session.add_all([apt, hh])
             db_session.flush()
@@ -705,7 +674,7 @@ class TestDebtReportUS21:
         r_feb = client.get(
             "/api/v1/reports/debt",
             params={"billing_period_id": bp_feb_id},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         )
         assert r_feb.status_code == 200
         feb = r_feb.json()
@@ -725,7 +694,7 @@ class TestDebtReportUS21:
 
         event.listen(engine, "before_cursor_execute", _capture)
         try:
-            r_all = client.get("/api/v1/reports/debt", headers=admin_headers)
+            r_all = client.get("/api/v1/reports/debt", headers=auth_headers_accountant)
         finally:
             event.remove(engine, "before_cursor_execute", _capture)
 
@@ -746,24 +715,24 @@ class TestDebtReportUS21:
         p = client.post(
             "/api/v1/payments",
             json={"household_id": hh2_id, "amount": 200000, "method": "CASH"},
-            headers=_with_idem(treasurer_headers),
+            headers=_with_idem(auth_headers_treasurer),
         ).json()
         jan_after_pay = client.get(
             "/api/v1/reports/debt",
             params={"billing_period_id": bp_jan_id},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).json()
         assert all(r["household_id"] != hh2_id for r in jan_after_pay["rows"])
 
         assert client.post(
             f"/api/v1/payments/{p['id']}/cancel",
             json={"cancel_reason": "Hủy thử kiểm tra đồng bộ báo cáo nợ"},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         ).status_code == 200
         jan_after_cancel = client.get(
             "/api/v1/reports/debt",
             params={"billing_period_id": bp_jan_id},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).json()
         assert any(r["household_id"] == hh2_id and r["total_debt"] == 200000 for r in jan_after_cancel["rows"])
 
@@ -771,8 +740,7 @@ class TestDebtReportUS21:
         self,
         client,
         receipt_debt_env,
-        admin_headers,
-        accountant_headers,
+        auth_headers_accountant,
     ):
         bp_feb_id = receipt_debt_env["bp_feb_id"]
 
@@ -780,7 +748,7 @@ class TestDebtReportUS21:
         r_xlsx = client.get(
             "/api/v1/reports/debt",
             params={"format": "xlsx", "billing_period_id": bp_feb_id},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_xlsx.status_code == 200
         assert "spreadsheetml.sheet" in r_xlsx.headers["content-type"]
@@ -797,7 +765,7 @@ class TestDebtReportUS21:
         r_pdf = client.get(
             "/api/v1/reports/debt",
             params={"format": "pdf", "billing_period_id": bp_feb_id},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         )
         assert r_pdf.status_code == 200
         assert r_pdf.headers["content-type"] == "application/pdf"
@@ -809,22 +777,23 @@ class TestDebtReportUS21:
         r_empty_pdf = client.get(
             "/api/v1/reports/debt",
             params={"format": "pdf", "billing_period_id": 99999999},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_empty_pdf.status_code == 200
         assert r_empty_pdf.content.startswith(b"%PDF-")
         assert b"rows=0 | total_debt=0" in r_empty_pdf.content
 
-        # Root alias without /api/v1
-        assert client.get("/reports/debt", params={"billing_period_id": bp_feb_id}, headers=admin_headers).status_code == 200
+        # /api/v1 prefix required (no root alias)
+        assert client.get("/api/v1/reports/debt", params={"billing_period_id": bp_feb_id}, headers=auth_headers_accountant).status_code == 200
+        assert client.get("/reports/debt", params={"billing_period_id": bp_feb_id}, headers=auth_headers_accountant).status_code == 404
 
     def test_credit_settled_invoice_excluded_and_pdf_total_label_in_col0(
         self,
         client,
         db_session,
         receipt_debt_env,
-        admin_headers,
-        treasurer_headers,
+        auth_headers_accountant,
+        auth_headers_treasurer,
         monkeypatch,
     ):
         """BE-01 & BE-04: Hóa đơn tất toán bằng credit_applied bị loại khỏi báo cáo nợ và nhãn tổng PDF đặt tại cột 0."""
@@ -843,7 +812,7 @@ class TestDebtReportUS21:
         r_debt = client.get(
             "/api/v1/reports/debt",
             params={"billing_period_id": bp_jan_id},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_debt.status_code == 200
         assert all(r["household_id"] != hh2_id for r in r_debt.json()["rows"])
@@ -870,16 +839,16 @@ class TestDebtReportUS21:
         r_pdf_debt = client.get(
             "/api/v1/reports/debt",
             params={"format": "pdf", "billing_period_id": bp_jan_id},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_pdf_debt.status_code == 200
 
         p = client.post(
             "/api/v1/payments",
             json={"household_id": receipt_debt_env["hh1_id"], "amount": 100000, "method": "CASH"},
-            headers=_with_idem(treasurer_headers),
+            headers=_with_idem(auth_headers_treasurer),
         ).json()
-        r_pdf_rcpt = client.get(f"/api/v1/payments/{p['id']}/receipt", headers=treasurer_headers)
+        r_pdf_rcpt = client.get(f"/api/v1/payments/{p['id']}/receipt", headers=auth_headers_treasurer)
         assert r_pdf_rcpt.status_code == 200
 
         dr_last_row = [data[-1] for tag, data in captured_tables if tag == "debt_report"][-1]

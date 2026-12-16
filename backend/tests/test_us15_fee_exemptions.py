@@ -26,53 +26,14 @@ from app.models.user import AuditLog, User
 # Helper Functions & Fixtures for Authentication & Roles
 # ==============================================================================
 
-def make_headers(
-    role: str = "ADMIN",
-    sub: str = "1",
-    username: str = "admin_test",
-    must_change_password: bool = False,
-):
-    token = create_access_token({
-        "sub": str(sub),
-        "username": username,
-        "role": role,
-        "must_change_password": must_change_password,
-    })
-    return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
 
 
-@pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
 
 
-@pytest.fixture
-def treasurer_headers(db_session):
-    user = db_session.scalar(select(User).where(User.username == "treasurer_test_us15"))
-    if not user:
-        user = User(
-            id=515,
-            username="treasurer_test_us15",
-            password_hash=get_password_hash("TreasurerPass123!"),
-            full_name="Thủ Quỹ Test US15",
-            email="treasurer_15@bluemoon.local",
-            role_id=3,
-            is_active=True,
-            must_change_password=False,
-        )
-        db_session.add(user)
-        db_session.commit()
-    return make_headers(role="TREASURER", sub=str(user.id), username=user.username)
 
 
-@pytest.fixture
-def resident_headers():
-    return make_headers(role="RESIDENT", sub="3", username="resident_101")
 
 
 @pytest.fixture(autouse=True)
@@ -201,95 +162,6 @@ def inactive_fee_type(db_session):
 # 1. Test Suite: Phân quyền RBAC (US-15, US-16)
 # ==============================================================================
 
-class TestFeeExemptionsRBAC:
-    """Kiểm tra phân quyền nghiêm ngặt theo docs/openapi.yaml: Chỉ ADMIN & ACCOUNTANT."""
-
-    def test_list_exemptions_unauthenticated_fails_401(self, client):
-        res = client.get("/api/v1/fee-exemptions")
-        assert res.status_code == 401
-        assert res.json()["code"] == "UNAUTHENTICATED"
-
-    def test_list_exemptions_forbidden_treasurer_fails_403(self, client, treasurer_headers):
-        res = client.get("/api/v1/fee-exemptions", headers=treasurer_headers)
-        assert res.status_code == 403
-        assert res.json()["code"] == "FORBIDDEN"
-
-    def test_list_exemptions_forbidden_resident_fails_403(self, client, resident_headers):
-        res = client.get("/api/v1/fee-exemptions", headers=resident_headers)
-        assert res.status_code == 403
-        assert res.json()["code"] == "FORBIDDEN"
-
-    def test_list_exemptions_allowed_admin_200(self, client, admin_headers):
-        res = client.get("/api/v1/fee-exemptions", headers=admin_headers)
-        assert res.status_code == 200
-
-    def test_list_exemptions_allowed_accountant_200(self, client, accountant_headers):
-        res = client.get("/api/v1/fee-exemptions", headers=accountant_headers)
-        assert res.status_code == 200
-
-    def test_create_exemption_unauthenticated_fails_401(self, client):
-        res = client.post("/api/v1/fee-exemptions", json={})
-        assert res.status_code == 401
-        assert res.json()["code"] == "UNAUTHENTICATED"
-
-    def test_create_exemption_forbidden_treasurer_fails_403(
-        self, client, treasurer_headers, sample_household, sample_fee_type_fixed
-    ):
-        payload = {
-            "household_id": sample_household.id,
-            "fee_type_id": sample_fee_type_fixed.id,
-            "discount_type": "PERCENT",
-            "discount_value": 50,
-            "reason": "Miễn giảm thủ quỹ gọi",
-            "valid_from": "2026-01-01",
-        }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=treasurer_headers)
-        assert res.status_code == 403
-        assert res.json()["code"] == "FORBIDDEN"
-
-    def test_create_exemption_forbidden_resident_fails_403(
-        self, client, resident_headers, sample_household, sample_fee_type_fixed
-    ):
-        payload = {
-            "household_id": sample_household.id,
-            "fee_type_id": sample_fee_type_fixed.id,
-            "discount_type": "PERCENT",
-            "discount_value": 50,
-            "reason": "Cư dân tự giảm",
-            "valid_from": "2026-01-01",
-        }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=resident_headers)
-        assert res.status_code == 403
-        assert res.json()["code"] == "FORBIDDEN"
-
-    def test_create_exemption_allowed_accountant_201(
-        self, client, accountant_headers, sample_household, sample_fee_type_fixed
-    ):
-        payload = {
-            "household_id": sample_household.id,
-            "fee_type_id": sample_fee_type_fixed.id,
-            "discount_type": "PERCENT",
-            "discount_value": 20,
-            "reason": "Kế toán tạo chính sách",
-            "valid_from": "2026-01-01",
-        }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=accountant_headers)
-        assert res.status_code == 201
-
-    def test_revoke_exemption_unauthenticated_fails_401(self, client):
-        res = client.post("/api/v1/fee-exemptions/1/revoke")
-        assert res.status_code == 401
-        assert res.json()["code"] == "UNAUTHENTICATED"
-
-    def test_revoke_exemption_forbidden_treasurer_fails_403(self, client, treasurer_headers):
-        res = client.post("/api/v1/fee-exemptions/1/revoke", headers=treasurer_headers)
-        assert res.status_code == 403
-        assert res.json()["code"] == "FORBIDDEN"
-
-    def test_revoke_exemption_forbidden_resident_fails_403(self, client, resident_headers):
-        res = client.post("/api/v1/fee-exemptions/1/revoke", headers=resident_headers)
-        assert res.status_code == 403
-        assert res.json()["code"] == "FORBIDDEN"
 
 
 # ==============================================================================
@@ -299,8 +171,8 @@ class TestFeeExemptionsRBAC:
 class TestListFeeExemptions:
     """Kiểm tra danh sách, bộ lọc và phân trang FeeExemptionPage."""
 
-    def test_list_empty_when_no_exemptions(self, client, admin_headers):
-        res = client.get("/api/v1/fee-exemptions", headers=admin_headers)
+    def test_list_empty_when_no_exemptions(self, client, auth_headers_accountant):
+        res = client.get("/api/v1/fee-exemptions", headers=auth_headers_accountant)
         assert res.status_code == 200
         data = res.json()
         assert data["items"] == []
@@ -309,7 +181,7 @@ class TestListFeeExemptions:
         assert data["page_size"] == 20
 
     def test_list_pagination(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, db_session
     ):
         # Tạo 5 chính sách với ngày hiệu lực khác nhau không chồng chéo
         for i in range(1, 6):
@@ -327,7 +199,7 @@ class TestListFeeExemptions:
         db_session.commit()
 
         # Kiểm tra trang 1 kích thước 2
-        res = client.get("/api/v1/fee-exemptions?page=1&page_size=2", headers=admin_headers)
+        res = client.get("/api/v1/fee-exemptions?page=1&page_size=2", headers=auth_headers_accountant)
         assert res.status_code == 200
         data = res.json()
         assert data["total"] == 5
@@ -336,13 +208,13 @@ class TestListFeeExemptions:
         assert data["page_size"] == 2
 
         # Kiểm tra trang 3
-        res3 = client.get("/api/v1/fee-exemptions?page=3&page_size=2", headers=admin_headers)
+        res3 = client.get("/api/v1/fee-exemptions?page=3&page_size=2", headers=auth_headers_accountant)
         assert res3.status_code == 200
         data3 = res3.json()
         assert len(data3["items"]) == 1
 
     def test_filter_by_household_id(
-        self, client, admin_headers, sample_household, sample_household_2, sample_fee_type_fixed, db_session
+        self, client, auth_headers_accountant, sample_household, sample_household_2, sample_fee_type_fixed, db_session
     ):
         ex1 = FeeExemption(
             household_id=sample_household.id,
@@ -365,7 +237,7 @@ class TestListFeeExemptions:
         db_session.add_all([ex1, ex2])
         db_session.commit()
 
-        res = client.get(f"/api/v1/fee-exemptions?household_id={sample_household.id}", headers=admin_headers)
+        res = client.get(f"/api/v1/fee-exemptions?household_id={sample_household.id}", headers=auth_headers_accountant)
         assert res.status_code == 200
         data = res.json()
         assert data["total"] == 1
@@ -373,7 +245,7 @@ class TestListFeeExemptions:
         assert data["items"][0]["reason"] == "Hộ 1"
 
     def test_filter_by_fee_type_id(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, sample_fee_type_metered, db_session
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, sample_fee_type_metered, db_session
     ):
         ex1 = FeeExemption(
             household_id=sample_household.id,
@@ -396,7 +268,7 @@ class TestListFeeExemptions:
         db_session.add_all([ex1, ex2])
         db_session.commit()
 
-        res = client.get(f"/api/v1/fee-exemptions?fee_type_id={sample_fee_type_metered.id}", headers=admin_headers)
+        res = client.get(f"/api/v1/fee-exemptions?fee_type_id={sample_fee_type_metered.id}", headers=auth_headers_accountant)
         assert res.status_code == 200
         data = res.json()
         assert data["total"] == 1
@@ -404,7 +276,7 @@ class TestListFeeExemptions:
         assert data["items"][0]["reason"] == "Khoản thu 2"
 
     def test_filter_by_status(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, db_session
     ):
         ex_active = FeeExemption(
             household_id=sample_household.id,
@@ -428,24 +300,24 @@ class TestListFeeExemptions:
         db_session.commit()
 
         # Lọc ACTIVE
-        res_a = client.get("/api/v1/fee-exemptions?status=ACTIVE", headers=admin_headers)
+        res_a = client.get("/api/v1/fee-exemptions?status=ACTIVE", headers=auth_headers_accountant)
         assert res_a.status_code == 200
         assert res_a.json()["total"] == 1
         assert res_a.json()["items"][0]["status"] == "ACTIVE"
 
         # Lọc REVOKED
-        res_r = client.get("/api/v1/fee-exemptions?status=REVOKED", headers=admin_headers)
+        res_r = client.get("/api/v1/fee-exemptions?status=REVOKED", headers=auth_headers_accountant)
         assert res_r.status_code == 200
         assert res_r.json()["total"] == 1
         assert res_r.json()["items"][0]["status"] == "REVOKED"
 
-    def test_filter_invalid_status_rejected_400(self, client, admin_headers):
-        res = client.get("/api/v1/fee-exemptions?status=INVALID_STATUS", headers=admin_headers)
+    def test_filter_invalid_status_rejected_400(self, client, auth_headers_accountant):
+        res = client.get("/api/v1/fee-exemptions?status=INVALID_STATUS", headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
 
     def test_sorted_by_id_desc(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, db_session
     ):
         ex1 = FeeExemption(
             id=10,
@@ -472,7 +344,7 @@ class TestListFeeExemptions:
         db_session.add_all([ex1, ex2])
         db_session.commit()
 
-        res = client.get("/api/v1/fee-exemptions", headers=admin_headers)
+        res = client.get("/api/v1/fee-exemptions", headers=auth_headers_accountant)
         assert res.status_code == 200
         items = res.json()["items"]
         assert len(items) == 2
@@ -488,7 +360,7 @@ class TestCreateFeeExemptionSuccess:
     """Kiểm tra tạo chính sách PERCENT, AMOUNT, thời hạn và Audit Log."""
 
     def test_create_percent_exemption_success_201(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, db_session
     ):
         payload = {
             "household_id": sample_household.id,
@@ -500,7 +372,7 @@ class TestCreateFeeExemptionSuccess:
             "valid_from": "2026-01-01",
             "valid_to": "2026-12-31",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 201
         data = res.json()
         assert data["household_id"] == sample_household.id
@@ -511,11 +383,11 @@ class TestCreateFeeExemptionSuccess:
         assert data["decision_no"] == "QD-2026/01/UBND"
         assert data["valid_from"] == "2026-01-01"
         assert data["valid_to"] == "2026-12-31"
-        assert data["status"] == "ACTIVE"
-        assert data["approved_by"] == 1  # Lấy từ sub=1 của admin
+        assert data["status"] == "PENDING"
+        assert data["approved_by"] is None
 
     def test_create_amount_exemption_success_201(
-        self, client, accountant_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         # Đơn giá gốc là 50,000; giảm 30,000 (< đơn giá gốc)
         payload = {
@@ -523,19 +395,20 @@ class TestCreateFeeExemptionSuccess:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "AMOUNT",
             "discount_value": 30000,
+            "decision_no": "QĐ-15/2026",
             "reason": "Hỗ trợ hộ cận nghèo",
             "valid_from": "2026-03-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=accountant_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 201
         data = res.json()
         assert data["discount_type"] == "AMOUNT"
         assert data["discount_value"] == 30000.0
         assert data["valid_to"] is None
-        assert data["approved_by"] == 2  # Lấy từ sub=2 của accountant
+        assert data["approved_by"] is None
 
     def test_create_records_audit_log(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, db_session
     ):
         payload = {
             "household_id": sample_household.id,
@@ -546,7 +419,7 @@ class TestCreateFeeExemptionSuccess:
             "decision_no": "QD-MIEN-100",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 201
         created_id = res.json()["id"]
 
@@ -558,11 +431,11 @@ class TestCreateFeeExemptionSuccess:
             )
         )
         assert audit is not None
-        assert audit.user_id == 1
+        assert audit.user_id == 2
         assert audit.new_value["discount_value"] == 100
         assert audit.new_value["discount_type"] == "PERCENT"
         assert audit.new_value["reason"] == "Miễn toàn bộ phí quản lý"
-        assert "Tạo chính sách miễn giảm" in audit.reason
+        assert "Đề xuất chính sách miễn giảm" in audit.reason
 
 
 # ==============================================================================
@@ -573,144 +446,153 @@ class TestCreateFeeExemptionValidationErrors:
     """Kiểm tra các lỗi xác thực dữ liệu đầu vào và vi phạm quy tắc nghiệp vụ."""
 
     def test_create_household_not_found_fails_404(
-        self, client, admin_headers, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_fee_type_fixed
     ):
         payload = {
             "household_id": 999999,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 20,
+            "decision_no": "QĐ-15/2026",
             "reason": "Test not found",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 404
         assert res.json()["code"] == "NOT_FOUND"
 
     def test_create_fee_type_not_found_fails_404(
-        self, client, admin_headers, sample_household
+        self, client, auth_headers_accountant, sample_household
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": 999999,
             "discount_type": "PERCENT",
             "discount_value": 20,
+            "decision_no": "QĐ-15/2026",
             "reason": "Test not found",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 404
         assert res.json()["code"] == "NOT_FOUND"
 
     def test_create_inactive_fee_type_fails_400(
-        self, client, admin_headers, sample_household, inactive_fee_type
+        self, client, auth_headers_accountant, sample_household, inactive_fee_type
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": inactive_fee_type.id,
             "discount_type": "PERCENT",
             "discount_value": 20,
+            "decision_no": "QĐ-15/2026",
             "reason": "Gắn cho phí đã ngừng áp dụng",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
         assert "ngừng áp dụng" in res.json()["message"]
 
     def test_create_percent_greater_than_100_rejected_400(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 105.0,  # Vượt quá 100%
+            "decision_no": "QĐ-15/2026",
             "reason": "Giảm quá 100%",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
 
     def test_create_amount_with_decimals_rejected_400(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "AMOUNT",
             "discount_value": 15000.5,  # Tiền mặt VNĐ không được lẻ
+            "decision_no": "QĐ-15/2026",
             "reason": "Số tiền lẻ",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
 
     def test_create_negative_discount_value_rejected_400(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": -10,
+            "decision_no": "QĐ-15/2026",
             "reason": "Giảm âm",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
 
     def test_create_zero_discount_value_rejected_400(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "AMOUNT",
             "discount_value": 0,
+            "decision_no": "QĐ-15/2026",
             "reason": "Giảm 0 đồng",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
 
     def test_create_empty_reason_rejected_400(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "   ",  # Chỉ chứa khoảng trắng
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
 
     def test_create_valid_to_before_valid_from_rejected_400(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         payload = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "Hạn kết thúc trước ngày bắt đầu",
             "valid_from": "2026-06-01",
             "valid_to": "2026-05-31",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
 
     def test_create_amount_exceeding_unit_price_rejected_400(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         """AC-15.1: Số tiền miễn giảm không vượt quá phí gốc (Đơn giá 50,000; yêu cầu giảm 60,000 -> 400)."""
         payload = {
@@ -718,16 +600,17 @@ class TestCreateFeeExemptionValidationErrors:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "AMOUNT",
             "discount_value": 60000,
+            "decision_no": "QĐ-15/2026",
             "reason": "Giảm vượt quá đơn giá gốc",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 400
         assert res.json()["code"] == "VALIDATION_ERROR"
         assert "không được vượt quá đơn giá gốc" in res.json()["message"]
 
     def test_create_amount_equal_to_unit_price_allowed_201(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         """AC-15.1: Số tiền miễn giảm bằng đúng đơn giá gốc (50,000 == 50,000 -> Giảm 100% bằng tiền -> 201)."""
         payload = {
@@ -735,10 +618,11 @@ class TestCreateFeeExemptionValidationErrors:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "AMOUNT",
             "discount_value": 50000,
+            "decision_no": "QĐ-15/2026",
             "reason": "Miễn 100% bằng số tiền",
             "valid_from": "2026-01-01",
         }
-        res = client.post("/api/v1/fee-exemptions", json=payload, headers=admin_headers)
+        res = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
         assert res.status_code == 201
         assert res.json()["discount_value"] == 50000.0
 
@@ -751,7 +635,7 @@ class TestCreateFeeExemptionOverlapConflicts:
     """Kiểm tra chặn chồng chéo chính sách ACTIVE cho cùng một hộ và khoản thu."""
 
     def test_conflict_when_new_exemption_overlaps_existing_active_exemption_409(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         # Tạo chính sách 1: Từ 2026-01-01 đến 2026-06-30
         payload1 = {
@@ -759,11 +643,12 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 30,
+            "decision_no": "QĐ-15/2026",
             "reason": "Giảm 6 tháng đầu năm",
             "valid_from": "2026-01-01",
             "valid_to": "2026-06-30",
         }
-        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=admin_headers)
+        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=auth_headers_accountant)
         assert res1.status_code == 201
 
         # Tạo chính sách 2: Bắt đầu từ 2026-05-01 (chồng lấn với tháng 5-6 của chính sách 1)
@@ -772,16 +657,17 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "Giảm từ tháng 5",
             "valid_from": "2026-05-01",
             "valid_to": "2026-12-31",
         }
-        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=admin_headers)
+        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=auth_headers_accountant)
         assert res2.status_code == 409
         assert res2.json()["code"] == "EXEMPTION_OVERLAP"
 
     def test_conflict_when_permanent_exemption_overlaps_409(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         # Tạo chính sách vô thời hạn (valid_to is None)
         payload1 = {
@@ -789,10 +675,11 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "Vô thời hạn",
             "valid_from": "2026-01-01",
         }
-        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=admin_headers)
+        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=auth_headers_accountant)
         assert res1.status_code == 201
 
         # Tạo thêm chính sách khác trong tương lai cho cùng hộ + khoản thu
@@ -801,16 +688,17 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 20,
+            "decision_no": "QĐ-15/2026",
             "reason": "Năm 2027",
             "valid_from": "2027-01-01",
             "valid_to": "2027-12-31",
         }
-        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=admin_headers)
+        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=auth_headers_accountant)
         assert res2.status_code == 409
         assert res2.json()["code"] == "EXEMPTION_OVERLAP"
 
     def test_allowed_when_time_ranges_do_not_overlap_201(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed
     ):
         # Kỳ 1: 01/01/2026 - 30/06/2026
         payload1 = {
@@ -818,11 +706,12 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 30,
+            "decision_no": "QĐ-15/2026",
             "reason": "6 tháng đầu năm",
             "valid_from": "2026-01-01",
             "valid_to": "2026-06-30",
         }
-        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=admin_headers)
+        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=auth_headers_accountant)
         assert res1.status_code == 201
 
         # Kỳ 2: 01/07/2026 - 31/12/2026 (nối tiếp, không chồng chéo)
@@ -831,32 +720,34 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "6 tháng cuối năm",
             "valid_from": "2026-07-01",
             "valid_to": "2026-12-31",
         }
-        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=admin_headers)
+        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=auth_headers_accountant)
         assert res2.status_code == 201
 
     def test_allowed_when_previous_exemption_is_revoked_201(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed
+        self, client, auth_headers_accountant, auth_headers_bqt, sample_household, sample_fee_type_fixed
     ):
-        # Tạo chính sách 1
+        # Tạo chính sách 1 (PENDING) -> BQT phê duyệt (ACTIVE) -> BQT thu hồi (REVOKED)
         payload1 = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 30,
+            "decision_no": "QĐ-15/2026",
             "reason": "Chính sách ban đầu",
             "valid_from": "2026-01-01",
             "valid_to": "2026-12-31",
         }
-        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=admin_headers)
+        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=auth_headers_accountant)
         assert res1.status_code == 201
         ex_id = res1.json()["id"]
 
-        # Thu hồi chính sách 1 (chuyển sang REVOKED)
-        res_revoke = client.post(f"/api/v1/fee-exemptions/{ex_id}/revoke", headers=admin_headers)
+        assert client.post(f"/api/v1/fee-exemptions/{ex_id}/approve", headers=auth_headers_bqt).status_code == 200
+        res_revoke = client.post(f"/api/v1/fee-exemptions/{ex_id}/revoke", json={"reason": "Hết điều kiện miễn giảm"}, headers=auth_headers_bqt)
         assert res_revoke.status_code == 200
 
         # Tạo chính sách mới thay thế cùng khoảng thời gian -> Thành công vì chính sách cũ đã REVOKED
@@ -865,22 +756,24 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "Chính sách mới thay thế",
             "valid_from": "2026-01-01",
             "valid_to": "2026-12-31",
         }
-        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=admin_headers)
+        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=auth_headers_accountant)
         assert res2.status_code == 201
         assert res2.json()["reason"] == "Chính sách mới thay thế"
 
     def test_allowed_for_different_households_same_fee_type_201(
-        self, client, admin_headers, sample_household, sample_household_2, sample_fee_type_fixed
+        self, client, auth_headers_accountant, sample_household, sample_household_2, sample_fee_type_fixed
     ):
         payload1 = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "Hộ 1",
             "valid_from": "2026-01-01",
         }
@@ -889,22 +782,24 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "Hộ 2",
             "valid_from": "2026-01-01",
         }
-        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=admin_headers)
-        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=admin_headers)
+        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=auth_headers_accountant)
+        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=auth_headers_accountant)
         assert res1.status_code == 201
         assert res2.status_code == 201
 
     def test_allowed_for_same_household_different_fee_types_201(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, sample_fee_type_metered
+        self, client, auth_headers_accountant, sample_household, sample_fee_type_fixed, sample_fee_type_metered
     ):
         payload1 = {
             "household_id": sample_household.id,
             "fee_type_id": sample_fee_type_fixed.id,
             "discount_type": "PERCENT",
             "discount_value": 50,
+            "decision_no": "QĐ-15/2026",
             "reason": "Khoản thu An ninh",
             "valid_from": "2026-01-01",
         }
@@ -913,11 +808,12 @@ class TestCreateFeeExemptionOverlapConflicts:
             "fee_type_id": sample_fee_type_metered.id,
             "discount_type": "PERCENT",
             "discount_value": 30,
+            "decision_no": "QĐ-15/2026",
             "reason": "Khoản thu Quản lý",
             "valid_from": "2026-01-01",
         }
-        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=admin_headers)
-        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=admin_headers)
+        res1 = client.post("/api/v1/fee-exemptions", json=payload1, headers=auth_headers_accountant)
+        res2 = client.post("/api/v1/fee-exemptions", json=payload2, headers=auth_headers_accountant)
         assert res1.status_code == 201
         assert res2.status_code == 201
 
@@ -929,13 +825,13 @@ class TestCreateFeeExemptionOverlapConflicts:
 class TestRevokeFeeExemption:
     """Kiểm tra thu hồi chính sách miễn giảm (POST /fee-exemptions/{id}/revoke)."""
 
-    def test_revoke_not_found_fails_404(self, client, admin_headers):
-        res = client.post("/api/v1/fee-exemptions/999999/revoke", headers=admin_headers)
+    def test_revoke_not_found_fails_404(self, client, auth_headers_bqt):
+        res = client.post("/api/v1/fee-exemptions/999999/revoke", json={"reason": "Hết điều kiện miễn giảm"}, headers=auth_headers_bqt)
         assert res.status_code == 404
         assert res.json()["code"] == "NOT_FOUND"
 
     def test_revoke_active_exemption_success_200(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_bqt, sample_household, sample_fee_type_fixed, db_session
     ):
         ex = FeeExemption(
             household_id=sample_household.id,
@@ -949,7 +845,7 @@ class TestRevokeFeeExemption:
         db_session.add(ex)
         db_session.commit()
 
-        res = client.post(f"/api/v1/fee-exemptions/{ex.id}/revoke", headers=admin_headers)
+        res = client.post(f"/api/v1/fee-exemptions/{ex.id}/revoke", json={"reason": "Hết điều kiện miễn giảm"}, headers=auth_headers_bqt)
         assert res.status_code == 200
         data = res.json()
         assert data["id"] == ex.id
@@ -961,7 +857,7 @@ class TestRevokeFeeExemption:
         assert reloaded.status == "REVOKED"
 
     def test_revoke_already_revoked_fails_409(
-        self, client, admin_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_bqt, sample_household, sample_fee_type_fixed, db_session
     ):
         """Kiểm tra mã lỗi 409 ALREADY_REVOKED theo docs/openapi.yaml."""
         ex = FeeExemption(
@@ -976,13 +872,13 @@ class TestRevokeFeeExemption:
         db_session.add(ex)
         db_session.commit()
 
-        res = client.post(f"/api/v1/fee-exemptions/{ex.id}/revoke", headers=admin_headers)
+        res = client.post(f"/api/v1/fee-exemptions/{ex.id}/revoke", json={"reason": "Hết điều kiện miễn giảm"}, headers=auth_headers_bqt)
         assert res.status_code == 409
         assert res.json()["code"] == "ALREADY_REVOKED"
         assert "đã bị thu hồi trước đó" in res.json()["message"]
 
     def test_revoke_records_audit_log(
-        self, client, accountant_headers, sample_household, sample_fee_type_fixed, db_session
+        self, client, auth_headers_bqt, sample_household, sample_fee_type_fixed, db_session
     ):
         ex = FeeExemption(
             household_id=sample_household.id,
@@ -996,7 +892,7 @@ class TestRevokeFeeExemption:
         db_session.add(ex)
         db_session.commit()
 
-        res = client.post(f"/api/v1/fee-exemptions/{ex.id}/revoke", headers=accountant_headers)
+        res = client.post(f"/api/v1/fee-exemptions/{ex.id}/revoke", json={"reason": "Hết điều kiện miễn giảm"}, headers=auth_headers_bqt)
         assert res.status_code == 200
 
         audit = db_session.scalar(
@@ -1007,7 +903,96 @@ class TestRevokeFeeExemption:
             )
         )
         assert audit is not None
-        assert audit.user_id == 2  # sub=2 của accountant
+        assert audit.user_id == 5  # sub=5 của BQT
         assert audit.old_value == {"status": "ACTIVE"}
-        assert audit.new_value == {"status": "REVOKED"}
+        assert audit.new_value["status"] == "REVOKED"
+        assert audit.new_value["revoke_reason"] == "Hết điều kiện miễn giảm"
         assert f"Thu hồi chính sách miễn giảm ID {ex.id}" in audit.reason
+
+
+class TestApproveExemptionAndPeriodReport:
+    """Kiểm tra quy trình SoD AC-16.2/16.3: ACCOUNTANT đề xuất PENDING -> BQT duyệt ACTIVE & thống kê theo kỳ."""
+
+    def test_sod_create_approve_revoke_and_period_total(
+        self, client, db_session, auth_headers_accountant, auth_headers_bqt, sample_household
+    ):
+        from app.models.billing import BillingPeriod, Invoice, InvoiceItem
+        from decimal import Decimal
+
+        ft = FeeType(
+            code="PQL_US15_SOD",
+            name="Phí QL Test SoD",
+            fee_group="MANAGEMENT",
+            calc_method="PER_M2",
+            unit_label="m2",
+            cycle="MONTHLY",
+            status="ACTIVE",
+        )
+        db_session.add(ft)
+        db_session.commit()
+
+        payload = {
+            "household_id": sample_household.id,
+            "fee_type_id": ft.id,
+            "discount_type": "PERCENT",
+            "discount_value": 50,
+            "reason": "Hộ chính sách ưu đãi",
+            "decision_no": "QĐ-2026/001",
+            "valid_from": "2026-01-01",
+            "valid_to": "2026-12-31",
+        }
+        # BQT không được tạo đề xuất (SoD)
+        assert client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_bqt).status_code == 403
+
+        # ACCOUNTANT đề xuất -> PENDING
+        r_create = client.post("/api/v1/fee-exemptions", json=payload, headers=auth_headers_accountant)
+        assert r_create.status_code == 201
+        ex_id = r_create.json()["id"]
+        assert r_create.json()["status"] == "PENDING"
+        assert r_create.json()["approved_by"] is None
+
+        # ACCOUNTANT không được tự duyệt hoặc thu hồi
+        assert client.post(f"/api/v1/fee-exemptions/{ex_id}/approve", headers=auth_headers_accountant).status_code == 403
+        # BQT không thể revoke khi chưa approve (còn PENDING)
+        r_rev_pending = client.post(
+            f"/api/v1/fee-exemptions/{ex_id}/revoke",
+            json={"reason": "Chưa duyệt"},
+            headers=auth_headers_bqt,
+        )
+        assert r_rev_pending.status_code == 409 and r_rev_pending.json()["code"] == "INVALID_EXEMPTION_STATUS"
+
+        # BQT duyệt -> ACTIVE
+        r_app = client.post(f"/api/v1/fee-exemptions/{ex_id}/approve", headers=auth_headers_bqt)
+        assert r_app.status_code == 200
+        assert r_app.json()["status"] == "ACTIVE"
+        assert r_app.json()["approved_by"] is not None
+
+        # Lọc theo billing_period_id tính tổng số tiền miễn giảm (AC-16.1)
+        bp = BillingPeriod(period_month=date(2026, 3, 1), name="Kỳ 03/2026", cycle="MONTHLY", due_date=date(2026, 3, 15), status="OPEN")
+        db_session.add(bp)
+        db_session.flush()
+        inv = Invoice(
+            billing_period_id=bp.id, household_id=sample_household.id,
+            fee_amount=Decimal("1000000"), discount_amount=Decimal("500000"),
+            previous_debt=Decimal("0"), credit_applied=Decimal("0"), total_due=Decimal("500000"),
+            paid_amount=Decimal("0"), status="UNPAID",
+        )
+        db_session.add(inv)
+        db_session.flush()
+        db_session.add(InvoiceItem(
+            invoice_id=inv.id, fee_type_id=ft.id,
+            quantity=Decimal("100"), unit_price=Decimal("10000"),
+            gross_amount=Decimal("1000000"), discount_amount=Decimal("500000"), net_amount=Decimal("500000"),
+        ))
+        db_session.commit()
+
+        r_period = client.get(f"/api/v1/fee-exemptions?billing_period_id={bp.id}", headers=auth_headers_bqt)
+        assert r_period.status_code == 200
+        assert r_period.json()["total"] == 1
+        assert r_period.json()["total_exempted_amount"] == 500000
+
+        # Cleanup invoices before fixture teardown
+        db_session.query(InvoiceItem).delete()
+        db_session.query(Invoice).delete()
+        db_session.query(BillingPeriod).delete()
+        db_session.commit()

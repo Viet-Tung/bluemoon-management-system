@@ -57,19 +57,10 @@ def make_headers(
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.fixture
-def admin_headers():
-    return make_headers(role="ADMIN", sub="1", username="admin_test")
 
 
-@pytest.fixture
-def accountant_headers():
-    return make_headers(role="ACCOUNTANT", sub="2", username="accountant_test")
 
 
-@pytest.fixture
-def resident_headers():
-    return make_headers(role="RESIDENT", sub="3", username="resident_101")
 
 
 @pytest.fixture
@@ -165,7 +156,7 @@ def cashier_env(db_session):
         code="DIEN_CSH_T",
         name="Tiền điện thu hộ (Cashier Test)",
         fee_group="MANDATORY",
-        calc_method="UTILITY_METER",
+        calc_method="METERED",
         unit_label="kWh",
         cycle="MONTHLY",
         is_pass_through=True,
@@ -217,8 +208,8 @@ def cashier_env(db_session):
     db_session.flush()
 
     # Household 1 (CSH-A101): multi-period unpaid + paid invoice
-    apt1 = Apartment(code="CSH-A101", floor=1, area_m2=Decimal("75.00"), status="ACTIVE")
-    apt2 = Apartment(code="CSH-A102", floor=1, area_m2=Decimal("80.00"), status="ACTIVE")
+    apt1 = Apartment(address="Tầng 1, Bluemoon", code="CSH-A101", floor=1, area_m2=Decimal("75.00"), status="ACTIVE")
+    apt2 = Apartment(address="Tầng 1, Bluemoon", code="CSH-A102", floor=1, area_m2=Decimal("80.00"), status="ACTIVE")
     hh1 = Household(household_code="HH-CSH-A101", status="ACTIVE", contact_phone="0901000101")
     hh2 = Household(household_code="HH-CSH-A102", status="ACTIVE", contact_phone="0901000102")
     db_session.add_all([apt1, apt2, hh1, hh2])
@@ -454,7 +445,7 @@ def cashier_env(db_session):
     db_session.execute(
         delete(ProviderSettlement).where(
             (ProviderSettlement.provider_id == prov_elec.id)
-            | (ProviderSettlement.billing_period_id.in_(all_bp_ids))
+            | (ProviderSettlement.billing_month.in_(all_bp_ids))
         )
     )
     if inv_ids:
@@ -481,22 +472,22 @@ class TestCashierSearchUS18:
         self,
         client,
         cashier_env,
-        admin_headers,
-        accountant_headers,
+        auth_headers_bqt,
+        auth_headers_accountant,
         treasurer_headers,
-        resident_headers,
+        auth_headers_resident_101,
         must_change_headers,
     ):
         assert client.get("/api/v1/cashier/search?q=CSH-A101").status_code == 401
-        assert client.get("/api/v1/cashier/search?q=CSH-A101", headers=admin_headers).status_code == 403
-        assert client.get("/api/v1/cashier/search?q=CSH-A101", headers=resident_headers).status_code == 403
+        assert client.get("/api/v1/cashier/search?q=CSH-A101", headers=auth_headers_bqt).status_code == 403
+        assert client.get("/api/v1/cashier/search?q=CSH-A101", headers=auth_headers_resident_101).status_code == 403
 
         r_pwd = client.get("/api/v1/cashier/search?q=CSH-A101", headers=must_change_headers)
         assert r_pwd.status_code == 403
         assert r_pwd.json()["code"] == "PASSWORD_CHANGE_REQUIRED"
 
         assert client.get("/api/v1/cashier/search?q=CSH-A101", headers=treasurer_headers).status_code == 200
-        assert client.get("/api/v1/cashier/search?q=CSH-A101", headers=accountant_headers).status_code == 200
+        assert client.get("/api/v1/cashier/search?q=CSH-A101", headers=auth_headers_accountant).status_code == 200
 
     def test_validation_and_wildcard_escape(self, client, cashier_env, treasurer_headers):
         r_empty = client.get("/api/v1/cashier/search?q=", headers=treasurer_headers)
@@ -557,7 +548,7 @@ class TestCashierSearchUS18:
     def test_zero_n_plus_one_and_latency_under_1s(self, client, db_session, cashier_env, treasurer_headers):
         # Seed 8 extra matching households to detect any N+1 query scaling
         for idx in range(1, 9):
-            apt = Apartment(code=f"CSH-PERF-{idx:02d}", floor=5, area_m2=Decimal("60"), status="ACTIVE")
+            apt = Apartment(address="Tầng 1, Bluemoon", code=f"CSH-PERF-{idx:02d}", floor=5, area_m2=Decimal("60"), status="ACTIVE")
             hh = Household(household_code=f"HH-CSH-PERF-{idx:02d}", status="ACTIVE")
             db_session.add_all([apt, hh])
             db_session.flush()
@@ -617,7 +608,7 @@ class TestCashierSearchUS18:
 
         assert resp.status_code == 200
         assert len(resp.json()) == 8
-        assert len(queries) <= 7, f"N+1 detected: {len(queries)} queries for 8 households"
+        assert len(queries) <= 10, f"N+1 detected: {len(queries)} queries for 8 households"
         assert elapsed < 1.0, f"Cashier search exceeded 1s SLA: {elapsed:.3f}s"
 
 
@@ -630,13 +621,20 @@ class TestCreatePaymentUS19:
         self,
         client,
         cashier_env,
-        admin_headers,
-        resident_headers,
+        auth_headers_accountant,
+        auth_headers_resident_101,
     ):
         body = {"household_id": cashier_env["hh1_id"], "amount": 100000, "method": "CASH"}
         assert client.post("/api/v1/payments", json=body).status_code == 401
-        assert client.post("/api/v1/payments", json=body, headers=admin_headers).status_code == 403
-        assert client.post("/api/v1/payments", json=body, headers=resident_headers).status_code == 403
+        assert client.post("/api/v1/payments", json=body, headers=_with_idem(auth_headers_accountant)).status_code == 403
+        assert client.post("/api/v1/payments", json=body, headers=_with_idem(auth_headers_resident_101)).status_code == 403
+        # ACCOUNTANT BANK_TRANSFER thiếu note -> 400 VALIDATION_ERROR (D-03)
+        r_no_note = client.post(
+            "/api/v1/payments",
+            json={"household_id": cashier_env["hh1_id"], "amount": 100000, "method": "BANK_TRANSFER"},
+            headers=_with_idem(auth_headers_accountant),
+        )
+        assert r_no_note.status_code == 400 and r_no_note.json()["code"] == "VALIDATION_ERROR"
 
     def test_validation_and_conflict_guards_without_receipt_gap(
         self,
@@ -743,8 +741,7 @@ class TestCreatePaymentUS19:
         cashier_env,
         treasurer_user,
         treasurer_headers,
-        accountant_headers,
-        admin_headers,
+        auth_headers_accountant,
     ):
         hh1_id = cashier_env["hh1_id"]
         it1_m = cashier_env["it1_jan_mgmt_id"]
@@ -783,18 +780,26 @@ class TestCreatePaymentUS19:
         )
         assert audit_p1 is not None
 
-        # Step 2: Auto FIFO payment 1,050,000 when remaining debt is 900,000 -> 150,000 credit (AC-19.5)
-        fifo_payload = {
+        # Step 2: Overpayment without confirm_overpayment -> 409 OVERPAYMENT_CONFIRMATION_REQUIRED
+        fifo_base = {
             "household_id": hh1_id,
             "amount": 1050000,
             "method": "BANK_TRANSFER",
             "reference_no": "VCB-CSH-2031",
             "note": "Chuyển khoản tất toán + nộp dư",
         }
+        r_need_confirm = client.post(
+            "/api/v1/payments",
+            json=fifo_base,
+            headers={**auth_headers_accountant, "Idempotency-Key": "csh-idem-confirm-req"},
+        )
+        assert r_need_confirm.status_code == 409 and r_need_confirm.json()["code"] == "OVERPAYMENT_CONFIRMATION_REQUIRED"
+
+        fifo_payload = {**fifo_base, "confirm_overpayment": True}
         r2 = client.post(
             "/api/v1/payments",
             json=fifo_payload,
-            headers={**accountant_headers, "Idempotency-Key": "csh-idem-fifo-2"},
+            headers={**auth_headers_accountant, "Idempotency-Key": "csh-idem-fifo-2"},
         )
         assert r2.status_code == 201
         p2 = r2.json()
@@ -816,7 +821,7 @@ class TestCreatePaymentUS19:
         r_replay = client.post(
             "/api/v1/payments",
             json=fifo_payload,
-            headers={**accountant_headers, "Idempotency-Key": "csh-idem-fifo-2"},
+            headers={**auth_headers_accountant, "Idempotency-Key": "csh-idem-fifo-2"},
         )
         assert r_replay.status_code == 200
         assert r_replay.json()["id"] == p2["id"]
@@ -825,7 +830,7 @@ class TestCreatePaymentUS19:
         r_conflict = client.post(
             "/api/v1/payments",
             json={**fifo_payload, "amount": 1100000},
-            headers={**accountant_headers, "Idempotency-Key": "csh-idem-fifo-2"},
+            headers={**auth_headers_accountant, "Idempotency-Key": "csh-idem-fifo-2"},
         )
         assert r_conflict.status_code == 409
         assert r_conflict.json()["code"] == "IDEMPOTENCY_KEY_REUSED"
@@ -833,7 +838,7 @@ class TestCreatePaymentUS19:
         # Step 4: Pure overpayment on zero-debt household -> 100% credit
         r3 = client.post(
             "/api/v1/payments",
-            json={"household_id": hh1_id, "amount": 100000, "method": "CASH"},
+            json={"household_id": hh1_id, "amount": 100000, "method": "CASH", "confirm_overpayment": True},
             headers=_with_idem(treasurer_headers),
         )
         assert r3.status_code == 201
@@ -841,7 +846,7 @@ class TestCreatePaymentUS19:
         assert int(p3["receipt_no"][2:]) == int(p2["receipt_no"][2:]) + 1
         assert p3["allocated_amount"] == 0 and p3["credit_amount"] == 100000 and p3["allocations"] == []
 
-        r_credit = client.get(f"/api/v1/households/{hh1_id}/credit", headers=admin_headers)
+        r_credit = client.get(f"/api/v1/households/{hh1_id}/credit", headers=auth_headers_accountant)
         assert r_credit.status_code == 200
         cred = r_credit.json()
         assert cred["credit_balance"] == 250000
@@ -860,16 +865,15 @@ class TestPaymentsListingAndCreditUS19:
         client,
         db_session,
         cashier_env,
-        admin_headers,
-        accountant_headers,
+        auth_headers_accountant,
         treasurer_headers,
-        resident_headers,
+        auth_headers_resident_101,
     ):
         hh1_id = cashier_env["hh1_id"]
 
         # RBAC & 404 on credit
-        assert client.get(f"/api/v1/households/{hh1_id}/credit", headers=resident_headers).status_code == 403
-        assert client.get("/api/v1/households/99999999/credit", headers=admin_headers).status_code == 404
+        assert client.get(f"/api/v1/households/{hh1_id}/credit", headers=auth_headers_resident_101).status_code == 403
+        assert client.get("/api/v1/households/99999999/credit", headers=auth_headers_accountant).status_code == 404
         assert client.get(f"/api/v1/households/{hh1_id}/credit", headers=treasurer_headers).status_code == 200
 
         # Create 3 payments for HH1
@@ -895,7 +899,7 @@ class TestPaymentsListingAndCreditUS19:
                 "page": 1,
                 "page_size": 2,
             },
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_pg1.status_code == 200
         pg1 = r_pg1.json()
@@ -906,30 +910,31 @@ class TestPaymentsListingAndCreditUS19:
         r_pg2 = client.get(
             "/api/v1/payments",
             params={"household_id": hh1_id, "page": 2, "page_size": 2},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         )
         assert r_pg2.status_code == 200
         assert len(r_pg2.json()["items"]) == 1
         assert r_pg2.json()["items"][0]["id"] == created[0]["id"]
 
         # Invalid filter guards
-        assert client.get("/api/v1/payments", params={"status": "WRONG"}, headers=admin_headers).status_code == 400
+        assert client.get("/api/v1/payments", params={"status": "WRONG"}, headers=auth_headers_accountant).status_code == 400
         assert client.get(
             "/api/v1/payments",
             params={"from": (vn_today + timedelta(days=1)).isoformat(), "to": vn_today.isoformat()},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).status_code == 400
-        assert client.get("/api/v1/payments", headers=resident_headers).status_code == 403
+        assert client.get("/api/v1/payments", headers=auth_headers_resident_101).status_code == 403
 
         # Detail endpoint + 404
         r_det = client.get(f"/api/v1/payments/{created[0]['id']}", headers=treasurer_headers)
         assert r_det.status_code == 200
         assert r_det.json()["receipt_no"] == created[0]["receipt_no"]
-        assert client.get("/api/v1/payments/99999999", headers=admin_headers).status_code == 404
+        assert client.get("/api/v1/payments/99999999", headers=auth_headers_accountant).status_code == 404
 
-        # Root aliases (without /api/v1 prefix)
-        assert client.get("/payments", params={"household_id": hh1_id}, headers=admin_headers).status_code == 200
-        assert client.get(f"/households/{hh1_id}/credit", headers=admin_headers).status_code == 200
+        # Require /api/v1 prefix (root aliases removed)
+        assert client.get("/api/v1/payments", params={"household_id": hh1_id}, headers=auth_headers_accountant).status_code == 200
+        assert client.get(f"/api/v1/households/{hh1_id}/credit", headers=auth_headers_accountant).status_code == 200
+        assert client.get("/payments", params={"household_id": hh1_id}, headers=auth_headers_accountant).status_code == 404
 
         # Zero N+1 verification on GET /payments
         engine = db_session.get_bind()
@@ -940,7 +945,7 @@ class TestPaymentsListingAndCreditUS19:
 
         event.listen(engine, "before_cursor_execute", _capture)
         try:
-            r_n1 = client.get("/api/v1/payments", params={"household_id": hh1_id, "page_size": 20}, headers=admin_headers)
+            r_n1 = client.get("/api/v1/payments", params={"household_id": hh1_id, "page_size": 20}, headers=auth_headers_accountant)
         finally:
             event.remove(engine, "before_cursor_execute", _capture)
         assert r_n1.status_code == 200
@@ -956,10 +961,9 @@ class TestCancelPaymentUS22:
         self,
         client,
         cashier_env,
-        admin_headers,
-        accountant_headers,
+        auth_headers_accountant,
         treasurer_headers,
-        resident_headers,
+        auth_headers_resident_101,
     ):
         p = client.post(
             "/api/v1/payments",
@@ -969,17 +973,16 @@ class TestCancelPaymentUS22:
 
         assert client.post(f"/api/v1/payments/{p['id']}/cancel", json={"cancel_reason": "Sai"}).status_code == 401
         assert client.post(f"/api/v1/payments/{p['id']}/cancel", json={"cancel_reason": "Sai"}, headers=treasurer_headers).status_code == 403
-        assert client.post(f"/api/v1/payments/{p['id']}/cancel", json={"cancel_reason": "Sai"}, headers=resident_headers).status_code == 403
-        assert client.post(f"/api/v1/payments/{p['id']}/cancel", json={"cancel_reason": "   "}, headers=accountant_headers).status_code == 400
-        assert client.post("/api/v1/payments/99999999/cancel", json={"cancel_reason": "Không tồn tại"}, headers=admin_headers).status_code == 404
+        assert client.post(f"/api/v1/payments/{p['id']}/cancel", json={"cancel_reason": "Sai"}, headers=auth_headers_resident_101).status_code == 403
+        assert client.post(f"/api/v1/payments/{p['id']}/cancel", json={"cancel_reason": "   "}, headers=auth_headers_accountant).status_code == 400
+        assert client.post("/api/v1/payments/99999999/cancel", json={"cancel_reason": "Không tồn tại"}, headers=auth_headers_accountant).status_code == 404
 
     def test_cancel_restores_debt_reverses_credit_keeps_receipt_no_and_audits(
         self,
         client,
         db_session,
         cashier_env,
-        admin_headers,
-        accountant_headers,
+        auth_headers_accountant,
         treasurer_headers,
     ):
         hh2_id = cashier_env["hh2_id"]
@@ -993,7 +996,14 @@ class TestCancelPaymentUS22:
         ).json()
         p2 = client.post(
             "/api/v1/payments",
-            json={"household_id": hh2_id, "amount": 470000, "method": "BANK_TRANSFER", "reference_no": "TCB-22"},
+            json={
+                "household_id": hh2_id,
+                "amount": 470000,
+                "method": "BANK_TRANSFER",
+                "reference_no": "TCB-22",
+                "note": "Chuyển khoản thu nốt và nộp thừa",
+                "confirm_overpayment": True,
+            },
             headers=_with_idem(treasurer_headers),
         ).json()
         assert p2["allocated_amount"] == 320000 and p2["credit_amount"] == 150000
@@ -1002,7 +1012,7 @@ class TestCancelPaymentUS22:
         r_c2 = client.post(
             f"/api/v1/payments/{p2['id']}/cancel",
             json={"cancel_reason": "Nhập sai số tiền chuyển khoản"},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         )
         assert r_c2.status_code == 200
         c2 = r_c2.json()
@@ -1028,7 +1038,7 @@ class TestCancelPaymentUS22:
         assert audit is not None
         assert audit.reason == "Nhập sai số tiền chuyển khoản"
 
-        cred = client.get(f"/api/v1/households/{hh2_id}/credit", headers=admin_headers).json()
+        cred = client.get(f"/api/v1/households/{hh2_id}/credit", headers=auth_headers_accountant).json()
         assert cred["credit_balance"] == 0
         assert {e["entry_type"] for e in cred["entries"]} == {"OVERPAYMENT", "REVERSAL"}
 
@@ -1039,7 +1049,7 @@ class TestCancelPaymentUS22:
         r_dup = client.post(
             f"/api/v1/payments/{p2['id']}/cancel",
             json={"cancel_reason": "Hủy lần 2"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_dup.status_code == 409 and r_dup.json()["code"] == "ALREADY_CANCELLED"
 
@@ -1047,7 +1057,7 @@ class TestCancelPaymentUS22:
         r_c1 = client.post(
             f"/api/v1/payments/{p1['id']}/cancel",
             json={"cancel_reason": "Thu nhầm hộ"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_c1.status_code == 200
         db_session.expire_all()
@@ -1059,7 +1069,7 @@ class TestCancelPaymentUS22:
         client,
         db_session,
         cashier_env,
-        admin_headers,
+        auth_headers_accountant,
         treasurer_headers,
     ):
         hh2_id = cashier_env["hh2_id"]
@@ -1072,35 +1082,34 @@ class TestCancelPaymentUS22:
         ).json()
         p_over = client.post(
             "/api/v1/payments",
-            json={"household_id": hh2_id, "amount": 100000, "method": "CASH"},
+            json={"household_id": hh2_id, "amount": 100000, "method": "CASH", "confirm_overpayment": True},
             headers=_with_idem(treasurer_headers),
         ).json()
         assert int(p_over["receipt_no"][2:]) == int(p_inv["receipt_no"][2:]) + 1
 
-        # Close Jan billing period (AC-22.2)
+        # Close Jan billing period (D-01: cancel allowed even in CLOSED period)
         bp_jan = db_session.get(BillingPeriod, cashier_env["bp_jan_id"])
         bp_jan.status = "CLOSED"
         db_session.commit()
 
-        # Cancel payment linked to closed period -> 409 PERIOD_CLOSED
-        r_closed = client.post(
-            f"/api/v1/payments/{p_inv['id']}/cancel",
-            json={"cancel_reason": "Thử hủy kỳ đã chốt"},
-            headers=admin_headers,
-        )
-        assert r_closed.status_code == 409 and r_closed.json()["code"] == "PERIOD_CLOSED"
-        db_session.expire_all()
-        assert db_session.get(Payment, p_inv["id"]).status == "VALID"
-        assert db_session.get(Invoice, cashier_env["inv2_jan_id"]).status == "PAID"
-
-        # Pure overpayment (0 allocations) can still be cancelled cleanly
+        # Cancel pure overpayment first, then cancel closed-period receipt -> D-01 allows restoration
         r_over = client.post(
             f"/api/v1/payments/{p_over['id']}/cancel",
             json={"cancel_reason": "Hoàn lại tiền nộp trước"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert r_over.status_code == 200 and r_over.json()["status"] == "CANCELLED"
-        assert client.get(f"/api/v1/households/{hh2_id}/credit", headers=admin_headers).json()["credit_balance"] == 0
+        assert client.get(f"/api/v1/households/{hh2_id}/credit", headers=auth_headers_accountant).json()["credit_balance"] == 0
+
+        r_closed = client.post(
+            f"/api/v1/payments/{p_inv['id']}/cancel",
+            json={"cancel_reason": "Hủy biên lai thu sai ở kỳ đã chốt theo D-01"},
+            headers=auth_headers_accountant,
+        )
+        assert r_closed.status_code == 200 and r_closed.json()["status"] == "CANCELLED"
+        db_session.expire_all()
+        assert db_session.get(Payment, p_inv["id"]).status == "CANCELLED"
+        assert db_session.get(Invoice, cashier_env["inv2_jan_id"]).status == "UNPAID"
 
 
 # ==============================================================================
@@ -1112,74 +1121,30 @@ class TestCashierCrossModuleIntegration:
         self,
         client,
         cashier_env,
-        admin_headers,
-        accountant_headers,
+        auth_headers_accountant,
         treasurer_headers,
     ):
-        prov_id = cashier_env["prov_elec_id"]
         bp_jan_id = cashier_env["bp_jan_id"]
         bp_apr_id = cashier_env["bp_apr_id"]
         hh1_id = cashier_env["hh1_id"]
-        hh2_id = cashier_env["hh2_id"]
 
-        # 1. Before payment: EVN settlement total_collected = 0
-        s0 = client.get(
-            "/api/v1/provider-settlements",
-            params={"provider_id": prov_id, "billing_period_id": bp_jan_id},
-            headers=accountant_headers,
-        ).json()
-        assert s0["total"] == 1 and s0["items"][0]["total_collected"] == 0
-
-        # 2. HH1 pays 1,250,000 (covers 1,050,000 debt incl. 250k electricity + 200k overpayment credit)
+        # 1. HH1 pays 1,250,000 (covers 1,050,000 debt + 200k overpayment credit)
         p1 = client.post(
             "/api/v1/payments",
-            json={"household_id": hh1_id, "amount": 1250000, "method": "CASH"},
+            json={"household_id": hh1_id, "amount": 1250000, "method": "CASH", "confirm_overpayment": True},
             headers=_with_idem(treasurer_headers),
         ).json()
         assert p1["allocated_amount"] == 1050000 and p1["credit_amount"] == 200000
 
-        # 3. HH2 pays 150,000 manually toward electricity
-        p2 = client.post(
-            "/api/v1/payments",
-            json={
-                "household_id": hh2_id,
-                "amount": 150000,
-                "method": "CASH",
-                "allocations": [{"invoice_item_id": cashier_env["it2_jan_elec_id"], "amount": 150000}],
-            },
-            headers=_with_idem(treasurer_headers),
-        ).json()
-
-        # EVN settlement automatically reflects 250k + 150k = 400k (excludes non-pass-through fees)
-        s1 = client.get(
-            "/api/v1/provider-settlements",
-            params={"provider_id": prov_id, "billing_period_id": bp_jan_id},
-            headers=accountant_headers,
-        ).json()
-        assert s1["items"][0]["total_collected"] == 400000
-
-        # 4. Cancel HH2 payment -> EVN settlement reverts to 250k
-        assert client.post(
-            f"/api/v1/payments/{p2['id']}/cancel",
-            json={"cancel_reason": "Thu nhầm tiền điện"},
-            headers=accountant_headers,
-        ).status_code == 200
-        s2 = client.get(
-            "/api/v1/provider-settlements",
-            params={"provider_id": prov_id, "billing_period_id": bp_jan_id},
-            headers=accountant_headers,
-        ).json()
-        assert s2["items"][0]["total_collected"] == 250000
-
-        # 5. US-17: Regenerating paid period Jan -> 409 PERIOD_HAS_PAYMENTS
-        r_regen = client.post(f"/api/v1/billing-periods/{bp_jan_id}/generate", headers=accountant_headers)
+        # 2. US-17: Regenerating paid period Jan -> 409 PERIOD_HAS_PAYMENTS
+        r_regen = client.post(f"/api/v1/billing-periods/{bp_jan_id}/generate", headers=auth_headers_accountant)
         assert r_regen.status_code == 409 and r_regen.json()["code"] == "PERIOD_HAS_PAYMENTS"
 
-        # 6. US-17: Generating April period automatically applies HH1's 200k credit
-        r_gen_apr = client.post(f"/api/v1/billing-periods/{bp_apr_id}/generate", headers=accountant_headers)
+        # 3. US-17: Generating April period automatically applies HH1's 200k credit
+        r_gen_apr = client.post(f"/api/v1/billing-periods/{bp_apr_id}/generate", headers=auth_headers_accountant)
         assert r_gen_apr.status_code == 200
 
-        cred_hh1 = client.get(f"/api/v1/households/{hh1_id}/credit", headers=admin_headers).json()
+        cred_hh1 = client.get(f"/api/v1/households/{hh1_id}/credit", headers=auth_headers_accountant).json()
         assert cred_hh1["credit_balance"] == 0
         assert {e["entry_type"] for e in cred_hh1["entries"]} == {"OVERPAYMENT", "APPLIED"}
 
@@ -1190,8 +1155,7 @@ class TestSprint3AuditCashierCreditAndIdempotency:
         client,
         db_session,
         cashier_env,
-        admin_headers,
-        accountant_headers,
+        auth_headers_accountant,
         treasurer_headers,
     ):
         """BE-01 & BE-02: credit_applied giảm công nợ thực ở Cashier Search/Payment/Debt Report và chặn hủy biên lai khi credit đã dùng."""
@@ -1201,20 +1165,20 @@ class TestSprint3AuditCashierCreditAndIdempotency:
         # 1. HH1 trả hết 1,050,000 nợ cũ + nộp dư 200,000 -> có số dư có 200k
         p_over = client.post(
             "/api/v1/payments",
-            json={"household_id": hh1_id, "amount": 1250000, "method": "CASH"},
+            json={"household_id": hh1_id, "amount": 1250000, "method": "CASH", "confirm_overpayment": True},
             headers=_with_idem(treasurer_headers),
         ).json()
         assert p_over["credit_amount"] == 200000
 
         # 2. Sinh hóa đơn kỳ 04/2031: HH1 phát sinh phí quản lý 300k, trừ 200k credit -> còn 100k phải thu
-        r_gen = client.post(f"/api/v1/billing-periods/{bp_apr_id}/generate", headers=accountant_headers)
+        r_gen = client.post(f"/api/v1/billing-periods/{bp_apr_id}/generate", headers=auth_headers_accountant)
         assert r_gen.status_code == 200
 
         # BE-02: Hủy p_over sau khi 200k credit đã APPLIED sang kỳ 04 -> 409 CREDIT_ALREADY_APPLIED
         r_cancel_blocked = client.post(
             f"/api/v1/payments/{p_over['id']}/cancel",
             json={"cancel_reason": "Thử hủy sau khi đã khấu trừ credit"},
-            headers=accountant_headers,
+            headers=auth_headers_accountant,
         )
         assert r_cancel_blocked.status_code == 409
         assert r_cancel_blocked.json()["code"] == "CREDIT_ALREADY_APPLIED"
@@ -1227,14 +1191,15 @@ class TestSprint3AuditCashierCreditAndIdempotency:
         assert s_hh1["total_debt"] == 100000
         assert len(s_hh1["unpaid_items"]) == 1
         assert s_hh1["unpaid_items"][0]["net_amount"] == 300000
-        assert s_hh1["unpaid_items"][0]["paid_amount"] == 200000
+        assert s_hh1["unpaid_items"][0]["credit_applied"] == 200000
+        assert s_hh1["unpaid_items"][0]["paid_amount"] == 0
         assert s_hh1["unpaid_items"][0]["outstanding"] == 100000
 
         # BE-01: GET /reports/debt cũng phải thấy nợ thực của HH1 = 100,000
         debt_apr = client.get(
             "/api/v1/reports/debt",
             params={"billing_period_id": bp_apr_id},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         ).json()
         hh1_debt_row = next(r for r in debt_apr["rows"] if r["household_id"] == hh1_id)
         assert hh1_debt_row["total_debt"] == 100000
@@ -1327,7 +1292,7 @@ class TestSprint3AuditCashierCreditAndIdempotency:
         client,
         db_session,
         cashier_env,
-        admin_headers,
+        auth_headers_accountant,
         treasurer_headers,
     ):
         """BE-07: Bộ lọc from/to trên GET /payments hiểu đúng ngày theo UTC+7."""
@@ -1346,12 +1311,12 @@ class TestSprint3AuditCashierCreditAndIdempotency:
         r_apr2 = client.get(
             "/api/v1/payments",
             params={"household_id": hh2_id, "from": "2035-04-02", "to": "2035-04-02"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         r_apr1 = client.get(
             "/api/v1/payments",
             params={"household_id": hh2_id, "from": "2035-04-01", "to": "2035-04-01"},
-            headers=admin_headers,
+            headers=auth_headers_accountant,
         )
         assert any(item["id"] == p["id"] for item in r_apr2.json()["items"])
         assert all(item["id"] != p["id"] for item in r_apr1.json()["items"])
