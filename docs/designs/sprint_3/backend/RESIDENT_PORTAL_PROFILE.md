@@ -77,8 +77,8 @@ classDiagram
 - `_is_head_relationship`: chuẩn hóa dấu Unicode (`NFD` -> ASCII) chặn đặt/gỡ nhãn `'CHỦ HỘ'` trái luồng Đổi chủ hộ.
 - `upload_change_request_evidence` (`POST /portal/change-requests/evidence`): tiếp nhận `multipart/form-data`, kiểm tra định dạng/kích thước tệp minh chứng và trả `EvidenceUploadResult` (`file_url`, `file_name`, `201 Created`).
 - `create_change_request`: kiểm chuẩn whitelist, không kiểm tra trùng `CCCD` chéo sang hộ khác ở bước gửi đơn để tránh lộ dữ liệu cá nhân (`NFR-011`, `AC-34.5`).
-- `approve_change_request`: khóa dòng `ProfileChangeRequest` qua `.with_for_update()`, kiểm tra `status == 'PENDING'`, kiểm tra `household.status == 'ACTIVE'` và `resident.residence_status IN ('THUONG_TRU', 'TAM_VANG')`, kiểm tra trùng `CCCD` với nhân khẩu đang cư trú ở hộ khác (`409 DUPLICATE_CCCD`, `AC-34.5`), áp dụng cập nhật + ghi `AuditLog (APPROVE_CHANGE_REQUEST)`.
-- `reject_change_request`: khóa dòng `ProfileChangeRequest` qua `.with_for_update()`, kiểm tra tồn tại (`404 NOT_FOUND`) và `status == 'PENDING'` (`409 REQUEST_ALREADY_PROCESSED`), lưu `status = 'REJECTED'`, `reject_reason`, `reviewed_by`, `reviewed_at` và ghi `AuditLog (REJECT_CHANGE_REQUEST)`.
+- `approve_change_request`: khóa dòng `ProfileChangeRequest` qua `.with_for_update(of=ProfileChangeRequest)`, kiểm tra `status == 'PENDING'`, kiểm tra `household.status == 'ACTIVE'` và `resident.residence_status IN ('THUONG_TRU', 'TAM_VANG')`, kiểm tra trùng `CCCD` với nhân khẩu đang cư trú ở hộ khác (`409 DUPLICATE_CCCD`, `AC-34.5`), áp dụng cập nhật + ghi `AuditLog (APPROVE_CHANGE_REQUEST)`.
+- `reject_change_request`: khóa dòng `ProfileChangeRequest` qua `.with_for_update(of=ProfileChangeRequest)`, kiểm tra tồn tại (`404 NOT_FOUND`) và `status == 'PENDING'` (`409 REQUEST_ALREADY_PROCESSED`), lưu `status = 'REJECTED'`, `reject_reason`, `reviewed_by`, `reviewed_at` và ghi `AuditLog (REJECT_CHANGE_REQUEST)`.
 
 ### Sơ đồ trình tự
 
@@ -147,7 +147,7 @@ erDiagram
 
 #### Nội dung mới
 - Bổ sung `_is_head_relationship` (chuẩn hóa Unicode `NFD` -> ASCII) cùng các kiểm tra trạng thái hộ `ACTIVE` và nhân khẩu `THUONG_TRU`/`TAM_VANG` ở cả `create_change_request` lẫn `approve_change_request` nhằm khóa thao tác sai quy trình.
-- Giữ khóa dòng `.with_for_update()` xuyên suốt quá trình dựng PDF trên `get_portal_payment_receipt` thông qua `build_receipt_pdf_response(..., print_count_override=...)` để bảo toàn snapshot `print_count` và watermark `BẢN SAO`.
+- Giữ khóa dòng `.with_for_update(of=Payment)` xuyên suốt quá trình dựng PDF trên `get_portal_payment_receipt` thông qua `build_receipt_pdf_response(..., print_count_override=...)` để bảo toàn snapshot `print_count` và watermark `BẢN SAO`.
 
 ### v1.2
 

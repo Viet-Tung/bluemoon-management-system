@@ -117,7 +117,7 @@ classDiagram
 - `cashier_search(q, db)`: tìm tối đa `20` hộ khớp mã hộ/căn hộ/chủ hộ (sắp xếp ưu tiên `ACTIVE` trước), trừ `credit_applied` bằng `compute_item_credit_breakdowns`, tính `due_date`, `days_overdue`, `status` (`UNPAID`, `PARTIAL`, `OVERDUE`) và đính kèm `total_utility_debt`/`unpaid_utility_bills` tách biệt.
 - `create_payment(...)`: kiểm tra kênh thu (`ACCOUNTANT` chỉ nhập `BANK_TRANSFER` kèm `note`, gửi `CASH` $\rightarrow$ `403 FORBIDDEN`), bắt buộc `Idempotency-Key` + kiểm tra kép sau `.with_for_update(of=InvoiceItem)`, kiểm tra thanh toán vượt phải nộp (`amount > tổng nợ && not confirm_overpayment` $\rightarrow$ `409 OVERPAYMENT_CONFIRMATION_REQUIRED`), sinh `BL...`, gạch nợ `MANUAL` hoặc `AUTO` FIFO, cập nhật `Invoice`, ghi `OVERPAYMENT` và `AuditLog (CREATE_PAYMENT)`.
 - `cancel_payment(...)`: khóa `Payment`, `InvoiceItem`, `Household`; kiểm tra `ALREADY_CANCELLED` và `available_credit >= credit_amount` (`CREDIT_ALREADY_APPLIED`), hoàn trừ `InvoiceItem`/`Invoice`, ghi `REVERSAL` và `AuditLog (CANCEL_RECEIPT)`.
-- `get_payment_receipt(...)` & `get_portal_payment_receipt(...)` (`portal.py`): khóa dòng `Payment` qua `.with_for_update()`, từ chối `409 PAYMENT_CANCELLED` nếu biên lai đã hủy (riêng Portal kiểm tra hộ sở hữu, khác hộ trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)`), tăng `next_print_count = print_count + 1`, dựng PDF rồi `commit()`.
+- `get_payment_receipt(...)` & `get_portal_payment_receipt(...)` (`portal.py`): khóa dòng `Payment` qua `.with_for_update(of=Payment)`, từ chối `409 PAYMENT_CANCELLED` nếu biên lai đã hủy (riêng Portal kiểm tra hộ sở hữu, khác hộ trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)`), tăng `next_print_count = print_count + 1`, dựng PDF rồi `commit()`.
 
 #### ReceiptPdfService
 

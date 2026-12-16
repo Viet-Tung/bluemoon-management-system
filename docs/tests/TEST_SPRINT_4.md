@@ -19,13 +19,15 @@ Hoàn thiện kiểm thử cho Sprint 4 (`US-11`, `US-24`, `US-25`, `US-26`, `US
 - **Backend Runtime**: Python `3.14.2`, FastAPI, SQLAlchemy, Pydantic, Pytest `9.2.0`, `httpx`, `psycopg`, `openpyxl`
 - **CSDL kiểm thử**:
   - `pytest -c backend\pytest.ini backend\tests -m "not system"`: chạy toàn bộ `37` tệp Tier 1–3 trên SQLite `:memory:` cô lập transaction (`conftest.py`).
-  - `pytest -c backend\pytest.ini backend\tests -m system`: khởi chạy container `postgres:16` nạp trực tiếp `database/01_schema.sql` cùng tiến trình `uvicorn app.main:app` độc lập.
+  - `pytest -c backend\pytest.ini backend\tests --pg -m "not system"`: chạy toàn bộ `37` tệp Tier 1–3 trực tiếp trên container Docker `bluemoon-postgres` (`postgres:16`, nạp thuần DDL từ `database/01_schema.sql` qua DB mẫu `bluemoon_test_tpl` và nhân bản `bluemoon_test_run` giữa từng test).
+  - `pytest -c backend\pytest.ini backend\tests -m system`: thực thi trực tiếp trên container `bluemoon-postgres` (`compose.yaml`, CSDL cô lập `bluemoon_sys_*` nạp `database/01_schema.sql`) cùng tiến trình `uvicorn app.main:app` độc lập.
   - `database/tests/test_postgres.sh`: thực thi kiểm thử migration, dữ liệu tải 5.000 nhân khẩu / 1.000 hóa đơn, `pgbench` `1.000` giao dịch và `backup_restore.sh` PA B (chuẩn hóa LF khi truyền vào container trên Windows; ghi nhận tệp `.sh` checkout dạng CRLF cần `.gitattributes` phía nhánh DB).
 
 ## Kết quả tổng quan
-- **Bộ Tier 1–3 (`pytest -m "not system"`)**: **`1.511 passed, 0 failed, 0 skipped`** (`4` test `@pytest.mark.system` tách riêng bằng marker).
-- **Bộ Tier 4 Hệ thống PostgreSQL 16 + Uvicorn (`pytest -m system`)**: **`4 passed, 0 failed, 0 skipped`**.
-- **Tổng hợp toàn Backend (`38` tệp kiểm thử)**: **`1.515 passed, 0 failed`** (`735` Sprint 1 + `347` Sprint 2 + `78` Sprint 3 + `6` Sprint 4 + `67` Unit + `267` RBAC Matrix + `5` Contract Drift + `6` E2E SIT + `4` System PG16+Uvicorn).
+- **Bộ Tier 1–3 trên SQLite `:memory:` (`pytest -m "not system"`)**: **`1.511 passed, 0 failed, 0 skipped`** (`122,04s`, `4` test `@pytest.mark.system` tách riêng bằng marker).
+- **Bộ Tier 1–3 trên Docker `bluemoon-postgres` (`pytest --pg -m "not system"`)**: **`1.511 passed, 0 failed, 0 skipped`** (`263,71s` — kiểm chứng thực tế `100%` toàn bộ trigger/constraint PostgreSQL 16 trên `37` tệp suite).
+- **Bộ Tier 4 Hệ thống Docker `bluemoon-postgres` + Uvicorn (`pytest -m system`)**: **`4 passed, 0 failed, 0 skipped`** (`13,58s`).
+- **Tổng hợp toàn Backend (`38` tệp kiểm thử)**: **`1.515 passed, 0 failed`** trên PostgreSQL `16` thực tế (`735` Sprint 1 + `347` Sprint 2 + `78` Sprint 3 + `6` Sprint 4 + `67` Unit + `267` RBAC Matrix + `5` Contract Drift + `6` E2E SIT + `4` System PG16+Uvicorn).
 - **Kiểm thử CSDL (`database/tests/test_postgres.sh` chuẩn hóa LF trong container)**: `PostgreSQL tests passed` (`pgbench` `1.000/1.000` giao dịch, `TPS = 12.843,40`, `Peak latency = 17,357 ms`, `0` lỗi; `backup_restore.sh` PA B giữ nguyên `{"RECEIPT": 102, "DONATION": 108, "UTILITY_RECEIPT": 103}`).
 
 ## Danh sách kiểm thử
@@ -79,7 +81,7 @@ Chạy `test_system_postgres_e2e.py -m system` (`Tier 4`) trên container Docker
 - `SYS-04`: Backup & Restore PA B thực tế (`pg_dump -Fc` $\rightarrow$ `pg_restore --list` $\rightarrow$ `.sha256` $\rightarrow$ tạo phát sinh sau backup $\rightarrow$ `createdb` & `pg_restore` $\rightarrow$ đồng bộ `document_counters` theo high-water mark).
 
 #### Kết quả thực tế
-Thực thi `4/4` kịch bản hệ thống PostgreSQL 16 + Uvicorn; `4/4` đạt `PASSED` trong `16,35s` (không lỗi 500, không âm công nợ/số dư có, đồng bộ counter chuẩn xác).
+Thực thi `4/4` kịch bản hệ thống trực tiếp trên container `bluemoon-postgres` (`database/01_schema.sql`) + `uvicorn`; `4/4` đạt `PASSED` trong `13,58s` (không lỗi 500, không âm công nợ/số dư có, đồng bộ counter chuẩn xác và tự dọn DB tạm không chạm `bluemoon_db`).
 
 #### Trạng thái
 Đạt

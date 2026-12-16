@@ -8,7 +8,7 @@ Kiểm thử `12` User Story thuộc phạm vi Sprint 1 (`US-44`, `US-45`, `US-4
 
 - **Tier 1 (Unit Test / White-box BVA)**: `test_unit_validators_tariffs.py` (logic mật khẩu/D-08) và `test_advanced_testing_sprint1.py` (race condition, JWT `alg:none`, SQLi/XSS, giới hạn biên, bất biến `audit_logs`).
 - **Tier 2 (Ma trận phân quyền 5 vai trò)**: `test_rbac_security_matrix.py` (tách ma trận RBAC tập trung cho `ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT` & `401` khỏi các suite nghiệp vụ).
-- **Tier 3A (API Functional / Feature Suites trên FastAPI + SQLite cô lập transaction)**:
+- **Tier 3A (API Functional / Feature Suites trên FastAPI — hỗ trợ chạy kép trên SQLite `:memory:` và Docker PostgreSQL 16 `--pg`)**:
   - Cụm Xác thực & Sao lưu (`test_us44_security.py`, `test_us45_system_backups.py`)
   - Cụm Tài khoản & Phân quyền (`test_us28_auth.py`, `test_us29_change_password.py`, `test_us30_users.py`, `test_us31_role_management.py`)
   - Cụm Căn hộ & Hộ gia đình (`test_us01_apartments_households.py`, `test_us02_household_management.py`, `test_us03_apartment_transfer.py`)
@@ -19,17 +19,19 @@ Kiểm thử `12` User Story thuộc phạm vi Sprint 1 (`US-44`, `US-45`, `US-4
 - **Hệ điều hành**: Windows (`cmd`/`PowerShell`) + Docker Engine `29.9.2` (`postgres:16`)
 - **Backend Runtime**: Python `3.14.2`, FastAPI, SQLAlchemy, Pydantic, Pytest `9.2.0`
 - **CSDL kiểm thử**:
-  - **Tier 1–3 (`pytest -m "not system"`)**: SQLite `:memory:` (`StaticPool`) với cơ chế `_reset_database_state` cô lập từng test trong `backend/tests/conftest.py`.
-  - **Tier 4 (`pytest -m system`)**: PostgreSQL `16` container khởi tạo trực tiếp từ `database/01_schema.sql` kết hợp máy chủ `uvicorn` thật qua TCP socket và `httpx.Client`.
+  - **Tier 1–3 (`pytest -m "not system"` trên SQLite `:memory:` `StaticPool` & `pytest --pg -m "not system"` trên Docker `bluemoon-postgres` `postgres:16`)**: `conftest.py` nạp thuần DDL từ `database/01_schema.sql` (không dùng `create_all`) vào DB mẫu `bluemoon_test_tpl` và nhân bản `bluemoon_test_run` giữa từng test, bảo đảm trigger bất biến và ràng buộc PostgreSQL được kích hoạt thật.
+  - **Tier 4 (`pytest -m system`)**: thực thi trực tiếp trên container `bluemoon-postgres` (`compose.yaml`, CSDL cô lập `bluemoon_sys_*`) nạp từ `database/01_schema.sql` kết hợp máy chủ `uvicorn` thật qua TCP socket và `httpx.Client`.
 
 ## Kết quả tổng quan
-- **Các suite chức năng Sprint 1 (`12` tệp)**: `735 passed, 0 failed, 0 skipped` (`222 + 65 + 114 + 81 + 136 + 77 + 9 + 4 + 3 + 3 + 2 + 19`).
+- **Các suite chức năng Sprint 1 (`12` tệp)**: `735 passed, 0 failed, 0 skipped` (`222 + 65 + 114 + 81 + 136 + 77 + 9 + 4 + 3 + 3 + 2 + 19`) — đã xác nhận `PASSED` **100% trên cả SQLite `:memory:` lẫn Docker PostgreSQL 16 (`--pg`)**.
+- **Lỗi thực tế phát hiện & xử lý khi chạy thật trên PostgreSQL 16**:
+  - `app/routers/auth.py` (`login`): tải trọng chứa byte NUL (`admin\x00test`) từng vượt qua SQLite nhưng gây `psycopg.DataError` (`HTTP 500`) trên PostgreSQL 16; đã chặn sớm trước truy vấn CSDL để trả `401 INVALID_CREDENTIALS`.
 - **Bộ kiểm thử dùng chung toàn hệ thống (áp dụng chung cho Sprint 1–4)**:
-  - Ma trận RBAC `test_rbac_security_matrix.py`: `267 passed`
-  - Unit Test độc lập (`test_unit_*.py`): `67 passed`
+  - Ma trận RBAC `test_rbac_security_matrix.py`: `267 passed` (cả SQLite & `--pg`)
+  - Unit Test độc lập (`test_unit_*.py`): `67 passed` (cả SQLite & `--pg`)
   - Contract Drift 2 chiều `test_contract_drift.py`: `5 passed` (`132` operations khớp `docs/openapi.yaml`)
-  - Tier 3 E2E (`test_integration_e2e_workflows.py`): `6 passed` (trong đó `E2E-01` đổi mật khẩu lần đầu và `E2E-04` chuyển nhượng/ngừng quản lý hộ)
-  - Tier 4 PostgreSQL 16 + Uvicorn (`test_system_postgres_e2e.py -m system`): `4 passed` (trong đó `SYS-03` khóa tài khoản `423` & mở khóa; `SYS-04` sao lưu `pg_dump` `.partial`/`.dump`/`.sha256` & phục hồi `pg_restore` + đồng bộ `document_counters` PA B)
+  - Tier 3 E2E (`test_integration_e2e_workflows.py`): `6 passed` (cả SQLite & `--pg`; gồm `E2E-01` đổi mật khẩu lần đầu và `E2E-04` chuyển nhượng/ngừng quản lý hộ)
+  - Tier 4 PostgreSQL 16 + Uvicorn (`test_system_postgres_e2e.py -m system`): `4 passed` trên `bluemoon-postgres` (gồm `SYS-03` khóa tài khoản `423` & mở khóa; `SYS-04` sao lưu `pg_dump` `.partial`/`.dump`/`.sha256` & phục hồi `pg_restore` + đồng bộ `document_counters` PA B)
 - **Kiểm tra Frontend**: Theo phạm vi phân tách quyền hạn trong `AGENTS.md`, `frontend/**` thuộc cụm Frontend; đợt nghiệm thu Backend hiện tại không can thiệp hay chạy toolchain Frontend.
 
 ## Danh sách kiểm thử

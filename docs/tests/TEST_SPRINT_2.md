@@ -10,7 +10,7 @@ Kiểm thử `13` User Story thuộc phạm vi Sprint 2 (`US-14`, `US-15`, `US-1
   - `test_unit_billing_calculations.py` (`53` ca): kiểm chứng độc lập phép làm tròn VNĐ, phí theo m2, phí gửi xe, tiện ích bậc thang, cấn trừ credit và trạng thái quá hạn.
   - `test_unit_validators_tariffs.py` (`7` ca): kiểm chứng quy tắc CCCD `D-08` (dưới 14 tuổi), chuẩn hóa chuỗi tiếng Việt tìm kiếm và biểu giá lũy tiến (`tier_order`, `from_qty`, `to_qty`).
 - **Tier 2 (Ma trận RBAC 5 vai trò)**: `test_rbac_security_matrix.py` (`267` ca) kiểm tra phân quyền toàn bộ endpoint Sprint 2 (tách rõ quyền `BQT` quản lý cư dân/xe & duyệt miễn giảm vs `ACCOUNTANT` cấu hình biểu giá/kỳ thu/tạo đề xuất miễn giảm).
-- **Tier 3A (API Suites Sprint 2 cô lập transaction trên SQLite `:memory:`)**:
+- **Tier 3A (API Suites Sprint 2 chạy kép trên SQLite `:memory:` và Docker PostgreSQL 16 `--pg`)**:
   - Cụm Nhật ký (`test_us32_audit_log.py`)
   - Cụm Đơn giá & Miễn giảm (`test_us14_fee_rates.py`, `test_us15_fee_exemptions.py`)
   - Cụm Import, Nhân khẩu & Tìm kiếm (`test_us04_import_excel.py`, `test_us05_residents.py`, `test_us23_omnibox_search.py`)
@@ -21,11 +21,11 @@ Kiểm thử `13` User Story thuộc phạm vi Sprint 2 (`US-14`, `US-15`, `US-1
 - **Hệ điều hành**: Windows + Docker Engine `29.9.2` (`postgres:16`)
 - **Backend Runtime**: Python `3.14.2`, FastAPI, SQLAlchemy, Pydantic, Pytest `9.2.0`
 - **CSDL kiểm thử**:
-  - Suite hợp nhất `pytest -m "not system"` chạy toàn bộ trên SQLite `:memory:` với `_reset_database_state` (`conftest.py`), **khắc phục triệt để xung đột session cũ từng khiến `test_us23_omnibox_search.py` thất bại khi chạy gộp sau `test_us05_residents.py`**.
-  - `pytest -m system` chạy thực tế trên container PostgreSQL `16` (`database/01_schema.sql`) + `uvicorn` HTTP server.
+  - Suite hợp nhất hỗ trợ chạy kép `pytest -m "not system"` (SQLite `:memory:` với `_reset_database_state`) và `pytest --pg -m "not system"` trên Docker `bluemoon-postgres` (`postgres:16` nạp trực tiếp từ `database/01_schema.sql`), **khắc phục triệt để xung đột session cũ từng khiến `test_us23_omnibox_search.py` thất bại khi chạy gộp sau `test_us05_residents.py`**, đồng thời kích hoạt kiểm chứng thực tế partial index, `GENERATED ALWAYS AS` và benchmark 1.000 hộ / 5.000 nhân khẩu trên PostgreSQL 16.
+  - `pytest -m system` chạy thực tế trên container `bluemoon-postgres` (`database/01_schema.sql`) + `uvicorn` HTTP server.
 
 ## Kết quả tổng quan
-- **Các suite chức năng Sprint 2 (`11` tệp)**: `347 passed, 0 failed, 0 skipped` (`82 + 29 + 32 + 29 + 34 + 9 + 38 + 31 + 4 + 30 + 29`) khi chạy gộp trọn bộ cùng toàn bộ `1.511` ca `pytest -m "not system"`.
+- **Các suite chức năng Sprint 2 (`11` tệp)**: `347 passed, 0 failed, 0 skipped` (`82 + 29 + 32 + 29 + 34 + 9 + 38 + 31 + 4 + 30 + 29`) — **xác nhận `PASSED` toàn bộ khi chạy gộp trọn bộ `1.511` ca trên cả SQLite (`-m "not system"`) lẫn Docker PostgreSQL 16 (`--pg -m "not system"`)**.
 - **Lỗi thực tế phát hiện & xử lý trong quá trình kiểm thử**:
   - `app/models/fee.py`, `app/models/billing.py`, `app/models/utility.py`: bổ sung `none_as_null=True` cho cột `JSON`/`JSONB` (`tier_rates`, `tier_breakdown`) để ngăn SQLAlchemy bind chuỗi `'null'` vi phạm `chk_fee_rates_price_or_tiers`.
   - `app/routers/utilities.py` & `app/routers/fee_exemptions.py`: bổ sung `with_for_update(of=<Model>)` để loại bỏ lỗi PostgreSQL `FeatureNotSupported: FOR UPDATE cannot be applied to the nullable side of an outer join` trên các ORM model có `lazy="joined"`.

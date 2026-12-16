@@ -21,10 +21,10 @@ Kiểm thử `15` User Story thuộc phạm vi Sprint 3 (`US-07`, `US-08`, `US-0
 ## Môi trường chạy
 - **Hệ điều hành**: Windows + Docker Engine `29.9.2` (`postgres:16`)
 - **Backend Runtime**: Python `3.14.2`, FastAPI, SQLAlchemy, Pydantic, Pytest `9.2.0`
-- **CSDL kiểm thử**: Toàn bộ `78` ca của `6` suite Sprint 3 pass khi chạy gộp trên SQLite `:memory:` (`pytest -m "not system"`), đồng thời các luồng khóa dòng và trigger thu hộ được xác thực trực tiếp trên PostgreSQL `16` + `uvicorn` thật (`pytest -m system`).
+- **CSDL kiểm thử**: Toàn bộ `78` ca của `6` suite Sprint 3 (`test_us07_11`, `us33_34`, `us39`, `us18_19_22`, `us20_21`, `us40_41`) và `6/6` luồng `E2E` đã xác nhận `PASSED` **trên cả SQLite `:memory:` (`-m "not system"`) lẫn Docker `bluemoon-postgres` (`postgres:16`, `--pg -m "not system"` nạp từ `database/01_schema.sql`)**; đồng thời các luồng đua khóa dòng và trigger `check_fee_channel()`, `apply_utility_allocation()`, `trg_utility_cancel` được xác thực trực tiếp qua `uvicorn` TCP trong `pytest -m system`.
 
 ## Kết quả tổng quan
-- **Các suite chức năng Sprint 3 (`6` tệp)**: `78 passed, 0 failed, 0 skipped` (`23 + 18 + 4 + 15 + 14 + 4`).
+- **Các suite chức năng Sprint 3 (`6` tệp)**: `78 passed, 0 failed, 0 skipped` (`23 + 18 + 4 + 15 + 14 + 4`) trên cả SQLite và Docker PostgreSQL 16.
 - **Lỗi thực tế phát hiện & xử lý từ bộ E2E & PostgreSQL**:
   - `app/routers/donations.py`: loại bỏ tham chiếu enum cũ `DonationCampaignStatus.DRAFT.value` gây HTTP `500` tại `/portal/donation-campaigns` và bộ lọc `/donation-campaigns`.
   - `app/routers/service_providers.py`: sửa `_sync_pending_settlements` và `reconcile_provider_settlement` để đưa `total_collected` của bản ghi `PENDING` về `0.00` khi toàn bộ biên lai `UtilityPayment` hợp lệ bị hủy (tránh chốt đối soát trên số tiền ảo).

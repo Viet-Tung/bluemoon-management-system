@@ -125,8 +125,8 @@ classDiagram
 - `GET /utility-payments`, `GET /utility-payments/{id}/receipt`, `POST /utility-payments` (`routers/utilities.py`): `require_roles("TREASURER", "ACCOUNTANT")`.
 
 ##### Phương thức
-- `list_provider_settlements(...)`: đồng bộ `total_collected` từ `utility_payments (status == 'VALID')` cho các bảng `PENDING`, lọc theo `provider_id`, `billing_month`, `status` và xuất Excel (`.xlsx`) / PDF (`.pdf`) khi `format=xlsx|pdf` (`AC-39.2`).
-- `reconcile_provider_settlement(...)`: khóa dòng bằng `.with_for_update()`, làm mới `total_collected`, kiểm tra `ALREADY_RECONCILED`, lưu `amount_remitted`, `remitted_date`, `RECONCILED` và ghi `AuditLog (RECONCILE_PROVIDER_SETTLEMENT)`.
+- `list_provider_settlements(...)`: đồng bộ `total_collected` từ `utility_payments (status == 'VALID')` cho các bảng `PENDING` (kể cả đưa về `0.00` khi toàn bộ biên lai thu hộ trong tháng đã bị hủy), lọc theo `provider_id`, `billing_month`, `status` và xuất Excel (`.xlsx`) / PDF (`.pdf`) khi `format=xlsx|pdf` (`AC-39.2`).
+- `reconcile_provider_settlement(...)`: khóa dòng bảng `provider_settlements` bằng `.with_for_update()`, làm mới `total_collected` (về `0.00` nếu không còn phiếu `VALID`), kiểm tra `ALREADY_RECONCILED`, lưu `amount_remitted`, `remitted_date`, `RECONCILED` và ghi `AuditLog (RECONCILE_PROVIDER_SETTLEMENT)`.
 
 ### Sơ đồ trình tự
 
