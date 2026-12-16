@@ -18,6 +18,7 @@ router = APIRouter(tags=["System"])
     status_code=status.HTTP_200_OK,
     summary="Xem và lọc nhật ký thao tác",
     description="Truy xuất và lọc lịch sử kiểm toán bất biến các thao tác nhạy cảm trong hệ thống (US-32). Phân quyền: ADMIN.",
+    operation_id="listAuditLogs",
 )
 def list_audit_logs(
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),

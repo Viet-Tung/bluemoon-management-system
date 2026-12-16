@@ -90,6 +90,7 @@ def _create_audit_log(
     status_code=status.HTTP_200_OK,
     summary="Danh sách nhân khẩu trong hộ",
     description="Lấy danh sách nhân khẩu trong một hộ gia đình (US-06). Phân quyền: BQT.",
+    operation_id="listResidents",
 )
 def list_household_residents(
     household_id: int,
@@ -147,6 +148,7 @@ def list_household_residents(
     status_code=status.HTTP_201_CREATED,
     summary="Thêm nhân khẩu mới",
     description="Thêm mới một nhân khẩu vào hộ gia đình (US-05, D-08). Phân quyền: BQT.",
+    operation_id="createResident",
 )
 def create_resident(
     household_id: int,
@@ -308,7 +310,8 @@ def create_resident(
     response_model=ResidentResponse,
     status_code=status.HTTP_200_OK,
     summary="Chi tiết nhân khẩu",
-    description="Tra cứu thông tin chi tiết một nhân khẩu (US-06). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu thông tin chi tiết một nhân khẩu (US-06). Phân quyền: BQT.",
+    operation_id="getResident",
 )
 def get_resident(
     resident_id: int,
@@ -339,7 +342,8 @@ def get_resident(
     response_model=ResidentResponse,
     status_code=status.HTTP_200_OK,
     summary="Cập nhật nhân khẩu",
-    description="Cập nhật thông tin nhân khẩu (US-06). Phân quyền: ADMIN.",
+    description="Cập nhật thông tin nhân khẩu (US-06). Phân quyền: BQT.",
+    operation_id="updateResident",
 )
 def update_resident(
     resident_id: int,
@@ -458,7 +462,8 @@ def update_resident(
     "/residents/{resident_id:int}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Xóa logic nhân khẩu",
-    description="Xóa mềm nhân khẩu khỏi hệ thống (US-06, AC-06.1). Chặn xóa nếu là chủ hộ của hộ đang hoạt động. Phân quyền: ADMIN.",
+    description="Xóa mềm nhân khẩu khỏi hệ thống (US-06, AC-06.1). Chặn xóa nếu là chủ hộ của hộ đang hoạt động. Phân quyền: BQT.",
+    operation_id="deleteResident",
 )
 def delete_resident(
     resident_id: int,
@@ -533,17 +538,19 @@ def delete_resident(
 # =====================================================================
 @router.get(
     "/residents/{resident_id:int}/events",
-    response_model=List[ResidencyEventSchema],
+    response_model=ResidencyEventPage,
     status_code=status.HTTP_200_OK,
     summary="Lịch sử biến động của nhân khẩu",
-    description="Tra cứu danh sách các biến động cư trú của một nhân khẩu (US-11). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu danh sách các biến động cư trú của một nhân khẩu (US-10, US-11). Phân quyền: BQT.",
     operation_id="listResidencyEvents",
 )
 def list_residency_events(
     resident_id: int,
+    page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
+    page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("BQT")),
-) -> List[ResidencyEventSchema]:
+) -> ResidencyEventPage:
     resident = db.scalar(
         select(Resident).where(
             Resident.id == resident_id,
@@ -557,17 +564,25 @@ def list_residency_events(
             message=f"Không tìm thấy thông tin nhân khẩu có ID {resident_id}.",
         )
 
+    query = select(ResidencyEvent).where(ResidencyEvent.resident_id == resident_id)
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     events = db.scalars(
-        select(ResidencyEvent)
-        .options(
+        query.options(
             joinedload(ResidencyEvent.resident),
+            joinedload(ResidencyEvent.temporary_residence),
             joinedload(ResidencyEvent.creator),
         )
-        .where(ResidencyEvent.resident_id == resident_id)
         .order_by(ResidencyEvent.effective_date.desc(), ResidencyEvent.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
 
-    return [ResidencyEventSchema.model_validate(ev) for ev in events]
+    return ResidencyEventPage(
+        items=[ResidencyEventSchema.model_validate(ev) for ev in events],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
 
 
 # =====================================================================

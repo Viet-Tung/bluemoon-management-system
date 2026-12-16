@@ -26,6 +26,7 @@ class ItemCreditBreakdown:
     credit_covered_amount: Decimal
     effective_paid_amount: Decimal
     effective_outstanding: Decimal
+    due_date: Optional[date] = None
 
 
 def compute_item_credit_breakdowns(
@@ -53,6 +54,7 @@ def compute_item_credit_breakdowns(
             Invoice.billing_period_id.label("billing_period_id"),
             Invoice.credit_applied.label("credit_applied"),
             BillingPeriod.period_month.label("period_month"),
+            BillingPeriod.due_date.label("due_date"),
             InvoiceItem.id.label("item_id"),
             InvoiceItem.fee_type_id.label("fee_type_id"),
             InvoiceItem.net_amount.label("net_amount"),
@@ -79,6 +81,7 @@ def compute_item_credit_breakdowns(
                 "billing_period_id": row.billing_period_id,
                 "credit_applied": row.credit_applied,
                 "period_month": row.period_month,
+                "due_date": row.due_date,
             }
             seen_invoices[row.invoice_id] = inv_entry
             invoices_by_hh.setdefault(row.household_id, []).append(inv_entry)
@@ -111,10 +114,12 @@ def compute_item_credit_breakdowns(
         for inv_row in hh_invoices:
             inv_id: int = inv_row["id"]  # type: ignore[assignment]
             inv_period_id: Optional[int] = inv_row["billing_period_id"]  # type: ignore[assignment]
+            inv_due_date: Optional[date] = inv_row["due_date"]  # type: ignore[assignment]
             persisted_on_inv = Decimal("0")
             for item_state in items_by_invoice.get(inv_id, []):
                 item_state["household_id"] = hh_id
                 item_state["billing_period_id"] = inv_period_id
+                item_state["due_date"] = inv_due_date
                 persisted_on_inv += item_state["credit_covered_amount"]  # type: ignore[operator]
                 fifo_candidates.append(item_state)
 
@@ -152,6 +157,7 @@ def compute_item_credit_breakdowns(
                 credit_covered_amount=credit_cov,
                 effective_paid_amount=effective_paid,
                 effective_outstanding=effective_out,
+                due_date=cand.get("due_date"),  # type: ignore[arg-type]
             )
 
     return result

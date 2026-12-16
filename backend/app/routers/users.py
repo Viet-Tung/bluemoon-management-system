@@ -55,6 +55,7 @@ def generate_secure_temporary_password(length: int = 12) -> str:
     status_code=status.HTTP_200_OK,
     summary="Danh sách tài khoản",
     description="Xem danh sách tài khoản người dùng, hỗ trợ phân trang và tìm kiếm (US-30). Phân quyền: ADMIN.",
+    operation_id="listUsers",
 )
 def list_users(
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
@@ -109,6 +110,7 @@ def list_users(
     status_code=status.HTTP_201_CREATED,
     summary="Tạo tài khoản nhân sự",
     description="Tạo mới tài khoản nhân sự (ADMIN, BQT, ACCOUNTANT, TREASURER). Tự động sinh mật khẩu tạm thời (US-30). Phân quyền: ADMIN.",
+    operation_id="createUser",
 )
 def create_user(
     req: UserCreate,
@@ -199,6 +201,7 @@ def create_user(
     status_code=status.HTTP_200_OK,
     summary="Chi tiết tài khoản",
     description="Xem thông tin chi tiết một tài khoản theo ID (US-30). Phân quyền: ADMIN.",
+    operation_id="getUser",
 )
 def get_user(
     userId: int = Path(..., ge=1, description="ID người dùng"),
@@ -222,6 +225,7 @@ def get_user(
     status_code=status.HTTP_200_OK,
     summary="Cập nhật thông tin tài khoản",
     description="Cập nhật các thông tin cơ bản của người dùng (US-30). Phân quyền: ADMIN.",
+    operation_id="updateUser",
 )
 def update_user(
     request: Request,
@@ -296,6 +300,7 @@ def update_user(
     status_code=status.HTTP_200_OK,
     summary="Gán hoặc thu hồi vai trò",
     description="Gán hoặc thu hồi vai trò người dùng (US-31). Phân quyền: ADMIN.",
+    operation_id="setUserRole",
 )
 def set_user_role(
     request: Request,
@@ -383,6 +388,7 @@ def set_user_role(
     status_code=status.HTTP_200_OK,
     summary="Khóa tài khoản",
     description="Khóa tài khoản tức thì. Cấm Admin tự khóa chính mình (US-30). Phân quyền: ADMIN.",
+    operation_id="lockUser",
 )
 def lock_user(
     request: Request,
@@ -437,6 +443,7 @@ def lock_user(
     status_code=status.HTTP_200_OK,
     summary="Mở khóa tài khoản",
     description="Mở khóa tài khoản tức thì, reset số lần đăng nhập sai (US-30). Phân quyền: ADMIN.",
+    operation_id="unlockUser",
 )
 def unlock_user(
     request: Request,
@@ -490,6 +497,7 @@ def unlock_user(
     status_code=status.HTTP_200_OK,
     summary="Cấp lại mật khẩu tạm",
     description="Cấp lại mật khẩu tạm thời cho tài khoản, buộc đổi ở lần đăng nhập tới (US-30, US-29). Phân quyền: ADMIN.",
+    operation_id="resetUserPassword",
 )
 def reset_user_password(
     request: Request,

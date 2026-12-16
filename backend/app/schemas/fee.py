@@ -322,3 +322,8 @@ class FeeExemption(BaseModel):
 class FeeExemptionPage(PageMeta):
     """Phân trang danh sách chính sách miễn giảm phí."""
     items: List[FeeExemption] = Field(default_factory=list)
+    total_exempted_amount: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Tổng số tiền miễn giảm thực tế khi truyền filter billing_period_id (AC-16.1)",
+    )

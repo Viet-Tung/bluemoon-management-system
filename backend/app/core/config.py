@@ -57,8 +57,9 @@ class Settings:
     MAX_FAILED_LOGIN_ATTEMPTS: int = int(os.getenv("MAX_FAILED_LOGIN_ATTEMPTS", "5"))
     ACCOUNT_LOCKOUT_MINUTES: int = int(os.getenv("ACCOUNT_LOCKOUT_MINUTES", "15"))
 
-    # Backup Config (US-45)
+    # Backup & Upload Config (US-34, US-45)
     BACKUP_DIR: str = os.getenv("BACKUP_DIR", str(BASE_DIR / "backups"))
+    UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", str(BASE_DIR / "uploads"))
     PG_DUMP_PATH: str = os.getenv("PG_DUMP_PATH", "pg_dump")
     PG_RESTORE_PATH: str = os.getenv("PG_RESTORE_PATH", "pg_restore")
     CREATEDB_PATH: str = os.getenv("CREATEDB_PATH", "createdb")

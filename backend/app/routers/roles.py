@@ -17,6 +17,7 @@ router = APIRouter(tags=["Users"])
     status_code=status.HTTP_200_OK,
     summary="Danh sách vai trò",
     description="Lấy danh sách các vai trò trong hệ thống (US-31). Phân quyền: ADMIN.",
+    operation_id="listRoles",
 )
 def list_roles(
     current_user: User = Depends(require_roles("ADMIN")),

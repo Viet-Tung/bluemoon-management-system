@@ -169,6 +169,7 @@ def require_roles(*allowed_roles: str) -> Callable:
             )
         return current_user
 
+    role_checker._allowed_roles = tuple(allowed_roles)  # type: ignore[attr-defined]
     return role_checker
 
 

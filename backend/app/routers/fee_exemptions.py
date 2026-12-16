@@ -1,3 +1,4 @@
+import calendar
 from datetime import date, datetime, timezone
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -6,9 +7,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.rbac_middleware import AppAPIException, require_roles, sanitize_ip_address
+from app.models.billing import BillingPeriod, Invoice, InvoiceItem
 from app.models.fee import FeeExemption, FeeRate, FeeType
 from app.models.property import Household
 from app.models.user import AuditLog, User
+from app.schemas.common import round_vnd
 from app.schemas.fee import (
     DiscountType,
     ExemptionCreate,
@@ -64,6 +67,7 @@ def list_exemptions(
     household_id: Optional[int] = Query(default=None, description="Lọc theo ID hộ gia đình"),
     fee_type_id: Optional[int] = Query(default=None, description="Lọc theo ID khoản thu"),
     status_filter: Optional[ExemptionStatus] = Query(default=None, alias="status", description="Lọc theo trạng thái (PENDING, ACTIVE, EXPIRED, REVOKED)"),
+    billing_period_id: Optional[int] = Query(default=None, ge=1, description="Lọc và tính tổng số tiền miễn giảm trong kỳ (AC-16.1)"),
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("BQT", "ACCOUNTANT")),
 ) -> FeeExemptionPage:
@@ -78,6 +82,35 @@ def list_exemptions(
 
     if status_filter is not None:
         stmt = stmt.where(FeeExemption.status == status_filter.value)
+
+    total_exempted_amount: Optional[int] = None
+    if billing_period_id is not None:
+        bp = db.get(BillingPeriod, billing_period_id)
+        if bp is None:
+            return FeeExemptionPage(
+                page=page,
+                page_size=page_size,
+                total=0,
+                items=[],
+                total_exempted_amount=0,
+            )
+        m_start = bp.period_month.replace(day=1)
+        m_end = date(m_start.year, m_start.month, calendar.monthrange(m_start.year, m_start.month)[1])
+        stmt = stmt.where(
+            FeeExemption.valid_from <= m_end,
+            or_(FeeExemption.valid_to.is_(None), FeeExemption.valid_to >= m_start),
+        )
+        inv_filters = [Invoice.billing_period_id == billing_period_id]
+        if household_id is not None:
+            inv_filters.append(Invoice.household_id == household_id)
+        if fee_type_id is not None:
+            inv_filters.append(InvoiceItem.fee_type_id == fee_type_id)
+        raw_sum = db.scalar(
+            select(func.coalesce(func.sum(InvoiceItem.discount_amount), 0))
+            .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
+            .where(*inv_filters)
+        )
+        total_exempted_amount = max(0, int(round_vnd(raw_sum or 0)))
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
@@ -94,6 +127,7 @@ def list_exemptions(
         page_size=page_size,
         total=total,
         items=[FeeExemptionSchema.model_validate(x) for x in items],
+        total_exempted_amount=total_exempted_amount,
     )
 
 

@@ -11,7 +11,6 @@ from app.models.residency import ResidencyEvent, TemporaryAbsence, TemporaryResi
 from app.models.user import AuditLog, User
 from app.schemas.residency import (
     ExpiringStay,
-    ExpiringStayType,
     TemporaryAbsence as TemporaryAbsenceSchema,
     TemporaryAbsenceCreate,
     TemporaryAbsencePage,
@@ -24,6 +23,7 @@ from app.schemas.residency import (
     TemporaryStayStatus,
     TemporaryStayUpdate,
 )
+from app.services.residency_report import get_expiring_stays
 from app.services.validators import validate_d08_cccd
 
 router = APIRouter(tags=["Temporary stays"])
@@ -397,74 +397,7 @@ def list_expiring_stays(
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("BQT")),
 ) -> List[ExpiringStay]:
-    today = date.today()
-    cutoff = today + timedelta(days=_EXPIRING_WARNING_DAYS)
-
-    expiring_items: List[ExpiringStay] = []
-
-    # 1. Tạm trú ACTIVE/EXPIRED sắp hết hạn hoặc đã quá hạn
-    stays = db.scalars(
-        select(TemporaryResidence)
-        .options(joinedload(TemporaryResidence.household))
-        .where(
-            TemporaryResidence.status.in_(
-                (TemporaryStayStatus.ACTIVE.value, TemporaryStayStatus.EXPIRED.value)
-            ),
-            TemporaryResidence.end_date <= cutoff,
-        )
-    ).all()
-    for s in stays:
-        days_left = (s.end_date - today).days
-        expiring_items.append(
-            ExpiringStay(
-                stay_type=ExpiringStayType.TAM_TRU,
-                record_id=s.id,
-                household_id=s.household_id,
-                household_code=s.household_code,
-                full_name=s.full_name,
-                end_date=s.end_date,
-                days_left=days_left,
-                is_overdue=days_left < 0,
-                days_overdue=abs(days_left) if days_left < 0 else 0,
-            )
-        )
-
-    # 2. Tạm vắng ACTIVE/EXPIRED sắp hết hạn hoặc đã quá hạn (bỏ qua nhân khẩu đã xóa mềm)
-    absences = db.scalars(
-        select(TemporaryAbsence)
-        .join(Resident, Resident.id == TemporaryAbsence.resident_id)
-        .options(
-            joinedload(TemporaryAbsence.resident).joinedload(Resident.household)
-        )
-        .where(
-            TemporaryAbsence.status.in_(
-                (TemporaryAbsenceStatus.ACTIVE.value, TemporaryAbsenceStatus.EXPIRED.value)
-            ),
-            TemporaryAbsence.end_date <= cutoff,
-            Resident.is_deleted.is_(False),
-        )
-    ).all()
-    for a in absences:
-        if not a.resident:
-            continue
-        days_left = (a.end_date - today).days
-        expiring_items.append(
-            ExpiringStay(
-                stay_type=ExpiringStayType.TAM_VANG,
-                record_id=a.id,
-                household_id=a.resident.household_id,
-                household_code=a.household_code,
-                full_name=a.resident.full_name,
-                end_date=a.end_date,
-                days_left=days_left,
-                is_overdue=days_left < 0,
-                days_overdue=abs(days_left) if days_left < 0 else 0,
-            )
-        )
-
-    # Sắp xếp ưu tiên bản ghi khẩn cấp nhất (quá hạn / còn ít ngày nhất) lên đầu
-    expiring_items.sort(key=lambda item: (item.days_left, item.end_date, item.stay_type.value, item.record_id))
-    return expiring_items
+    return get_expiring_stays(db)
 
 
 # =====================================================================

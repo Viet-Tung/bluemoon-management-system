@@ -48,7 +48,8 @@ def get_current_unit_price(db: Session, fee_type_id: int) -> Optional[int]:
     response_model=FeeTypePage,
     status_code=status.HTTP_200_OK,
     summary="Danh sách khoản thu",
-    description="Tra cứu danh mục khoản thu có phân trang và bộ lọc nhóm phí, trạng thái (US-12). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu danh mục khoản thu có phân trang và bộ lọc nhóm phí, trạng thái (US-12). Phân quyền: BQT, ACCOUNTANT.",
+    operation_id="listFeeTypes",
 )
 def list_fee_types(
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
@@ -106,7 +107,8 @@ def list_fee_types(
     response_model=FeeTypeSchema,
     status_code=status.HTTP_201_CREATED,
     summary="Tạo khoản thu mới",
-    description="Khai báo khoản thu bắt buộc mới vào danh mục phí (US-12, AC-12.1). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Khai báo khoản thu bắt buộc mới vào danh mục phí (US-12, AC-12.1). Phân quyền: ACCOUNTANT.",
+    operation_id="createFeeType",
 )
 def create_fee_type(
     req: FeeTypeCreate,
@@ -212,7 +214,8 @@ def create_fee_type(
     response_model=FeeTypeSchema,
     status_code=status.HTTP_200_OK,
     summary="Chi tiết khoản thu",
-    description="Tra cứu chi tiết một khoản thu theo ID (US-12). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Tra cứu chi tiết một khoản thu theo ID (US-12). Phân quyền: BQT, ACCOUNTANT.",
+    operation_id="getFeeType",
 )
 def get_fee_type(
     id: int,
@@ -237,7 +240,8 @@ def get_fee_type(
     response_model=FeeTypeSchema,
     status_code=status.HTTP_200_OK,
     summary="Cập nhật khoản thu",
-    description="Cập nhật thông tin khoản thu (US-12). Bất biến code và calc_method theo FeeTypeUpdate schema. Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Cập nhật thông tin khoản thu (US-12). Phân quyền: ACCOUNTANT.",
+    operation_id="updateFeeType",
 )
 def update_fee_type(
     id: int,
@@ -378,7 +382,8 @@ def update_fee_type(
     response_model=FeeTypeSchema,
     status_code=status.HTTP_200_OK,
     summary="Ngừng áp dụng khoản thu",
-    description="Chuyển trạng thái khoản thu sang INACTIVE, cấm xóa vật lý (US-13, AC-13.1). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Chuyển trạng thái khoản thu sang INACTIVE, cấm xóa vật lý (US-13, AC-13.1). Phân quyền: ACCOUNTANT.",
+    operation_id="deactivateFeeType",
 )
 def deactivate_fee_type(
     id: int,
@@ -424,7 +429,8 @@ def deactivate_fee_type(
     response_model=List[FeeRateSchema],
     status_code=status.HTTP_200_OK,
     summary="Lịch sử đơn giá của khoản thu",
-    description="Lấy danh sách lịch sử đơn giá theo ngày hiệu lực của khoản thu (US-14). Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Lấy danh sách lịch sử đơn giá theo ngày hiệu lực của khoản thu (US-14). Phân quyền: BQT, ACCOUNTANT.",
+    operation_id="listFeeRates",
 )
 def list_fee_rates(
     id: int,
@@ -454,7 +460,8 @@ def list_fee_rates(
     response_model=FeeRateSchema,
     status_code=status.HTTP_201_CREATED,
     summary="Cập nhật đơn giá mới",
-    description="Cập nhật đơn giá mới kèm ngày bắt đầu hiệu lực (US-14). Tự động khép đơn giá đang áp dụng trước đó vào ngày trước ngày hiệu lực mới. Phân quyền: ADMIN, ACCOUNTANT.",
+    description="Cập nhật đơn giá mới kèm ngày bắt đầu hiệu lực (US-14). Tự động khép đơn giá đang áp dụng trước đó vào ngày trước ngày hiệu lực mới. Phân quyền: ACCOUNTANT.",
+    operation_id="createFeeRate",
 )
 def create_fee_rate(
     id: int,
