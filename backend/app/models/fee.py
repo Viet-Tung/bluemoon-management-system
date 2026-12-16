@@ -127,7 +127,7 @@ class FeeRate(Base):
         nullable=True,
     )
     tier_rates: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
-        JSON().with_variant(JSONB, "postgresql"),
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
         nullable=True,
     )
     effective_from: Mapped[date] = mapped_column(

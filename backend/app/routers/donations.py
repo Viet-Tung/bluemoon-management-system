@@ -123,8 +123,6 @@ def load_campaigns_page(
     filters = []
     if status_filter is not None:
         filters.append(DonationCampaign.status == status_filter)
-    if exclude_draft:
-        filters.append(DonationCampaign.status != DonationCampaignStatus.DRAFT.value)
 
     total = db.scalar(select(func.count(DonationCampaign.id)).where(*filters)) or 0
     campaigns = db.scalars(
@@ -184,7 +182,7 @@ def list_campaigns(
     status_filter: Optional[str] = Query(
         default=None,
         alias="status",
-        description="Lọc theo trạng thái DRAFT, ACTIVE hoặc CLOSED",
+        description="Lọc theo trạng thái ACTIVE hoặc CLOSED",
     ),
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles(*_STAFF_ROLES)),
@@ -193,7 +191,6 @@ def list_campaigns(
     if status_filter is not None:
         cleaned = status_filter.strip().upper()
         if cleaned not in (
-            DonationCampaignStatus.DRAFT.value,
             DonationCampaignStatus.ACTIVE.value,
             DonationCampaignStatus.CLOSED.value,
         ):
@@ -201,7 +198,7 @@ def list_campaigns(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 code="VALIDATION_ERROR",
                 message="Trạng thái đợt vận động không hợp lệ.",
-                details=[{"field": "status", "message": "Trạng thái phải là DRAFT, ACTIVE hoặc CLOSED."}],
+                details=[{"field": "status", "message": "Trạng thái phải là ACTIVE hoặc CLOSED."}],
             )
         normalized_status = cleaned
 

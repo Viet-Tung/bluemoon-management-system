@@ -160,7 +160,7 @@ class UtilityBill(Base, TimestampMixin):
     package_name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     consumption: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2), nullable=True)
     tier_breakdown: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
-        JSON().with_variant(JSONB, "postgresql"),
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
         nullable=True,
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)

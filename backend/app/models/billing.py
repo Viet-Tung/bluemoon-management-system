@@ -362,7 +362,7 @@ class UtilityReading(Base, TimestampMixin):
         nullable=True,
     )  # Snapshot đơn giá đồng giá (null nếu bậc thang)
     tier_breakdown: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
-        JSON().with_variant(JSONB, "postgresql"),
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
         nullable=True,
     )
     amount: Mapped[Decimal] = mapped_column(
