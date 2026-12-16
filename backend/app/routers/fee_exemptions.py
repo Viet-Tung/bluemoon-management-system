@@ -277,7 +277,7 @@ def approve_exemption(
     current_user: User = Depends(require_roles("BQT")),
 ) -> FeeExemptionSchema:
     """BQT phê duyệt chính sách miễn giảm đang PENDING (AC-16.3)."""
-    exemption = db.scalar(select(FeeExemption).where(FeeExemption.id == id).with_for_update())
+    exemption = db.scalar(select(FeeExemption).where(FeeExemption.id == id).with_for_update(of=FeeExemption))
     if not exemption:
         raise AppAPIException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -352,7 +352,7 @@ def revoke_exemption(
     current_user: User = Depends(require_roles("BQT")),
 ) -> FeeExemptionSchema:
     """Thu hồi chính sách miễn giảm phí (US-16)."""
-    exemption = db.scalar(select(FeeExemption).where(FeeExemption.id == id).with_for_update())
+    exemption = db.scalar(select(FeeExemption).where(FeeExemption.id == id).with_for_update(of=FeeExemption))
     if not exemption:
         raise AppAPIException(
             status_code=status.HTTP_404_NOT_FOUND,

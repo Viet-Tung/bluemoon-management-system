@@ -1,3 +1,4 @@
+import logging
 from typing import Any, Dict
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -117,6 +118,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     """Catch unhandled errors and prevent leaking internal stacktraces."""
+    logging.getLogger("bluemoon.api").exception("Unhandled exception at %s %s", request.method, request.url.path)
     error_payload = Error(
         code="INTERNAL_SERVER_ERROR",
         message="Đã xảy ra lỗi hệ thống nội bộ.",

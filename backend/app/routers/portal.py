@@ -1062,7 +1062,7 @@ def get_portal_payment_receipt(
     household = _require_resident_household(db, current_user)
 
     locked_payment = db.scalar(
-        select(Payment).where(Payment.id == id).with_for_update()
+        select(Payment).where(Payment.id == id).with_for_update(of=Payment)
     )
     if not locked_payment:
         raise AppAPIException(
@@ -1166,7 +1166,7 @@ def get_portal_donation_receipt(
     current_user: User = Depends(require_roles("RESIDENT")),
 ) -> Response:
     household = _require_resident_household(db, current_user)
-    locked = db.scalar(select(Donation).where(Donation.id == id).with_for_update())
+    locked = db.scalar(select(Donation).where(Donation.id == id).with_for_update(of=Donation))
     if not locked:
         raise AppAPIException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1352,7 +1352,7 @@ def get_portal_utility_payment_receipt(
     current_user: User = Depends(require_roles("RESIDENT")),
 ) -> Response:
     household = _require_resident_household(db, current_user)
-    locked = db.scalar(select(UtilityPayment).where(UtilityPayment.id == id).with_for_update())
+    locked = db.scalar(select(UtilityPayment).where(UtilityPayment.id == id).with_for_update(of=UtilityPayment))
     if not locked:
         raise AppAPIException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1517,7 +1517,7 @@ def approve_change_request(
     change_req = db.scalar(
         select(ProfileChangeRequest)
         .where(ProfileChangeRequest.id == request_id)
-        .with_for_update()
+        .with_for_update(of=ProfileChangeRequest)
     )
     if not change_req:
         raise AppAPIException(
@@ -1765,7 +1765,7 @@ def reject_change_request(
     change_req = db.scalar(
         select(ProfileChangeRequest)
         .where(ProfileChangeRequest.id == request_id)
-        .with_for_update()
+        .with_for_update(of=ProfileChangeRequest)
     )
     if not change_req:
         raise AppAPIException(

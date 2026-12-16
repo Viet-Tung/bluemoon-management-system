@@ -58,7 +58,8 @@ _IDEMPOTENCY_MAX_LEN = 100
 
 
 def _is_postgresql(db: Session) -> bool:
-    return db.bind is not None and db.bind.dialect.name == "postgresql"
+    bind = db.get_bind()
+    return bind is not None and bind.dialect.name == "postgresql"
 
 
 def _write_audit_log(
@@ -294,7 +295,7 @@ def update_utility_reading(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> UtilityReadingSchema:
-    reading = db.scalar(select(UtilityReading).where(UtilityReading.id == id).with_for_update())
+    reading = db.scalar(select(UtilityReading).where(UtilityReading.id == id).with_for_update(of=UtilityReading))
     if not reading:
         raise AppAPIException(status_code=status.HTTP_404_NOT_FOUND, code="NOT_FOUND", message="Không tìm thấy chỉ số điện/nước.")
 
@@ -555,7 +556,7 @@ def deactivate_utility_subscription(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> UtilitySubscriptionSchema:
-    sub = db.scalar(select(UtilitySubscription).where(UtilitySubscription.id == id).with_for_update())
+    sub = db.scalar(select(UtilitySubscription).where(UtilitySubscription.id == id).with_for_update(of=UtilitySubscription))
     if not sub:
         raise AppAPIException(status_code=status.HTTP_404_NOT_FOUND, code="NOT_FOUND", message="Không tìm thấy gói cước đăng ký.")
     if sub.status == UtilitySubscriptionStatus.INACTIVE.value:
@@ -967,7 +968,7 @@ def create_utility_payment(
 
     bill_ids = [a.utility_bill_id for a in payload.allocations]
     locked_bills = db.scalars(
-        select(UtilityBill).where(UtilityBill.id.in_(bill_ids)).with_for_update()
+        select(UtilityBill).where(UtilityBill.id.in_(bill_ids)).with_for_update(of=UtilityBill)
     ).all()
     bills_by_id = {b.id: b for b in locked_bills}
 
@@ -1120,7 +1121,7 @@ def cancel_utility_payment(
         select(UtilityPayment)
         .options(selectinload(UtilityPayment.allocations))
         .where(UtilityPayment.id == id)
-        .with_for_update()
+        .with_for_update(of=UtilityPayment)
     )
     if not util_payment:
         raise AppAPIException(status_code=status.HTTP_404_NOT_FOUND, code="NOT_FOUND", message="Không tìm thấy biên lai thu hộ.")
@@ -1135,7 +1136,7 @@ def cancel_utility_payment(
     allocs = list(util_payment.allocations or [])
     bill_ids = [a.utility_bill_id for a in allocs]
     locked_bills = (
-        db.scalars(select(UtilityBill).where(UtilityBill.id.in_(bill_ids)).with_for_update()).all()
+        db.scalars(select(UtilityBill).where(UtilityBill.id.in_(bill_ids)).with_for_update(of=UtilityBill)).all()
         if bill_ids
         else []
     )
@@ -1212,7 +1213,7 @@ def get_utility_payment_receipt(
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("TREASURER", "ACCOUNTANT")),
 ) -> Response:
-    locked = db.scalar(select(UtilityPayment).where(UtilityPayment.id == id).with_for_update())
+    locked = db.scalar(select(UtilityPayment).where(UtilityPayment.id == id).with_for_update(of=UtilityPayment))
     if not locked:
         raise AppAPIException(status_code=status.HTTP_404_NOT_FOUND, code="NOT_FOUND", message="Không tìm thấy biên lai thu hộ.")
 
