@@ -130,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           name: 'Quầy thu ngân & Công nợ',
           path: '/cashier',
           icon: Wallet,
-          roles: ['TREASURER', 'ACCOUNTANT'],
+          roles: ['TREASURER', 'ACCOUNTANT', 'BQT'],
         },
         {
           name: 'Quỹ đóng góp tự nguyện',

@@ -167,7 +167,7 @@ export const AppContent: React.FC = () => {
         <Route
           path="cashier"
           element={
-            <RoleRoute roles={['TREASURER', 'ACCOUNTANT']}>
+            <RoleRoute roles={['TREASURER', 'ACCOUNTANT', 'BQT']}>
               <CashierPage />
             </RoleRoute>
           }

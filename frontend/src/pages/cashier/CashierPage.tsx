@@ -14,6 +14,8 @@ import {
   Coins,
   Building2,
   Ban,
+  FileSpreadsheet,
+  Zap,
 } from 'lucide-react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { ApiClient } from '../../api';
@@ -21,12 +23,15 @@ import {
   BillingPeriod,
   CashierHousehold,
   DebtReport,
+  FeeType,
   Household,
   HouseholdCredit,
   Payment,
   PaymentAllocation,
   PaymentMethod,
+  UtilityPayment,
 } from '../../types';
+import { UtilityPaymentPanel } from './UtilityPaymentPanel';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
@@ -64,18 +69,24 @@ export const CashierPage: React.FC = () => {
   const omniboxSyncId =
     (location.state as { omniboxSyncId?: number } | null)?.omniboxSyncId ?? '';
 
-  const canCollectCashier = hasRole('TREASURER', 'ACCOUNTANT');
-  const canCancelPayments = hasRole('ADMIN', 'ACCOUNTANT');
-  const canViewDebts = hasRole('ADMIN', 'ACCOUNTANT');
-  const canLoadAllHouseholds = hasRole('ADMIN', 'ACCOUNTANT');
+  const isBqt = hasRole('BQT');
+  const isAccountant = hasRole('ACCOUNTANT');
+  const isTreasurer = hasRole('TREASURER');
+
+  const canCollectCashier = isTreasurer || isAccountant;
+  const canViewReceipts = isTreasurer || isAccountant;
+  const canCancelPayments = isAccountant;
+  const canViewDebts = isBqt || isAccountant;
+  const canLoadAllHouseholds = isBqt || isAccountant;
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    canCollectCashier ? 'counter' : 'receipts'
+    canCollectCashier ? 'counter' : 'debts'
   );
 
-  // Reference data (for ADMIN / ACCOUNTANT only; TREASURER uses cashierSearch)
+  // Reference data (for BQT / ACCOUNTANT only; TREASURER uses cashierSearch)
   const [households, setHouseholds] = useState<Household[]>([]);
   const [billingPeriods, setBillingPeriods] = useState<BillingPeriod[]>([]);
+  const [feeTypes, setFeeTypes] = useState<FeeType[]>([]);
 
   const householdMap = useMemo(() => {
     const m = new Map<number, Household>();
@@ -96,16 +107,20 @@ export const CashierPage: React.FC = () => {
   const [allocationMode, setAllocationMode] = useState<'auto' | 'manual'>('auto');
   const [selectedAllocMap, setSelectedAllocMap] = useState<Record<number, string>>({});
   const [payAmount, setPayAmount] = useState<string>('');
-  const [payMethod, setPayMethod] = useState<PaymentMethod>('CASH');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>(() =>
+    isAccountant ? 'BANK_TRANSFER' : 'CASH'
+  );
   const [referenceNo, setReferenceNo] = useState('');
   const [payNote, setPayNote] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [lastCreatedPayment, setLastCreatedPayment] = useState<Payment | null>(null);
+  const [overpaymentPrompt, setOverpaymentPrompt] = useState<{ message: string } | null>(null);
 
   // ==========================================
-  // TAB 2: RECEIPTS & CANCEL (US-19, US-20, US-22)
+  // TAB 2: RECEIPTS & CANCEL (US-19, US-20, US-22, US-39)
   // ==========================================
+  const [receiptSubTab, setReceiptSubTab] = useState<'mandatory' | 'utility'>('mandatory');
   const [payments, setPayments] = useState<Payment[]>([]);
   const [paymentsTotal, setPaymentsTotal] = useState(0);
   const [paymentsPage, setPaymentsPage] = useState(1);
@@ -129,6 +144,19 @@ export const CashierPage: React.FC = () => {
   const [cancelReason, setCancelReason] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
 
+  // Utility Receipts sub-tab (TH...)
+  const [utilityPayments, setUtilityPayments] = useState<UtilityPayment[]>([]);
+  const [upTotal, setUpTotal] = useState(0);
+  const [upPage, setUpPage] = useState(1);
+  const [upMonthFilter, setUpMonthFilter] = useState('');
+  const [upStatusFilter, setUpStatusFilter] = useState('ALL');
+  const [loadingUp, setLoadingUp] = useState(false);
+  const [upError, setUpError] = useState<string | null>(null);
+  const [downloadingUpId, setDownloadingUpId] = useState<number | null>(null);
+  const [cancelUpTarget, setCancelUpTarget] = useState<UtilityPayment | null>(null);
+  const [cancelUpReason, setCancelUpReason] = useState('');
+  const [submittingCancelUp, setSubmittingCancelUp] = useState(false);
+
   // Household Credit Ledger Modal
   const [creditModalData, setCreditModalData] = useState<{
     label: string;
@@ -140,10 +168,14 @@ export const CashierPage: React.FC = () => {
   // TAB 3: DEBT MONITORING (US-21)
   // ==========================================
   const [debtPeriodId, setDebtPeriodId] = useState<string>('');
+  const [debtFeeTypeId, setDebtFeeTypeId] = useState<string>('');
+  const [debtStatusFilter, setDebtStatusFilter] = useState<string>('ALL');
+  const [debtOverdueOnly, setDebtOverdueOnly] = useState(false);
   const [debtSearchKw, setDebtSearchKw] = useState('');
   const [debtReport, setDebtReport] = useState<DebtReport | null>(null);
   const [loadingDebts, setLoadingDebts] = useState(false);
   const [debtsError, setDebtsError] = useState<string | null>(null);
+  const [exportingDebt, setExportingDebt] = useState<'xlsx' | 'pdf' | null>(null);
 
   const urlQueryParam = searchParams.get('q');
   const urlHidParam = searchParams.get('hid');
@@ -186,7 +218,7 @@ export const CashierPage: React.FC = () => {
     preferredHidRef.current = preferredHid;
   }, [preferredHid]);
 
-  // Load reference lookups for ADMIN / ACCOUNTANT
+  // Load reference lookups for BQT / ACCOUNTANT
   useEffect(() => {
     if (!canLoadAllHouseholds) return;
     let cancelled = false;
@@ -197,10 +229,14 @@ export const CashierPage: React.FC = () => {
       ApiClient.fetchAllPages((p, ps) =>
         ApiClient.getBillingPeriods({ page: p, page_size: ps })
       ).catch(() => []),
-    ]).then(([hhItems, bpItems]) => {
+      ApiClient.fetchAllPages((p, ps) =>
+        ApiClient.getFeeTypes({ page: p, page_size: ps })
+      ).catch(() => []),
+    ]).then(([hhItems, bpItems, ftItems]) => {
       if (!cancelled) {
         setHouseholds(hhItems);
         setBillingPeriods(bpItems);
+        setFeeTypes(ftItems);
       }
     });
     return () => {
@@ -357,65 +393,32 @@ export const CashierPage: React.FC = () => {
     return Math.max(0, parsedPayAmount - estimatedAllocated);
   }, [isPayAmountValid, parsedPayAmount, estimatedAllocated]);
 
-  const handleCreatePayment = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const effectivePayMethod: PaymentMethod = isAccountant ? 'BANK_TRANSFER' : payMethod;
+  const isPayNoteRequired = isAccountant || effectivePayMethod === 'BANK_TRANSFER';
+
+  const submitPaymentRequest = async (confirmOverpayment: boolean) => {
     if (!selectedHousehold) return;
-    if (!isPayAmountValid) {
-      toastError('Số tiền thu phải là số nguyên VNĐ lớn hơn 0.');
-      return;
-    }
-    if (payMethod === 'BANK_TRANSFER' && !referenceNo.trim()) {
-      toastError('Vui lòng nhập mã giao dịch ngân hàng khi thu bằng chuyển khoản.');
-      return;
-    }
-
-    if (allocationMode === 'manual' && selectedHousehold.unpaid_items.length > 0) {
-      const keys = Object.keys(selectedAllocMap);
-      if (keys.length === 0) {
-        toastError('Vui lòng chọn ít nhất một khoản phí để gạch nợ hoặc chuyển sang tự động.');
-        return;
-      }
-      for (const idStr of keys) {
-        const item = selectedHousehold.unpaid_items.find(
-          (it) => it.invoice_item_id === Number(idStr)
-        );
-        const val = Number(selectedAllocMap[Number(idStr)]);
-        if (!Number.isInteger(val) || val < 1) {
-          toastError('Số tiền gạch nợ từng khoản phải là số nguyên dương.');
-          return;
-        }
-        if (item && val > item.outstanding) {
-          toastError(
-            `Số tiền phân bổ cho "${item.fee_name}" vượt quá số còn nợ (${formatVND(
-              item.outstanding
-            )}).`
-          );
-          return;
-        }
-      }
-      if (manualAllocTotal > parsedPayAmount) {
-        toastError('Tổng tiền gạch nợ các khoản chọn không được lớn hơn tổng tiền khách nộp.');
-        return;
-      }
-    }
-
     setSubmittingPayment(true);
     try {
       const created = await ApiClient.createPayment(
         {
           household_id: selectedHousehold.household_id,
           amount: parsedPayAmount,
-          method: payMethod,
+          method: effectivePayMethod,
           reference_no:
-            payMethod === 'BANK_TRANSFER' ? referenceNo.trim() : referenceNo.trim() || undefined,
+            effectivePayMethod === 'BANK_TRANSFER'
+              ? referenceNo.trim()
+              : referenceNo.trim() || undefined,
           note: payNote.trim() || undefined,
           allocations:
             allocationMode === 'manual' && selectedHousehold.unpaid_items.length > 0
               ? manualAllocList
               : undefined,
+          confirm_overpayment: confirmOverpayment || undefined,
         },
         idempotencyKey
       );
+      setOverpaymentPrompt(null);
       success(`Đã lập biên lai ${created.receipt_no} thành công!`);
       setLastCreatedPayment(created);
       setIdempotencyKey(generateIdempotencyKey());
@@ -540,11 +543,100 @@ export const CashierPage: React.FC = () => {
         }
       }
     } catch (err: any) {
-      toastError(err.message);
+      if (err?.code === 'OVERPAYMENT_CONFIRMATION_REQUIRED' && !confirmOverpayment) {
+        const detailMsg = err?.details?.[0]?.message || err.message;
+        setOverpaymentPrompt({
+          message:
+            detailMsg ||
+            'Số tiền nộp vượt quá tổng công nợ hiện tại. Phần thừa sẽ được ghi nhận vào Số dư có của hộ gia đình.',
+        });
+      } else {
+        setOverpaymentPrompt(null);
+        toastError(err.message);
+      }
     } finally {
       setSubmittingPayment(false);
     }
   };
+
+  const handleCreatePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedHousehold) return;
+    if (!isPayAmountValid) {
+      toastError('Số tiền thu phải là số nguyên VNĐ lớn hơn 0.');
+      return;
+    }
+    if (effectivePayMethod === 'BANK_TRANSFER' && !referenceNo.trim()) {
+      toastError('Vui lòng nhập mã giao dịch ngân hàng khi thu bằng chuyển khoản.');
+      return;
+    }
+    if (isPayNoteRequired && !payNote.trim()) {
+      toastError(
+        'Bắt buộc nhập ghi chú khi thu chuyển khoản hoặc do Kế toán ghi nhận (quy tắc D-03).'
+      );
+      return;
+    }
+
+    if (allocationMode === 'manual' && selectedHousehold.unpaid_items.length > 0) {
+      const keys = Object.keys(selectedAllocMap);
+      if (keys.length === 0) {
+        toastError('Vui lòng chọn ít nhất một khoản phí để gạch nợ hoặc chuyển sang tự động.');
+        return;
+      }
+      for (const idStr of keys) {
+        const item = selectedHousehold.unpaid_items.find(
+          (it) => it.invoice_item_id === Number(idStr)
+        );
+        const val = Number(selectedAllocMap[Number(idStr)]);
+        if (!Number.isInteger(val) || val < 1) {
+          toastError('Số tiền gạch nợ từng khoản phải là số nguyên dương.');
+          return;
+        }
+        if (item && val > item.outstanding) {
+          toastError(
+            `Số tiền phân bổ cho "${item.fee_name}" vượt quá số còn nợ (${formatVND(
+              item.outstanding
+            )}).`
+          );
+          return;
+        }
+      }
+      if (manualAllocTotal > parsedPayAmount) {
+        toastError('Tổng tiền gạch nợ các khoản chọn không được lớn hơn tổng tiền khách nộp.');
+        return;
+      }
+    }
+
+    await submitPaymentRequest(false);
+  };
+
+  const handleRefreshSelectedHouseholdSilent = useCallback(async () => {
+    const activeHh = selectedHouseholdRef.current;
+    if (!activeHh || !canCollectCashier) return;
+    const refreshKw =
+      activeHh.apartment_code ||
+      activeHh.household_code ||
+      debouncedSearch ||
+      activeHh.head_name ||
+      '';
+    if (!refreshKw) return;
+    try {
+      const refreshed = (await ApiClient.cashierSearch(refreshKw)) || [];
+      if (debouncedSearch && refreshKw === debouncedSearch) {
+        setSearchResults(refreshed);
+      }
+      const matched = refreshed.find((h) => h.household_id === activeHh.household_id);
+      if (matched) {
+        setSelectedHousehold(matched);
+        setDebtSyncError(null);
+        if (matched.unpaid_items.length === 0) {
+          setAllocationMode('auto');
+        }
+      }
+    } catch {
+      // Non-blocking refresh
+    }
+  }, [canCollectCashier, debouncedSearch]);
 
   const handleRetryDebtSync = async () => {
     if (!selectedHousehold || reloadingDebt) return;
@@ -620,6 +712,7 @@ export const CashierPage: React.FC = () => {
   // RECEIPTS LOAD & ACTIONS
   // ==========================================
   const loadPayments = useCallback(async () => {
+    if (!canViewReceipts) return;
     if (payFromFilter && payToFilter && payFromFilter > payToFilter) {
       setPaymentsError('Ngày bắt đầu lọc không được lớn hơn ngày kết thúc.');
       return;
@@ -641,13 +734,84 @@ export const CashierPage: React.FC = () => {
     } finally {
       setLoadingPayments(false);
     }
-  }, [paymentsPage, payStatusFilter, payHhFilter, payFromFilter, payToFilter]);
+  }, [canViewReceipts, paymentsPage, payStatusFilter, payHhFilter, payFromFilter, payToFilter]);
+
+  const loadUtilityPayments = useCallback(async () => {
+    if (!canViewReceipts) return;
+    setLoadingUp(true);
+    setUpError(null);
+    try {
+      const res = await ApiClient.getUtilityPayments({
+        page: upPage,
+        page_size: PAGE_SIZE,
+        billing_month: upMonthFilter ? `${upMonthFilter}-01` : undefined,
+        status: upStatusFilter !== 'ALL' ? upStatusFilter : undefined,
+      });
+      setUtilityPayments(res.items || []);
+      setUpTotal(res.total || 0);
+    } catch (err: any) {
+      setUpError(err.message || 'Không thể tải danh sách biên lai thu hộ tiện ích.');
+    } finally {
+      setLoadingUp(false);
+    }
+  }, [canViewReceipts, upPage, upMonthFilter, upStatusFilter]);
 
   useEffect(() => {
-    if (activeTab === 'receipts') {
-      loadPayments();
+    if (activeTab === 'receipts' && canViewReceipts) {
+      if (receiptSubTab === 'mandatory') {
+        loadPayments();
+      } else {
+        loadUtilityPayments();
+      }
     }
-  }, [activeTab, loadPayments]);
+  }, [activeTab, canViewReceipts, receiptSubTab, loadPayments, loadUtilityPayments]);
+
+  const handleDownloadUtilityReceipt = async (up: UtilityPayment) => {
+    if (up.status === 'CANCELLED') return;
+    setDownloadingUpId(up.id);
+    try {
+      const { blob, filename, printCount } = await ApiClient.downloadUtilityPaymentReceipt(up.id);
+      triggerBlobDownload(blob, filename || `bien-lai-thu-ho-${up.receipt_no}.pdf`, true);
+      if (printCount !== undefined) {
+        setUtilityPayments((prev) =>
+          prev.map((item) => (item.id === up.id ? { ...item, print_count: printCount } : item))
+        );
+      } else {
+        loadUtilityPayments();
+      }
+      success(`Đã tải biên lai thu hộ ${up.receipt_no}.`);
+    } catch (err: any) {
+      toastError(err.message || 'Không thể tải biên lai PDF thu hộ.');
+    } finally {
+      setDownloadingUpId(null);
+    }
+  };
+
+  const handleConfirmCancelUtilityPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelUpTarget) return;
+    if (!cancelUpReason.trim()) {
+      toastError('Vui lòng nhập lý do hủy giao dịch thu hộ.');
+      return;
+    }
+    const target = cancelUpTarget;
+    setSubmittingCancelUp(true);
+    try {
+      await ApiClient.cancelUtilityPayment(target.id, cancelUpReason.trim());
+      success(`Đã hủy biên lai thu hộ ${target.receipt_no}.`);
+      setCancelUpTarget(null);
+      setCancelUpReason('');
+      loadUtilityPayments();
+      const activeHh = selectedHouseholdRef.current;
+      if (activeHh && activeHh.household_id === target.household_id) {
+        await handleRefreshSelectedHouseholdSilent();
+      }
+    } catch (err: any) {
+      toastError(err.message);
+    } finally {
+      setSubmittingCancelUp(false);
+    }
+  };
 
   const handleOpenPaymentDetail = async (id: number) => {
     try {
@@ -659,22 +823,34 @@ export const CashierPage: React.FC = () => {
   };
 
   const handleDownloadReceipt = async (payment: Payment) => {
+    if (payment.status === 'CANCELLED') return;
     setDownloadingReceiptId(payment.id);
     try {
-      const { blob, filename } = await ApiClient.downloadPaymentReceipt(payment.id);
+      const { blob, filename, printCount } = await ApiClient.downloadPaymentReceipt(payment.id);
       triggerBlobDownload(blob, filename || `${payment.receipt_no}.pdf`, true);
       success(`Đã xuất biên lai ${payment.receipt_no}.`);
-      // Refresh print_count
-      if (activeTab === 'receipts') loadPayments();
-      if (paymentDetail?.id === payment.id) {
-        ApiClient.getPayment(payment.id)
-          .then(setPaymentDetail)
-          .catch(() => {});
-      }
-      if (lastCreatedPayment?.id === payment.id) {
-        ApiClient.getPayment(payment.id)
-          .then(setLastCreatedPayment)
-          .catch(() => {});
+      if (printCount !== undefined) {
+        setPayments((prev) =>
+          prev.map((item) => (item.id === payment.id ? { ...item, print_count: printCount } : item))
+        );
+        setPaymentDetail((curr) =>
+          curr && curr.id === payment.id ? { ...curr, print_count: printCount } : curr
+        );
+        setLastCreatedPayment((curr) =>
+          curr && curr.id === payment.id ? { ...curr, print_count: printCount } : curr
+        );
+      } else {
+        if (activeTab === 'receipts') loadPayments();
+        if (paymentDetail?.id === payment.id) {
+          ApiClient.getPayment(payment.id)
+            .then(setPaymentDetail)
+            .catch(() => {});
+        }
+        if (lastCreatedPayment?.id === payment.id) {
+          ApiClient.getPayment(payment.id)
+            .then(setLastCreatedPayment)
+            .catch(() => {});
+        }
       }
     } catch (err: any) {
       toastError(err.message || 'Không thể tải file biên lai PDF.');
@@ -761,15 +937,42 @@ export const CashierPage: React.FC = () => {
     setLoadingDebts(true);
     setDebtsError(null);
     try {
-      const params = debtPeriodId ? { billing_period_id: Number(debtPeriodId) } : undefined;
-      const res = await ApiClient.getDebtReport(params);
+      const res = await ApiClient.getDebtReport({
+        billing_period_id: debtPeriodId ? Number(debtPeriodId) : undefined,
+        fee_type_id: debtFeeTypeId ? Number(debtFeeTypeId) : undefined,
+        status: debtStatusFilter !== 'ALL' ? debtStatusFilter : undefined,
+        overdue_only: debtOverdueOnly || undefined,
+      });
       setDebtReport(res);
     } catch (err: any) {
       setDebtsError(err.message || 'Không thể tải danh sách công nợ.');
     } finally {
       setLoadingDebts(false);
     }
-  }, [canViewDebts, debtPeriodId]);
+  }, [canViewDebts, debtPeriodId, debtFeeTypeId, debtStatusFilter, debtOverdueOnly]);
+
+  const handleExportDebtReport = async (format: 'xlsx' | 'pdf') => {
+    setExportingDebt(format);
+    try {
+      const { blob, filename } = await ApiClient.downloadDebtReport({
+        format,
+        billing_period_id: debtPeriodId ? Number(debtPeriodId) : undefined,
+        fee_type_id: debtFeeTypeId ? Number(debtFeeTypeId) : undefined,
+        status: debtStatusFilter !== 'ALL' ? debtStatusFilter : undefined,
+        overdue_only: debtOverdueOnly || undefined,
+      });
+      triggerBlobDownload(blob, filename || `bao-cao-cong-no.${format}`);
+      success(
+        format === 'pdf'
+          ? 'Đã tải báo cáo công nợ PDF.'
+          : 'Đã tải báo cáo công nợ Excel (.xlsx).'
+      );
+    } catch (err: any) {
+      toastError(err.message || `Không thể xuất báo cáo công nợ ${format.toUpperCase()}.`);
+    } finally {
+      setExportingDebt(null);
+    }
+  };
 
   useEffect(() => {
     if (activeTab === 'debts' && canViewDebts) {
@@ -802,6 +1005,7 @@ export const CashierPage: React.FC = () => {
   };
 
   const paymentsTotalPages = Math.max(1, Math.ceil(paymentsTotal / PAGE_SIZE));
+  const upTotalPages = Math.max(1, Math.ceil(upTotal / PAGE_SIZE));
 
   return (
     <div className="space-y-6">
@@ -810,10 +1014,14 @@ export const CashierPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Wallet className="w-6 h-6 text-blue-600" />
-            <span>Quầy thu ngân, Biên lai & Công nợ</span>
+            <span>
+              {isBqt ? 'Theo dõi Công nợ & Nợ quá hạn' : 'Quầy thu ngân, Biên lai & Công nợ'}
+            </span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Tra cứu công nợ hộ gia đình, ghi nhận thu tiền gạch nợ, xuất biên lai điện tử và theo dõi nợ đọng.
+            {isBqt
+              ? 'Giám sát danh sách hộ gia đình còn công nợ, lọc nợ quá hạn và xuất báo cáo Excel / PDF.'
+              : 'Tra cứu công nợ hộ gia đình, thu phí bắt buộc (BL...) tách biệt thu hộ tiện ích (TH...), xuất biên lai điện tử và theo dõi nợ đọng.'}
           </p>
         </div>
 
@@ -822,10 +1030,12 @@ export const CashierPage: React.FC = () => {
           size="sm"
           onClick={() => {
             if (activeTab === 'counter' && debouncedSearch) runCashierSearch(debouncedSearch);
-            else if (activeTab === 'receipts') loadPayments();
-            else if (activeTab === 'debts') loadDebts();
+            else if (activeTab === 'receipts') {
+              if (receiptSubTab === 'mandatory') loadPayments();
+              else loadUtilityPayments();
+            } else if (activeTab === 'debts') loadDebts();
           }}
-          isLoading={searching || loadingPayments || loadingDebts}
+          isLoading={searching || loadingPayments || loadingUp || loadingDebts}
           icon={<RefreshCw className="w-3.5 h-3.5" />}
         >
           Làm mới
@@ -848,17 +1058,19 @@ export const CashierPage: React.FC = () => {
           </button>
         )}
 
-        <button
-          onClick={() => setActiveTab('receipts')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${
-            activeTab === 'receipts'
-              ? 'bg-blue-600 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Receipt className="w-3.5 h-3.5" />
-          <span>Lịch sử Biên lai</span>
-        </button>
+        {canViewReceipts && (
+          <button
+            onClick={() => setActiveTab('receipts')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 ${
+              activeTab === 'receipts'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Lịch sử Biên lai</span>
+          </button>
+        )}
 
         {canViewDebts && (
           <button
@@ -969,6 +1181,12 @@ export const CashierPage: React.FC = () => {
                           </span>
                         )}
                       </div>
+                      {hh.total_utility_debt > 0 && (
+                        <div className="text-[11px] text-amber-700 font-semibold flex items-center gap-1 pt-0.5">
+                          <Zap className="w-3 h-3" />
+                          <span>Thu hộ tiện ích còn nợ: {formatVND(hh.total_utility_debt)}</span>
+                        </div>
+                      )}
                     </button>
                   );
                 })
@@ -1129,7 +1347,7 @@ export const CashierPage: React.FC = () => {
                             <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[10px]">
                               <tr>
                                 {allocationMode === 'manual' && <th className="py-2 px-3 w-8">Chọn</th>}
-                                <th className="py-2 px-3">Kỳ thu</th>
+                                <th className="py-2 px-3">Kỳ thu / Hạn nộp</th>
                                 <th className="py-2 px-3">Khoản thu</th>
                                 <th className="py-2 px-3 text-right">Còn nợ</th>
                                 {allocationMode === 'manual' && (
@@ -1155,10 +1373,25 @@ export const CashierPage: React.FC = () => {
                                       </td>
                                     )}
                                     <td className="py-2 px-3 font-mono text-slate-600">
-                                      {item.period_month.slice(0, 7)}
+                                      <div>{item.period_month.slice(0, 7)}</div>
+                                      {item.due_date && (
+                                        <div className="text-[10px] text-slate-400">
+                                          Hạn: {item.due_date}
+                                        </div>
+                                      )}
+                                      {item.days_overdue > 0 && (
+                                        <Badge variant="danger" size="sm">
+                                          Quá hạn {item.days_overdue} ngày
+                                        </Badge>
+                                      )}
                                     </td>
                                     <td className="py-2 px-3 font-medium text-slate-900">
-                                      {item.fee_name}
+                                      <div>{item.fee_name}</div>
+                                      {item.credit_applied > 0 && (
+                                        <div className="text-[10px] text-blue-700">
+                                          Đã bù trừ dư có: -{formatVND(item.credit_applied)}
+                                        </div>
+                                      )}
                                     </td>
                                     <td className="py-2 px-3 text-right font-mono font-bold text-rose-700">
                                       {formatVND(item.outstanding)}
@@ -1250,12 +1483,18 @@ export const CashierPage: React.FC = () => {
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
+                              disabled={isAccountant}
                               onClick={() => {
                                 setPayMethod('CASH');
                                 resetIdempotency();
                               }}
-                              className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
-                                payMethod === 'CASH'
+                              title={
+                                isAccountant
+                                  ? 'Kế toán chỉ được nhập giao dịch chuyển khoản ngân hàng (D-03)'
+                                  : 'Thu tiền mặt tại quầy'
+                              }
+                              className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                                effectivePayMethod === 'CASH'
                                   ? 'bg-blue-50 border-blue-500 text-blue-700'
                                   : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                               }`}
@@ -1270,7 +1509,7 @@ export const CashierPage: React.FC = () => {
                                 resetIdempotency();
                               }}
                               className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
-                                payMethod === 'BANK_TRANSFER'
+                                effectivePayMethod === 'BANK_TRANSFER'
                                   ? 'bg-blue-50 border-blue-500 text-blue-700'
                                   : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                               }`}
@@ -1279,9 +1518,14 @@ export const CashierPage: React.FC = () => {
                               <span>Chuyển khoản</span>
                             </button>
                           </div>
+                          {isAccountant && (
+                            <p className="text-[11px] text-amber-700 mt-1">
+                              Kế toán chỉ ghi nhận kênh chuyển khoản ngân hàng kèm ghi chú (D-03).
+                            </p>
+                          )}
                         </div>
 
-                        {payMethod === 'BANK_TRANSFER' && (
+                        {effectivePayMethod === 'BANK_TRANSFER' && (
                           <Input
                             label="Mã giao dịch ngân hàng"
                             placeholder="VD: FT26330123456"
@@ -1297,13 +1541,18 @@ export const CashierPage: React.FC = () => {
                     </div>
 
                     <Input
-                      label="Ghi chú thu tiền (Tùy chọn)"
+                      label={
+                        isPayNoteRequired
+                          ? 'Ghi chú thu tiền (Bắt buộc với chuyển khoản / Kế toán)'
+                          : 'Ghi chú thu tiền (Tùy chọn)'
+                      }
                       placeholder="Ghi chú thêm trên biên lai..."
                       value={payNote}
                       onChange={(e) => {
                         setPayNote(e.target.value);
                         resetIdempotency();
                       }}
+                      required={isPayNoteRequired}
                     />
 
                     {/* Real-time Allocation & Overpayment Summary */}
@@ -1346,13 +1595,52 @@ export const CashierPage: React.FC = () => {
                 )}
               </form>
             )}
+
+            {/* Separate Pass-Through Utility Payment Panel (Stream 2 — TH...) */}
+            {selectedHousehold && !debtSyncError && (
+              <UtilityPaymentPanel
+                key={selectedHousehold.household_id}
+                household={selectedHousehold}
+                isAccountant={isAccountant}
+                onPaymentRecorded={handleRefreshSelectedHouseholdSilent}
+              />
+            )}
           </div>
         </div>
       )}
 
-      {/* TAB 2: RECEIPTS LIST & CANCEL */}
-      {activeTab === 'receipts' && (
+      {/* TAB 2: RECEIPTS LIST & CANCEL (TREASURER & ACCOUNTANT only) */}
+      {activeTab === 'receipts' && canViewReceipts && (
         <div className="space-y-4">
+          {/* Sub-tab switch between Mandatory BL... and Pass-through Utility TH... */}
+          <div className="flex flex-wrap gap-2 bg-slate-100 p-1 rounded-xl w-fit">
+            <button
+              type="button"
+              onClick={() => setReceiptSubTab('mandatory')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                receiptSubTab === 'mandatory'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Biên lai phí bắt buộc (BL...)
+            </button>
+            <button
+              type="button"
+              onClick={() => setReceiptSubTab('utility')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+                receiptSubTab === 'utility'
+                  ? 'bg-white text-amber-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Biên lai thu hộ tiện ích (TH...)</span>
+            </button>
+          </div>
+
+          {receiptSubTab === 'mandatory' ? (
+            <>
           {paymentsError && (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1614,9 +1902,13 @@ export const CashierPage: React.FC = () => {
                             {canCollectCashier && (
                               <button
                                 onClick={() => handleDownloadReceipt(p)}
-                                disabled={downloadingReceiptId === p.id}
-                                className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition disabled:opacity-50"
-                                title="Xuất / In biên lai PDF"
+                                disabled={p.status === 'CANCELLED' || downloadingReceiptId === p.id}
+                                className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                title={
+                                  p.status === 'CANCELLED'
+                                    ? 'Biên lai đã hủy không thể xuất PDF'
+                                    : 'Xuất / In biên lai PDF'
+                                }
                               >
                                 <FileDown className="w-3.5 h-3.5" />
                               </button>
@@ -1668,6 +1960,197 @@ export const CashierPage: React.FC = () => {
               </div>
             )}
           </div>
+            </>
+          ) : (
+            <div className="space-y-4">
+              {upError && (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0" />
+                    <span>{upError}</span>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={loadUtilityPayments}>
+                    Thử lại
+                  </Button>
+                </div>
+              )}
+
+              <div className="bg-white p-3 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    type="month"
+                    value={upMonthFilter}
+                    onChange={(e) => {
+                      setUpMonthFilter(e.target.value);
+                      setUpPage(1);
+                    }}
+                    className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-mono text-slate-700"
+                  />
+                  {upMonthFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUpMonthFilter('');
+                        setUpPage(1);
+                      }}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-blue-600"
+                    >
+                      Xóa tháng
+                    </button>
+                  )}
+                  <select
+                    value={upStatusFilter}
+                    onChange={(e) => {
+                      setUpStatusFilter(e.target.value);
+                      setUpPage(1);
+                    }}
+                    className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700"
+                  >
+                    <option value="ALL">Tất cả trạng thái</option>
+                    <option value="VALID">Hợp lệ</option>
+                    <option value="CANCELLED">Đã hủy</option>
+                  </select>
+                </div>
+                <span className="text-xs font-mono text-slate-500">Tổng số: {upTotal} biên lai TH</span>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px]">
+                      <tr>
+                        <th className="py-3 px-4">Số biên lai TH</th>
+                        <th className="py-3 px-4">Hộ gia đình</th>
+                        <th className="py-3 px-4">Nhà cung cấp / Tháng</th>
+                        <th className="py-3 px-4">Thời điểm thu</th>
+                        <th className="py-3 px-4">Hình thức</th>
+                        <th className="py-3 px-4 text-right">Số tiền</th>
+                        <th className="py-3 px-4 text-center">In & Trạng thái</th>
+                        <th className="py-3 px-4 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {utilityPayments.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-8 text-center text-slate-400">
+                            {loadingUp
+                              ? 'Đang tải danh sách biên lai thu hộ...'
+                              : 'Chưa có biên lai thu hộ tiện ích nào.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        utilityPayments.map((up) => (
+                          <tr key={up.id} className="hover:bg-slate-50">
+                            <td className="py-3.5 px-4 font-mono font-bold text-amber-700">
+                              {up.receipt_no}
+                            </td>
+                            <td className="py-3.5 px-4 font-medium text-slate-800">
+                              {up.household_code || `Hộ #${up.household_id}`}
+                              {up.apartment_code ? ` (${up.apartment_code})` : ''}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <p className="font-semibold text-slate-800">
+                                {up.provider_name || `NCC #${up.provider_id}`}
+                              </p>
+                              {up.billing_month && (
+                                <p className="text-[11px] font-mono text-slate-400">
+                                  Tháng {up.billing_month.slice(0, 7)}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4 font-mono text-slate-600">
+                              {formatDateTimeVN(up.paid_at)}
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-700">
+                              <p>{up.method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'}</p>
+                              {up.reference_no && (
+                                <p className="font-mono text-[10px] text-slate-400">
+                                  {up.reference_no}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
+                              {formatVND(up.amount)}
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <div className="flex flex-col items-center gap-1">
+                                <Badge
+                                  variant={up.status === 'VALID' ? 'success' : 'danger'}
+                                  dot
+                                  size="sm"
+                                >
+                                  {up.status === 'VALID' ? 'Hợp lệ' : 'Đã hủy'}
+                                </Badge>
+                                <span className="text-[10px] text-slate-400">
+                                  Đã in: {up.print_count} lần{up.print_count > 1 ? ' (Bản sao)' : ''}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={up.status === 'CANCELLED' || downloadingUpId === up.id}
+                                  onClick={() => handleDownloadUtilityReceipt(up)}
+                                  className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title={
+                                    up.status === 'CANCELLED'
+                                      ? 'Biên lai đã hủy không thể xuất PDF'
+                                      : 'Xuất / In biên lai thu hộ PDF'
+                                  }
+                                >
+                                  <FileDown className="w-3.5 h-3.5" />
+                                </button>
+                                {canCancelPayments && up.status === 'VALID' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCancelUpTarget(up);
+                                      setCancelUpReason('');
+                                    }}
+                                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition"
+                                    title="Hủy biên lai thu hộ"
+                                  >
+                                    <Ban className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {upTotalPages > 1 && (
+                  <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                    <span>
+                      Trang {upPage} / {upTotalPages}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={upPage <= 1 || loadingUp}
+                        onClick={() => setUpPage((p) => Math.max(1, p - 1))}
+                      >
+                        Trang trước
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={upPage >= upTotalPages || loadingUp}
+                        onClick={() => setUpPage((p) => Math.min(upTotalPages, p + 1))}
+                      >
+                        Trang sau
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1686,36 +2169,96 @@ export const CashierPage: React.FC = () => {
             </div>
           )}
 
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3 flex-1">
-              <div className="w-full sm:w-64">
-                <Input
-                  placeholder="Lọc nhanh mã căn, mã hộ, chủ hộ..."
-                  value={debtSearchKw}
-                  onChange={(e) => setDebtSearchKw(e.target.value)}
-                  icon={<Search className="w-4 h-4" />}
-                />
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 flex-1">
+                <div className="w-full sm:w-56">
+                  <Input
+                    placeholder="Lọc nhanh mã căn, mã hộ, chủ hộ..."
+                    value={debtSearchKw}
+                    onChange={(e) => setDebtSearchKw(e.target.value)}
+                    icon={<Search className="w-4 h-4" />}
+                  />
+                </div>
+
+                <select
+                  value={debtPeriodId}
+                  onChange={(e) => setDebtPeriodId(e.target.value)}
+                  className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                >
+                  <option value="">Tất cả các kỳ thu nợ</option>
+                  {billingPeriods.map((bp) => (
+                    <option key={bp.id} value={bp.id}>
+                      {bp.name} ({bp.period_month.slice(0, 7)})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={debtFeeTypeId}
+                  onChange={(e) => setDebtFeeTypeId(e.target.value)}
+                  className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                >
+                  <option value="">Tất cả khoản thu</option>
+                  {feeTypes
+                    .filter((f) => f.is_mandatory && !f.is_pass_through)
+                    .map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.code} - {f.name}
+                      </option>
+                    ))}
+                </select>
+
+                <select
+                  value={debtStatusFilter}
+                  onChange={(e) => setDebtStatusFilter(e.target.value)}
+                  className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                >
+                  <option value="ALL">Tất cả trạng thái nợ</option>
+                  <option value="OVERDUE">Quá hạn (OVERDUE)</option>
+                  <option value="UNPAID">Chưa nộp (UNPAID)</option>
+                  <option value="PARTIAL">Nộp một phần (PARTIAL)</option>
+                </select>
+
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 cursor-pointer select-none px-2">
+                  <input
+                    type="checkbox"
+                    checked={debtOverdueOnly}
+                    onChange={(e) => setDebtOverdueOnly(e.target.checked)}
+                    className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                  />
+                  <span>Chỉ hộ quá hạn</span>
+                </label>
               </div>
 
-              <select
-                value={debtPeriodId}
-                onChange={(e) => setDebtPeriodId(e.target.value)}
-                className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              >
-                <option value="">Tất cả các kỳ thu nợ</option>
-                {billingPeriods.map((bp) => (
-                  <option key={bp.id} value={bp.id}>
-                    {bp.name} ({bp.period_month.slice(0, 7)})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-right">
-              <span className="text-[11px] text-rose-600 block">Tổng dư nợ toàn tòa nhà</span>
-              <span className="text-sm font-extrabold font-mono text-rose-800">
-                {formatVND(debtReport?.total_debt || 0)}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isLoading={exportingDebt === 'xlsx'}
+                  disabled={exportingDebt !== null}
+                  onClick={() => handleExportDebtReport('xlsx')}
+                  icon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />}
+                >
+                  Xuất Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isLoading={exportingDebt === 'pdf'}
+                  disabled={exportingDebt !== null}
+                  onClick={() => handleExportDebtReport('pdf')}
+                  icon={<FileDown className="w-3.5 h-3.5 text-rose-600" />}
+                >
+                  Xuất PDF
+                </Button>
+                <div className="px-4 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-right">
+                  <span className="text-[10px] text-rose-600 block">Tổng dư nợ</span>
+                  <span className="text-sm font-extrabold font-mono text-rose-800">
+                    {formatVND(debtReport?.total_debt || 0)}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1727,7 +2270,9 @@ export const CashierPage: React.FC = () => {
                     <th className="py-3 px-4">Mã hộ</th>
                     <th className="py-3 px-4">Căn hộ</th>
                     <th className="py-3 px-4">Chủ hộ / SĐT</th>
-                    <th className="py-3 px-4 text-center">Số kỳ chưa nộp</th>
+                    <th className="py-3 px-4 text-center">Số kỳ nợ</th>
+                    <th className="py-3 px-4 text-center">Hạn nộp / Tình trạng</th>
+                    <th className="py-3 px-4 text-right">Đã nộp</th>
                     <th className="py-3 px-4 text-right">Tổng công nợ</th>
                     {canCollectCashier && <th className="py-3 px-4 text-right">Thao tác</th>}
                   </tr>
@@ -1735,13 +2280,16 @@ export const CashierPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {filteredDebtRows.length === 0 ? (
                     <tr>
-                      <td colSpan={canCollectCashier ? 6 : 5} className="py-8 text-center text-slate-400">
+                      <td colSpan={canCollectCashier ? 8 : 7} className="py-8 text-center text-slate-400">
                         {loadingDebts ? 'Đang tải danh sách công nợ...' : 'Không có hộ nào đang nợ đọng.'}
                       </td>
                     </tr>
                   ) : (
                     filteredDebtRows.map((row) => (
-                      <tr key={row.household_id} className="hover:bg-slate-50">
+                      <tr
+                        key={row.household_id}
+                        className={`hover:bg-slate-50 ${row.is_overdue ? 'bg-rose-50/30' : ''}`}
+                      >
                         <td className="py-3.5 px-4 font-mono font-bold text-blue-700">
                           {row.household_code}
                         </td>
@@ -1758,6 +2306,33 @@ export const CashierPage: React.FC = () => {
                           <Badge variant="warning" size="sm">
                             {row.unpaid_periods} kỳ
                           </Badge>
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <div className="flex flex-col items-center gap-1">
+                            {row.is_overdue || row.status === 'OVERDUE' ? (
+                              <Badge variant="danger" dot size="sm">
+                                {row.days_overdue > 0
+                                  ? `Quá hạn ${row.days_overdue} ngày`
+                                  : 'Quá hạn'}
+                              </Badge>
+                            ) : row.status === 'PARTIAL' ? (
+                              <Badge variant="partial" dot size="sm">
+                                Nộp một phần
+                              </Badge>
+                            ) : (
+                              <Badge variant="unpaid" dot size="sm">
+                                Chưa nộp
+                              </Badge>
+                            )}
+                            {row.due_date && (
+                              <span className="text-[10px] font-mono text-slate-400">
+                                Hạn: {row.due_date}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono text-emerald-700">
+                          {formatVND(row.paid_amount)}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono font-bold text-rose-700">
                           {formatVND(row.total_debt)}
@@ -1956,7 +2531,7 @@ export const CashierPage: React.FC = () => {
                 <Button variant="outline" size="sm" onClick={() => setPaymentDetail(null)}>
                   Đóng
                 </Button>
-                {canCollectCashier && (
+                {canCollectCashier && paymentDetail.status === 'VALID' && (
                   <Button
                     variant="primary"
                     size="sm"
@@ -1970,6 +2545,93 @@ export const CashierPage: React.FC = () => {
               </div>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {/* Modal: Xác nhận nộp thừa chuyển Số dư có (AC-19.5) */}
+      {overpaymentPrompt && selectedHousehold && (
+        <Modal
+          isOpen={true}
+          onClose={() => setOverpaymentPrompt(null)}
+          title="Xác nhận thu tiền vượt công nợ (Nộp thừa)"
+          description={`Hộ ${selectedHousehold.household_code}${
+            selectedHousehold.apartment_code ? ` • Căn hộ ${selectedHousehold.apartment_code}` : ''
+          }`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+              <p className="font-bold">Yêu cầu xác nhận nộp thừa (AC-19.5)</p>
+              <p className="mt-1">{overpaymentPrompt.message}</p>
+            </div>
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Tổng số tiền khách nộp:</span>
+                <span className="font-mono font-bold text-slate-900">
+                  {formatVND(parsedPayAmount)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Dự kiến gạch nợ:</span>
+                <span className="font-mono font-semibold text-blue-700">
+                  {formatVND(estimatedAllocated)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Phần thừa ghi nhận vào Số dư có:</span>
+                <span className="font-mono font-bold text-emerald-700">
+                  +{formatVND(estimatedCredit)}
+                </span>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                type="button"
+                disabled={submittingPayment}
+                onClick={() => setOverpaymentPrompt(null)}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                variant="primary"
+                type="button"
+                isLoading={submittingPayment}
+                onClick={() => submitPaymentRequest(true)}
+              >
+                Xác nhận nộp thừa → Số dư có
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Modal: Hủy biên lai thu hộ tiện ích TH... (ACCOUNTANT only) */}
+      {cancelUpTarget && (
+        <Modal
+          isOpen={true}
+          onClose={() => setCancelUpTarget(null)}
+          title={`Hủy biên lai thu hộ ${cancelUpTarget.receipt_no}`}
+          description={`Hộ ${cancelUpTarget.household_code || `#${cancelUpTarget.household_id}`} • Số tiền: ${formatVND(
+            cancelUpTarget.amount
+          )}. Lưu ý: không thể hủy nếu kỳ đối soát nhà cung cấp tháng đó đã được đối soát (RECONCILED).`}
+        >
+          <form onSubmit={handleConfirmCancelUtilityPayment} className="space-y-4">
+            <Input
+              label="Lý do hủy biên lai thu hộ"
+              placeholder="Ví dụ: Thu nhầm số tiền, sai hộ gia đình..."
+              value={cancelUpReason}
+              onChange={(e) => setCancelUpReason(e.target.value)}
+              required
+            />
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <Button variant="outline" type="button" onClick={() => setCancelUpTarget(null)}>
+                Đóng
+              </Button>
+              <Button variant="danger" type="submit" isLoading={submittingCancelUp}>
+                Xác nhận hủy biên lai TH
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
 

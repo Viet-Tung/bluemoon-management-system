@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Search,
   Info,
+  FileDown,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import {
@@ -27,7 +28,13 @@ import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
-import { formatDateTimeVN, formatVND, getTodayISO } from '../../utils/format';
+import {
+  formatDateTimeVN,
+  formatVND,
+  generateIdempotencyKey,
+  getTodayISO,
+  triggerBlobDownload,
+} from '../../utils/format';
 import {
   HouseholdLookupOption,
   lookupHouseholdsByKeyword,
@@ -41,8 +48,16 @@ export const DonationsPage: React.FC = () => {
   const { hasRole } = useAuth();
   const { success, error: toastError } = useToast();
 
-  const canFetchHouseholds = hasRole('ADMIN', 'ACCOUNTANT');
-  const canSearchCashier = hasRole('TREASURER', 'ACCOUNTANT');
+  const isBqt = hasRole('BQT');
+  const isAccountant = hasRole('ACCOUNTANT');
+  const isTreasurer = hasRole('TREASURER');
+
+  const canManageCampaigns = isAccountant;
+  const canViewDonations = isAccountant || isTreasurer;
+  const canRecordDonations = isAccountant || isTreasurer;
+  const canCancelDonations = isAccountant;
+  const canFetchHouseholds = isBqt || isAccountant;
+  const canSearchCashier = isTreasurer || isAccountant;
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('campaigns');
 
@@ -96,9 +111,14 @@ export const DonationsPage: React.FC = () => {
   const [donHouseholdId, setDonHouseholdId] = useState<string>('');
   const [donSelectedHouseholdLabel, setDonSelectedHouseholdLabel] = useState('');
   const [donAmount, setDonAmount] = useState('');
-  const [donMethod, setDonMethod] = useState<PaymentMethod>('CASH');
+  const [donMethod, setDonMethod] = useState<PaymentMethod>(() =>
+    isAccountant ? 'BANK_TRANSFER' : 'CASH'
+  );
+  const [donReferenceNo, setDonReferenceNo] = useState('');
   const [donNote, setDonNote] = useState('');
+  const [donIdempotencyKey, setDonIdempotencyKey] = useState(() => generateIdempotencyKey());
   const [submittingDonation, setSubmittingDonation] = useState(false);
+  const [downloadingVoucherId, setDownloadingVoucherId] = useState<number | null>(null);
 
   // Treasurer household search inside Create Donation modal
   const [hhSearchQuery, setHhSearchQuery] = useState('');
@@ -178,6 +198,7 @@ export const DonationsPage: React.FC = () => {
   }, [campaignPage, campaignStatusFilter]);
 
   const loadDonations = useCallback(async () => {
+    if (!canViewDonations) return;
     const seq = ++donationsSeqRef.current;
     setLoadingDonations(true);
     setDonationsError(null);
@@ -209,7 +230,7 @@ export const DonationsPage: React.FC = () => {
         setLoadingDonations(false);
       }
     }
-  }, [donationPage, filterCampaignId, filterHouseholdId, filterDonationStatus]);
+  }, [canViewDonations, donationPage, filterCampaignId, filterHouseholdId, filterDonationStatus]);
 
   useEffect(() => {
     loadReferenceData();
@@ -218,10 +239,10 @@ export const DonationsPage: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'campaigns') {
       loadCampaigns();
-    } else {
+    } else if (canViewDonations) {
       loadDonations();
     }
-  }, [activeTab, loadCampaigns, loadDonations]);
+  }, [activeTab, canViewDonations, loadCampaigns, loadDonations]);
 
   const campaignMap = useMemo(() => {
     const map = new Map<number, DonationCampaign>();
@@ -313,11 +334,11 @@ export const DonationsPage: React.FC = () => {
 
   const handleCreateCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!campCode.trim() || !campName.trim() || !campStartDate) {
-      toastError('Vui lòng nhập đầy đủ mã đợt, tên đợt vận động và ngày bắt đầu.');
+    if (!campCode.trim() || !campName.trim() || !campStartDate || !campEndDate) {
+      toastError('Vui lòng nhập đầy đủ mã đợt, tên đợt vận động, ngày bắt đầu và ngày kết thúc.');
       return;
     }
-    if (campEndDate && campEndDate < campStartDate) {
+    if (campEndDate < campStartDate) {
       toastError('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
       return;
     }
@@ -328,7 +349,7 @@ export const DonationsPage: React.FC = () => {
         name: campName.trim(),
         description: campDescription.trim() || undefined,
         start_date: campStartDate,
-        end_date: campEndDate || undefined,
+        end_date: campEndDate,
       });
       success(`Đã tạo đợt vận động quỹ "${campName.trim()}" thành công!`);
       setCreateCampaignOpen(false);
@@ -381,14 +402,19 @@ export const DonationsPage: React.FC = () => {
     setDonHouseholdId('');
     setDonSelectedHouseholdLabel('');
     setDonAmount('');
-    setDonMethod('CASH');
+    setDonMethod(isAccountant ? 'BANK_TRANSFER' : 'CASH');
+    setDonReferenceNo('');
     setDonNote('');
+    setDonIdempotencyKey(generateIdempotencyKey());
     setHhSearchQuery('');
     setHhSearchResults([]);
     setHhSearchError(null);
     setHhSearched(false);
     setCreateDonationOpen(true);
   };
+
+  const effectiveDonMethod: PaymentMethod = isAccountant ? 'BANK_TRANSFER' : donMethod;
+  const isDonNoteRequired = isAccountant || effectiveDonMethod === 'BANK_TRANSFER';
 
   const handleCreateDonation = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -408,18 +434,31 @@ export const DonationsPage: React.FC = () => {
       toastError('Số tiền đóng góp phải là số nguyên dương (tối thiểu 1 đ).');
       return;
     }
+    if (effectiveDonMethod === 'BANK_TRANSFER' && !donReferenceNo.trim()) {
+      toastError('Vui lòng nhập mã giao dịch ngân hàng khi ghi nhận chuyển khoản.');
+      return;
+    }
+    if (isDonNoteRequired && !donNote.trim()) {
+      toastError('Bắt buộc nhập ghi chú khi đóng góp chuyển khoản hoặc do Kế toán ghi nhận (D-03).');
+      return;
+    }
 
     setSubmittingDonation(true);
     try {
-      const created = await ApiClient.createDonation({
-        campaign_id: cId,
-        household_id: hId,
-        amount: amountNum,
-        method: donMethod,
-        note: donNote.trim() || undefined,
-      });
+      const created = await ApiClient.createDonation(
+        {
+          campaign_id: cId,
+          household_id: hId,
+          amount: amountNum,
+          method: effectiveDonMethod,
+          reference_no: donReferenceNo.trim() || undefined,
+          note: donNote.trim() || undefined,
+        },
+        donIdempotencyKey
+      );
       success(`Đã phát hành phiếu thu tự nguyện ${created.voucher_no} thành công!`);
       setCreateDonationOpen(false);
+      setDonIdempotencyKey(generateIdempotencyKey());
       if (activeTab !== 'donations') {
         setDonationPage(1);
         setActiveTab('donations');
@@ -434,6 +473,30 @@ export const DonationsPage: React.FC = () => {
       toastError(err.message || 'Không thể ghi nhận phiếu thu đóng góp.');
     } finally {
       setSubmittingDonation(false);
+    }
+  };
+
+  const handleDownloadDonationPdf = async (don: Donation) => {
+    if (don.status === 'CANCELLED') return;
+    setDownloadingVoucherId(don.id);
+    try {
+      const { blob, filename, printCount } = await ApiClient.downloadDonationReceipt(don.id);
+      triggerBlobDownload(blob, filename || `phieu-thu-quy-${don.voucher_no}.pdf`, true);
+      if (printCount !== undefined) {
+        setDonations((prev) =>
+          prev.map((item) => (item.id === don.id ? { ...item, print_count: printCount } : item))
+        );
+        setPrintVoucher((curr) =>
+          curr && curr.id === don.id ? { ...curr, print_count: printCount } : curr
+        );
+      } else if (activeTab === 'donations') {
+        loadDonations();
+      }
+      success(`Đã tải phiếu thu đóng góp PDF ${don.voucher_no}.`);
+    } catch (err: any) {
+      toastError(err.message || 'Không thể tải file PDF phiếu đóng góp.');
+    } finally {
+      setDownloadingVoucherId(null);
     }
   };
 
@@ -482,8 +545,7 @@ export const DonationsPage: React.FC = () => {
 
   const renderCampaignStatusBadge = (status: DonationCampaignStatus) => {
     if (status === 'ACTIVE') return <Badge variant="success">Đang vận động</Badge>;
-    if (status === 'CLOSED') return <Badge variant="neutral">Đã đóng</Badge>;
-    return <Badge variant="warning">Bản nháp</Badge>;
+    return <Badge variant="neutral">Đã đóng</Badge>;
   };
 
   const campaignTotalPages = Math.max(1, Math.ceil(campaignTotal / PAGE_SIZE));
@@ -584,19 +646,23 @@ export const DonationsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openRecordDonationModal()}
-            disabled={activeCampaigns.length === 0}
-          >
-            <Plus className="w-4 h-4 mr-1.5" />
-            Ghi nhận đóng góp
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => setCreateCampaignOpen(true)}>
-            <Plus className="w-4 h-4 mr-1.5" />
-            Tạo đợt vận động
-          </Button>
+          {canRecordDonations && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openRecordDonationModal()}
+              disabled={activeCampaigns.length === 0}
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Ghi nhận đóng góp
+            </Button>
+          )}
+          {canManageCampaigns && (
+            <Button variant="primary" size="sm" onClick={() => setCreateCampaignOpen(true)}>
+              <Plus className="w-4 h-4 mr-1.5" />
+              Tạo đợt vận động
+            </Button>
+          )}
         </div>
       </div>
 
@@ -653,24 +719,26 @@ export const DonationsPage: React.FC = () => {
                   ? ' (!)'
                   : ''}
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('donations')}
-            className={`py-3.5 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === 'donations'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            Phiếu thu đóng góp
-            {donationsLoaded
-              ? ` (${donationTotal})`
-              : loadingDonations
-                ? ' (...)'
-                : donationsError
-                  ? ' (!)'
-                  : ''}
-          </button>
+          {canViewDonations && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('donations')}
+              className={`py-3.5 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === 'donations'
+                  ? 'border-blue-600 text-blue-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              Phiếu thu đóng góp
+              {donationsLoaded
+                ? ` (${donationTotal})`
+                : loadingDonations
+                  ? ' (...)'
+                  : donationsError
+                    ? ' (!)'
+                    : ''}
+            </button>
+          )}
         </div>
 
         {/* TAB 1: CAMPAIGNS */}
@@ -690,7 +758,6 @@ export const DonationsPage: React.FC = () => {
                   <option value="ALL">Tất cả trạng thái</option>
                   <option value="ACTIVE">Đang vận động</option>
                   <option value="CLOSED">Đã đóng</option>
-                  <option value="DRAFT">Bản nháp</option>
                 </select>
               </div>
               <Button variant="outline" size="sm" onClick={loadCampaigns} disabled={loadingCampaigns}>
@@ -729,8 +796,8 @@ export const DonationsPage: React.FC = () => {
                 icon={<HeartHandshake className="w-6 h-6" />}
                 title="Chưa có đợt vận động quỹ nào"
                 description="Tạo đợt vận động quỹ mới để bắt đầu ghi nhận đóng góp tự nguyện từ cư dân."
-                actionText="Tạo đợt vận động"
-                onAction={() => setCreateCampaignOpen(true)}
+                actionText={canManageCampaigns ? 'Tạo đợt vận động' : undefined}
+                onAction={canManageCampaigns ? () => setCreateCampaignOpen(true) : undefined}
               />
             ) : (
               <div className="overflow-x-auto">
@@ -775,7 +842,7 @@ export const DonationsPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
-                            {camp.status === 'ACTIVE' && (
+                            {canRecordDonations && camp.status === 'ACTIVE' && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -785,7 +852,7 @@ export const DonationsPage: React.FC = () => {
                                 Thu đóng góp
                               </Button>
                             )}
-                            {camp.status !== 'CLOSED' && (
+                            {canManageCampaigns && camp.status !== 'CLOSED' && (
                               <Button
                                 variant="danger"
                                 size="sm"
@@ -834,7 +901,7 @@ export const DonationsPage: React.FC = () => {
         )}
 
         {/* TAB 2: DONATIONS */}
-        {activeTab === 'donations' && (
+        {activeTab === 'donations' && canViewDonations && (
           <div className="p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -1053,7 +1120,14 @@ export const DonationsPage: React.FC = () => {
                     {donations.map((don) => (
                       <tr key={don.id} className="hover:bg-slate-50/60">
                         <td className="py-3 px-4 font-mono text-xs font-bold text-slate-800 whitespace-nowrap">
-                          {don.voucher_no}
+                          <div className="flex items-center gap-1.5">
+                            <span>{don.voucher_no}</span>
+                            {don.print_count > 1 && (
+                              <Badge variant="warning" size="sm">
+                                Bản sao
+                              </Badge>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-4 font-medium text-slate-800">
                           {resolveCampaignName(don)}
@@ -1090,16 +1164,30 @@ export const DonationsPage: React.FC = () => {
                           )}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={don.status === 'CANCELLED' || downloadingVoucherId === don.id}
+                              onClick={() => handleDownloadDonationPdf(don)}
+                              title={
+                                don.status === 'CANCELLED'
+                                  ? 'Phiếu đã hủy không thể tải PDF'
+                                  : 'Tải PDF phiếu xác nhận mẫu DOC-02'
+                              }
+                            >
+                              <FileDown className="w-3.5 h-3.5 mr-1" />
+                              {downloadingVoucherId === don.id ? '...' : 'PDF'}
+                            </Button>
                             <Button
                               variant="outline"
                               size="sm"
                               onClick={() => setPrintVoucher(don)}
                             >
                               <Printer className="w-3.5 h-3.5 mr-1" />
-                              Xem & In phiếu
+                              Xem
                             </Button>
-                            {don.status === 'VALID' && (
+                            {canCancelDonations && don.status === 'VALID' && (
                               <Button
                                 variant="danger"
                                 size="sm"
@@ -1185,10 +1273,12 @@ export const DonationsPage: React.FC = () => {
               required
             />
             <Input
-              label="Ngày kết thúc (tùy chọn)"
+              label="Ngày kết thúc *"
               type="date"
+              min={campStartDate || undefined}
               value={campEndDate}
               onChange={(e) => setCampEndDate(e.target.value)}
+              required
             />
           </div>
 
@@ -1384,21 +1474,51 @@ export const DonationsPage: React.FC = () => {
                 Hình thức đóng góp *
               </label>
               <select
-                value={donMethod}
-                onChange={(e) => setDonMethod(e.target.value as PaymentMethod)}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                value={effectiveDonMethod}
+                disabled={isAccountant}
+                onChange={(e) => {
+                  setDonMethod(e.target.value as PaymentMethod);
+                  setDonIdempotencyKey(generateIdempotencyKey());
+                }}
+                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100"
               >
-                <option value="CASH">Tiền mặt</option>
+                {!isAccountant && <option value="CASH">Tiền mặt</option>}
                 <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
               </select>
+              {isAccountant && (
+                <p className="text-[11px] text-amber-700 mt-1">
+                  Kế toán chỉ nhập giao dịch chuyển khoản kèm ghi chú (D-03).
+                </p>
+              )}
             </div>
           </div>
 
+          {effectiveDonMethod === 'BANK_TRANSFER' && (
+            <Input
+              label="Mã giao dịch ngân hàng *"
+              placeholder="VD: FT26330123456"
+              value={donReferenceNo}
+              onChange={(e) => {
+                setDonReferenceNo(e.target.value);
+                setDonIdempotencyKey(generateIdempotencyKey());
+              }}
+              required
+            />
+          )}
+
           <Input
-            label="Ghi chú (tùy chọn)"
+            label={
+              isDonNoteRequired
+                ? 'Ghi chú (Bắt buộc với chuyển khoản / Kế toán) *'
+                : 'Ghi chú (tùy chọn)'
+            }
             placeholder="VD: Gia đình anh Minh đóng góp trực tiếp"
             value={donNote}
-            onChange={(e) => setDonNote(e.target.value)}
+            onChange={(e) => {
+              setDonNote(e.target.value);
+              setDonIdempotencyKey(generateIdempotencyKey());
+            }}
+            required={isDonNoteRequired}
           />
 
           <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
@@ -1502,6 +1622,16 @@ export const DonationsPage: React.FC = () => {
               <Button variant="outline" onClick={() => setPrintVoucher(null)}>
                 Đóng
               </Button>
+              {printVoucher.status === 'VALID' && (
+                <Button
+                  variant="secondary"
+                  isLoading={downloadingVoucherId === printVoucher.id}
+                  onClick={() => handleDownloadDonationPdf(printVoucher)}
+                >
+                  <FileDown className="w-4 h-4 mr-1.5" />
+                  Tải PDF (DOC-02)
+                </Button>
+              )}
               <Button variant="primary" onClick={() => window.print()}>
                 <Printer className="w-4 h-4 mr-1.5" />
                 In phiếu thu (Ctrl+P)
