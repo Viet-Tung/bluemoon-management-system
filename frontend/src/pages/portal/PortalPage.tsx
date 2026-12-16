@@ -15,16 +15,26 @@ import {
   XCircle,
   Clock,
   Eye,
+  Upload,
+  FileDown,
+  CalendarClock,
+  PlaneTakeoff,
+  History,
+  FileText,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import {
   ChangeRequest,
   ChangeRequestStatus,
   ChangeRequestType,
+  Donation,
   DonationCampaign,
   Gender,
   PortalHousehold,
+  ResidencyEventType,
   Resident,
+  TemporaryAbsenceStatus,
+  TemporaryStayStatus,
 } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
@@ -41,11 +51,14 @@ import {
   formatProposedSummary,
   formatVND,
   getTodayISO,
+  triggerBlobDownload,
 } from '../../utils/format';
 
 type PortalTab = 'household' | 'requests' | 'campaigns';
 
 const PAGE_SIZE = 20;
+const ALLOWED_EVIDENCE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
+const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
 
 const RESIDENCE_STATUS_LABELS: Record<string, string> = {
   THUONG_TRU: 'Thường trú',
@@ -65,6 +78,38 @@ const VEHICLE_TYPE_LABELS: Record<string, string> = {
   MOTORBIKE: 'Xe máy',
   CAR: 'Ô tô',
   BICYCLE: 'Xe đạp / Xe điện',
+};
+
+const STAY_STATUS_META: Record<
+  TemporaryStayStatus,
+  { label: string; variant: BadgeVariant }
+> = {
+  ACTIVE: { label: 'Đang tạm trú', variant: 'success' },
+  EXPIRED: { label: 'Đã hết hạn', variant: 'warning' },
+  ENDED: { label: 'Đã kết thúc', variant: 'neutral' },
+};
+
+const ABSENCE_STATUS_META: Record<
+  TemporaryAbsenceStatus,
+  { label: string; variant: BadgeVariant }
+> = {
+  ACTIVE: { label: 'Đang tạm vắng', variant: 'info' },
+  EXPIRED: { label: 'Đã hết hạn', variant: 'warning' },
+  RETURNED: { label: 'Đã trở về', variant: 'success' },
+  ENDED: { label: 'Đã kết thúc', variant: 'neutral' },
+};
+
+const EVENT_TYPE_META: Record<
+  ResidencyEventType,
+  { label: string; variant: BadgeVariant }
+> = {
+  CHUYEN_DEN: { label: 'Chuyển đến', variant: 'info' },
+  CHUYEN_DI: { label: 'Chuyển đi', variant: 'neutral' },
+  SINH: { label: 'Mới sinh', variant: 'success' },
+  QUA_DOI: { label: 'Qua đời', variant: 'danger' },
+  TAM_TRU: { label: 'Tạm trú', variant: 'purple' },
+  TAM_VANG: { label: 'Tạm vắng', variant: 'warning' },
+  TRO_VE: { label: 'Trở về', variant: 'success' },
 };
 
 export const PortalPage: React.FC = () => {
@@ -91,11 +136,13 @@ export const PortalPage: React.FC = () => {
   const [selectedResidentId, setSelectedResidentId] = useState<string>('');
   const [submittingRequest, setSubmittingRequest] = useState(false);
 
-  // Structured proposed_data fields
+  // Structured proposed_data fields (strictly allowlisted, no billing fields)
   const [resFullName, setResFullName] = useState('');
   const [resDob, setResDob] = useState('');
   const [resGender, setResGender] = useState<Gender>('NAM');
   const [resCccd, setResCccd] = useState('');
+  const [resNoCccdReason, setResNoCccdReason] = useState('');
+  const [resPermanentAddress, setResPermanentAddress] = useState('');
   const [resPhone, setResPhone] = useState('');
   const [resEmail, setResEmail] = useState('');
   const [resRelationship, setResRelationship] = useState('');
@@ -103,19 +150,28 @@ export const PortalPage: React.FC = () => {
   const [hhEmail, setHhEmail] = useState('');
   const [hhNote, setHhNote] = useState('');
 
-  // evidence_files string array
+  // evidence_files string array + file upload state
   const [evidenceInput, setEvidenceInput] = useState('');
   const [evidenceFiles, setEvidenceFiles] = useState<string[]>([]);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
 
-  // Tab 3: Donation Campaigns aggregate (US-40)
+  // Tab 3: Donation Campaigns aggregate (US-40) & Household's Own Donations (US-41)
   const [campaigns, setCampaigns] = useState<DonationCampaign[]>([]);
   const [campaignsTotal, setCampaignsTotal] = useState(0);
   const [campaignsPage, setCampaignsPage] = useState(1);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
   const [campaignsError, setCampaignsError] = useState<string | null>(null);
 
+  const [myDonations, setMyDonations] = useState<Donation[]>([]);
+  const [myDonationsTotal, setMyDonationsTotal] = useState(0);
+  const [myDonationsPage, setMyDonationsPage] = useState(1);
+  const [loadingMyDonations, setLoadingMyDonations] = useState(false);
+  const [myDonationsError, setMyDonationsError] = useState<string | null>(null);
+  const [downloadingDonId, setDownloadingDonId] = useState<number | null>(null);
+
   const requestsSeqRef = useRef(0);
   const campaignsSeqRef = useRef(0);
+  const myDonationsSeqRef = useRef(0);
 
   const loadHousehold = useCallback(async () => {
     setLoadingHousehold(true);
@@ -175,6 +231,28 @@ export const PortalPage: React.FC = () => {
     }
   }, [campaignsPage]);
 
+  const loadMyDonations = useCallback(async () => {
+    const seq = ++myDonationsSeqRef.current;
+    setLoadingMyDonations(true);
+    setMyDonationsError(null);
+    try {
+      const res = await ApiClient.getPortalDonations({
+        page: myDonationsPage,
+        page_size: PAGE_SIZE,
+      });
+      if (seq !== myDonationsSeqRef.current) return;
+      setMyDonations(res.items || []);
+      setMyDonationsTotal(res.total || 0);
+    } catch (err: any) {
+      if (seq !== myDonationsSeqRef.current) return;
+      setMyDonationsError(err.message || 'Không thể tải lịch sử đóng góp của hộ gia đình.');
+    } finally {
+      if (seq === myDonationsSeqRef.current) {
+        setLoadingMyDonations(false);
+      }
+    }
+  }, [myDonationsPage]);
+
   useEffect(() => {
     loadHousehold();
   }, [loadHousehold]);
@@ -184,8 +262,30 @@ export const PortalPage: React.FC = () => {
       loadRequests();
     } else if (activeTab === 'campaigns') {
       loadCampaigns();
+      loadMyDonations();
     }
-  }, [activeTab, loadRequests, loadCampaigns]);
+  }, [activeTab, loadRequests, loadCampaigns, loadMyDonations]);
+
+  const handleDownloadPortalDonationPdf = async (don: Donation) => {
+    if (don.status === 'CANCELLED') return;
+    setDownloadingDonId(don.id);
+    try {
+      const { blob, filename, printCount } = await ApiClient.downloadPortalDonationReceipt(don.id);
+      triggerBlobDownload(blob, filename || `phieu-thu-quy-${don.voucher_no}.pdf`, true);
+      if (printCount !== undefined) {
+        setMyDonations((prev) =>
+          prev.map((item) => (item.id === don.id ? { ...item, print_count: printCount } : item))
+        );
+      } else {
+        loadMyDonations();
+      }
+      success(`Đã tải phiếu thu đóng góp ${don.voucher_no}.`);
+    } catch (err: any) {
+      toastError(err.message || 'Không thể tải phiếu xác nhận đóng góp PDF.');
+    } finally {
+      setDownloadingDonId(null);
+    }
+  };
 
   const prefillResidentForm = (res?: Resident) => {
     if (!res) {
@@ -193,6 +293,8 @@ export const PortalPage: React.FC = () => {
       setResDob('');
       setResGender('NAM');
       setResCccd('');
+      setResNoCccdReason('');
+      setResPermanentAddress('');
       setResPhone('');
       setResEmail('');
       setResRelationship('');
@@ -202,6 +304,8 @@ export const PortalPage: React.FC = () => {
     setResDob(res.date_of_birth || '');
     setResGender((res.gender as Gender) || 'NAM');
     setResCccd(res.cccd || '');
+    setResNoCccdReason(res.no_cccd_reason || '');
+    setResPermanentAddress(res.permanent_address || '');
     setResPhone(res.phone || '');
     setResEmail(res.email || '');
     setResRelationship(res.relationship_to_head || '');
@@ -255,6 +359,38 @@ export const PortalPage: React.FC = () => {
     setEvidenceInput('');
   };
 
+  const handleUploadEvidenceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const lowerName = file.name.toLowerCase();
+    const hasValidExt = ALLOWED_EVIDENCE_EXTS.some((ext) => lowerName.endsWith(ext));
+    if (!hasValidExt) {
+      toastError('Chỉ hỗ trợ tệp minh chứng định dạng .jpg, .jpeg, .png, .webp hoặc .pdf.');
+      return;
+    }
+    if (file.size > MAX_EVIDENCE_BYTES) {
+      toastError('Dung lượng tệp minh chứng vượt quá giới hạn tối đa 10 MB.');
+      return;
+    }
+
+    setUploadingEvidence(true);
+    try {
+      const uploaded = await ApiClient.uploadPortalEvidence(file);
+      if (uploaded?.file_url) {
+        setEvidenceFiles((prev) =>
+          prev.includes(uploaded.file_url) ? prev : [...prev, uploaded.file_url]
+        );
+        success(`Đã tải lên tệp minh chứng "${uploaded.file_name || file.name}".`);
+      }
+    } catch (err: any) {
+      toastError(err.message || 'Không thể tải tệp minh chứng lên máy chủ.');
+    } finally {
+      setUploadingEvidence(false);
+    }
+  };
+
   const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -288,6 +424,7 @@ export const PortalPage: React.FC = () => {
       }
 
       const trimmedCccd = resCccd.trim();
+      const trimmedNoCccdReason = resNoCccdReason.trim();
       const age = calculateAgeFromDob(resDob);
       const dobChanged = resDob !== (original.date_of_birth || '');
       const cccdChanged = trimmedCccd !== (original.cccd || '');
@@ -312,6 +449,12 @@ export const PortalPage: React.FC = () => {
       if (trimmedCccd !== (original.cccd || '')) {
         proposedData.cccd = trimmedCccd || null;
       }
+      if (trimmedNoCccdReason !== (original.no_cccd_reason || '')) {
+        proposedData.no_cccd_reason = trimmedCccd ? null : trimmedNoCccdReason || null;
+      }
+      if (resPermanentAddress.trim() !== (original.permanent_address || '')) {
+        proposedData.permanent_address = resPermanentAddress.trim();
+      }
       if (resPhone.trim() !== (original.phone || '')) {
         proposedData.phone = resPhone.trim();
       }
@@ -326,20 +469,30 @@ export const PortalPage: React.FC = () => {
         toastError('Vui lòng nhập đầy đủ họ tên, ngày sinh và quan hệ với chủ hộ.');
         return;
       }
+      if (!resPermanentAddress.trim()) {
+        toastError('Vui lòng nhập địa chỉ thường trú của nhân khẩu mới.');
+        return;
+      }
       if (resDob > todayISO) {
         toastError('Ngày sinh không được lớn hơn ngày hiện tại.');
         return;
       }
 
       const trimmedCccd = resCccd.trim();
+      const trimmedNoCccdReason = resNoCccdReason.trim();
       const age = calculateAgeFromDob(resDob);
       if (age !== null && age >= 14) {
         if (!/^[0-9]{9,12}$/.test(trimmedCccd)) {
           toastError('Nhân khẩu từ 14 tuổi trở lên bắt buộc nhập CCCD/CMND (9–12 chữ số).');
           return;
         }
-      } else if (trimmedCccd && !/^[0-9]{9,12}$/.test(trimmedCccd)) {
-        toastError('Số CCCD/CMND phải gồm từ 9 đến 12 chữ số.');
+      } else if (trimmedCccd) {
+        if (!/^[0-9]{9,12}$/.test(trimmedCccd)) {
+          toastError('Số CCCD/CMND phải gồm từ 9 đến 12 chữ số.');
+          return;
+        }
+      } else if (!trimmedNoCccdReason) {
+        toastError('Trẻ dưới 14 tuổi chưa có CCCD cần nhập lý do chưa có CCCD (D-08).');
         return;
       }
 
@@ -347,7 +500,12 @@ export const PortalPage: React.FC = () => {
       proposedData.date_of_birth = resDob;
       proposedData.gender = resGender;
       proposedData.relationship_to_head = resRelationship.trim();
-      if (trimmedCccd) proposedData.cccd = trimmedCccd;
+      proposedData.permanent_address = resPermanentAddress.trim();
+      if (trimmedCccd) {
+        proposedData.cccd = trimmedCccd;
+      } else if (trimmedNoCccdReason) {
+        proposedData.no_cccd_reason = trimmedNoCccdReason;
+      }
       if (resPhone.trim()) proposedData.phone = resPhone.trim();
       if (resEmail.trim()) proposedData.email = resEmail.trim();
     } else {
@@ -431,6 +589,8 @@ export const PortalPage: React.FC = () => {
 
   const requestsTotalPages = Math.max(1, Math.ceil(requestsTotal / PAGE_SIZE));
   const campaignsTotalPages = Math.max(1, Math.ceil(campaignsTotal / PAGE_SIZE));
+  const myDonationsTotalPages = Math.max(1, Math.ceil(myDonationsTotal / PAGE_SIZE));
+  const formResAge = calculateAgeFromDob(resDob);
 
   return (
     <div className="space-y-6">
@@ -499,7 +659,7 @@ export const PortalPage: React.FC = () => {
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            Đợt vận động quỹ
+            Quỹ đóng góp tự nguyện
           </button>
         </div>
 
@@ -702,7 +862,11 @@ export const PortalPage: React.FC = () => {
                           {portalData.vehicles.map((v) => (
                             <tr key={v.id}>
                               <td className="py-2.5 px-4 font-mono font-bold text-slate-800">
-                                {v.plate_number}
+                                {v.plate_number || (
+                                  <span className="font-sans font-normal italic text-slate-400">
+                                    Không biển số
+                                  </span>
+                                )}
                               </td>
                               <td className="py-2.5 px-4">
                                 {VEHICLE_TYPE_LABELS[v.vehicle_type] || v.vehicle_type}
@@ -722,6 +886,156 @@ export const PortalPage: React.FC = () => {
                     </div>
                   </div>
                 )}
+
+                {/* Read-only Residency Sections from GET /portal/household (AC-33.1) */}
+                {Array.isArray(portalData.temporary_stays) &&
+                  portalData.temporary_stays.length > 0 && (
+                    <div className="space-y-3">
+                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <CalendarClock className="w-4 h-4 text-purple-600" />
+                        <span>Hồ sơ Tạm trú tại hộ ({portalData.temporary_stays.length})</span>
+                      </h3>
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                              <th className="py-2.5 px-4">Họ và tên</th>
+                              <th className="py-2.5 px-4">CCCD / Ghi chú</th>
+                              <th className="py-2.5 px-4">Địa chỉ thường trú gốc</th>
+                              <th className="py-2.5 px-4">Thời hạn</th>
+                              <th className="py-2.5 px-4 text-center">Trạng thái</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-xs">
+                            {portalData.temporary_stays.map((st) => {
+                              const meta = STAY_STATUS_META[st.status] || {
+                                label: st.status,
+                                variant: 'neutral' as BadgeVariant,
+                              };
+                              return (
+                                <tr key={st.id}>
+                                  <td className="py-2.5 px-4 font-semibold text-slate-900">
+                                    {st.full_name}
+                                  </td>
+                                  <td className="py-2.5 px-4 font-mono text-slate-600">
+                                    {st.cccd || st.no_cccd_reason || '---'}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-slate-600">
+                                    {st.permanent_address}
+                                  </td>
+                                  <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">
+                                    {st.start_date} → {st.end_date}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-center">
+                                    <Badge variant={meta.variant}>{meta.label}</Badge>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                {Array.isArray(portalData.temporary_absences) &&
+                  portalData.temporary_absences.length > 0 && (
+                    <div className="space-y-3">
+                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <PlaneTakeoff className="w-4 h-4 text-amber-600" />
+                        <span>Hồ sơ Tạm vắng của thành viên ({portalData.temporary_absences.length})</span>
+                      </h3>
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                              <th className="py-2.5 px-4">Nhân khẩu</th>
+                              <th className="py-2.5 px-4">Thời hạn</th>
+                              <th className="py-2.5 px-4">Nơi đến / Lý do</th>
+                              <th className="py-2.5 px-4">Ngày báo về</th>
+                              <th className="py-2.5 px-4 text-center">Trạng thái</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-xs">
+                            {portalData.temporary_absences.map((ab) => {
+                              const meta = ABSENCE_STATUS_META[ab.status] || {
+                                label: ab.status,
+                                variant: 'neutral' as BadgeVariant,
+                              };
+                              return (
+                                <tr key={ab.id}>
+                                  <td className="py-2.5 px-4 font-semibold text-slate-900">
+                                    {ab.resident_name || `Nhân khẩu #${ab.resident_id}`}
+                                  </td>
+                                  <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">
+                                    {ab.start_date} → {ab.end_date}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-slate-600">
+                                    <div>{ab.destination || '---'}</div>
+                                    {ab.reason && (
+                                      <div className="text-[11px] text-slate-400">{ab.reason}</div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-4 font-mono text-slate-600">
+                                    {ab.returned_date || '---'}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-center">
+                                    <Badge variant={meta.variant}>{meta.label}</Badge>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                {Array.isArray(portalData.residency_events) &&
+                  portalData.residency_events.length > 0 && (
+                    <div className="space-y-3">
+                      <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <History className="w-4 h-4 text-indigo-600" />
+                        <span>Lịch sử biến động cư trú ({portalData.residency_events.length})</span>
+                      </h3>
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                              <th className="py-2.5 px-4">Ngày hiệu lực</th>
+                              <th className="py-2.5 px-4">Loại biến động</th>
+                              <th className="py-2.5 px-4">Cư dân</th>
+                              <th className="py-2.5 px-4">Lý do / Ghi chú</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-xs">
+                            {portalData.residency_events.map((ev) => {
+                              const meta = EVENT_TYPE_META[ev.event_type] || {
+                                label: ev.event_type,
+                                variant: 'neutral' as BadgeVariant,
+                              };
+                              return (
+                                <tr key={ev.id}>
+                                  <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">
+                                    {ev.effective_date}
+                                  </td>
+                                  <td className="py-2.5 px-4">
+                                    <Badge variant={meta.variant}>{meta.label}</Badge>
+                                  </td>
+                                  <td className="py-2.5 px-4 font-medium text-slate-800">
+                                    {ev.resident_name || '---'}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-slate-600">
+                                    {ev.reason || '---'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
 
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 flex items-start gap-2.5">
                   <Info className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
@@ -880,11 +1194,14 @@ export const PortalPage: React.FC = () => {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={loadCampaigns}
-                disabled={loadingCampaigns}
+                onClick={() => {
+                  loadCampaigns();
+                  loadMyDonations();
+                }}
+                disabled={loadingCampaigns || loadingMyDonations}
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 mr-1.5 ${loadingCampaigns ? 'animate-spin' : ''}`}
+                  className={`w-3.5 h-3.5 mr-1.5 ${loadingCampaigns || loadingMyDonations ? 'animate-spin' : ''}`}
                 />
                 Làm mới
               </Button>
@@ -925,20 +1242,8 @@ export const PortalPage: React.FC = () => {
                           <span className="text-[11px] font-mono text-slate-400">{camp.code}</span>
                           <h3 className="text-base font-bold text-slate-900">{camp.name}</h3>
                         </div>
-                        <Badge
-                          variant={
-                            camp.status === 'ACTIVE'
-                              ? 'success'
-                              : camp.status === 'CLOSED'
-                                ? 'neutral'
-                                : 'warning'
-                          }
-                        >
-                          {camp.status === 'ACTIVE'
-                            ? 'Đang vận động'
-                            : camp.status === 'CLOSED'
-                              ? 'Đã kết thúc'
-                              : 'Chuẩn bị'}
+                        <Badge variant={camp.status === 'ACTIVE' ? 'success' : 'neutral'}>
+                          {camp.status === 'ACTIVE' ? 'Đang vận động' : 'Đã kết thúc'}
                         </Badge>
                       </div>
                       {camp.description && (
@@ -994,6 +1299,131 @@ export const PortalPage: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {/* Household's Own Donations History (US-41 / GET /portal/donations) */}
+            <div className="pt-5 border-t border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <HeartHandshake className="w-4 h-4 text-rose-600" />
+                  <span>Lịch sử đóng góp của hộ gia đình bạn ({myDonationsTotal})</span>
+                </h3>
+              </div>
+
+              {myDonationsError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl p-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    <span>{myDonationsError}</span>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={loadMyDonations}>
+                    Thử lại
+                  </Button>
+                </div>
+              )}
+
+              {loadingMyDonations && myDonations.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  Đang tải lịch sử đóng góp của hộ...
+                </div>
+              ) : !myDonationsError && myDonations.length === 0 ? (
+                <div className="text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl p-5 text-center">
+                  Hộ gia đình bạn chưa có khoản đóng góp tự nguyện nào được ghi nhận.
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        <th className="py-2.5 px-4">Số phiếu (QT)</th>
+                        <th className="py-2.5 px-4">Đợt vận động</th>
+                        <th className="py-2.5 px-4 text-right">Số tiền</th>
+                        <th className="py-2.5 px-4">Hình thức</th>
+                        <th className="py-2.5 px-4">Thời gian</th>
+                        <th className="py-2.5 px-4 text-center">Trạng thái</th>
+                        <th className="py-2.5 px-4 text-right">Phiếu PDF</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {myDonations.map((don) => (
+                        <tr key={don.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-4 font-mono font-bold text-slate-800 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span>{don.voucher_no}</span>
+                              {don.print_count > 1 && (
+                                <Badge variant="warning" size="sm">
+                                  Bản sao
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 font-medium text-slate-800">
+                            {don.campaign_name || `Đợt #${don.campaign_id}`}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                            {formatVND(don.amount)}
+                          </td>
+                          <td className="py-2.5 px-4 text-slate-600">
+                            {don.method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono text-slate-600 whitespace-nowrap">
+                            {formatDateTimeVN(don.donated_at)}
+                          </td>
+                          <td className="py-2.5 px-4 text-center">
+                            <Badge variant={don.status === 'VALID' ? 'success' : 'danger'}>
+                              {don.status === 'VALID' ? 'Hợp lệ' : 'Đã hủy'}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={don.status === 'CANCELLED' || downloadingDonId === don.id}
+                              onClick={() => handleDownloadPortalDonationPdf(don)}
+                              title={
+                                don.status === 'CANCELLED'
+                                  ? 'Phiếu đã hủy không thể tải PDF'
+                                  : 'Tải phiếu xác nhận đóng góp PDF (DOC-02)'
+                              }
+                            >
+                              <FileDown className="w-3.5 h-3.5 mr-1" />
+                              {downloadingDonId === don.id ? '...' : 'Tải PDF'}
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {myDonationsTotalPages > 1 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-slate-600">
+                  <span>
+                    Trang {myDonationsPage} / {myDonationsTotalPages}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={myDonationsPage <= 1}
+                      onClick={() => setMyDonationsPage((p) => Math.max(1, p - 1))}
+                    >
+                      Trước
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={myDonationsPage >= myDonationsTotalPages}
+                      onClick={() =>
+                        setMyDonationsPage((p) => Math.min(myDonationsTotalPages, p + 1))
+                      }
+                    >
+                      Sau
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -1087,21 +1517,44 @@ export const PortalPage: React.FC = () => {
               <Input
                 label="Số CCCD/CMND"
                 value={resCccd}
-                onChange={(e) => setResCccd(e.target.value)}
+                onChange={(e) => {
+                  setResCccd(e.target.value);
+                  if (e.target.value.trim()) setResNoCccdReason('');
+                }}
               />
+              <Input
+                label="Lý do chưa có CCCD (D-08)"
+                placeholder="Trẻ em dưới 14 tuổi chưa cấp CCCD..."
+                value={resNoCccdReason}
+                onChange={(e) => setResNoCccdReason(e.target.value)}
+                disabled={resCccd.trim().length > 0}
+                required={
+                  reqType === 'ADD_RESIDENT' &&
+                  formResAge !== null &&
+                  formResAge < 14 &&
+                  resCccd.trim().length === 0
+                }
+              />
+              <div className="sm:col-span-2">
+                <Input
+                  label={`Địa chỉ thường trú${reqType === 'ADD_RESIDENT' ? ' *' : ''}`}
+                  placeholder="Số nhà, xã/phường, quận/huyện, tỉnh/thành phố..."
+                  value={resPermanentAddress}
+                  onChange={(e) => setResPermanentAddress(e.target.value)}
+                  required={reqType === 'ADD_RESIDENT'}
+                />
+              </div>
               <Input
                 label="Số điện thoại"
                 value={resPhone}
                 onChange={(e) => setResPhone(e.target.value)}
               />
-              <div className="sm:col-span-2">
-                <Input
-                  label="Email"
-                  type="email"
-                  value={resEmail}
-                  onChange={(e) => setResEmail(e.target.value)}
-                />
-              </div>
+              <Input
+                label="Email"
+                type="email"
+                value={resEmail}
+                onChange={(e) => setResEmail(e.target.value)}
+              />
             </div>
           )}
 
@@ -1129,11 +1582,28 @@ export const PortalPage: React.FC = () => {
             </div>
           )}
 
-          {/* Evidence files strings */}
-          <div className="space-y-2 pt-2 border-t border-slate-100">
-            <label className="block text-xs font-semibold text-slate-700">
-              Tài liệu / Đường dẫn minh chứng đính kèm (tùy chọn)
-            </label>
+          {/* Evidence files: file upload + manual path/URL */}
+          <div className="space-y-2.5 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                Tài liệu minh chứng đính kèm (tùy chọn)
+              </label>
+              <label
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold cursor-pointer hover:bg-blue-100 transition ${
+                  uploadingEvidence ? 'opacity-60 pointer-events-none' : ''
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{uploadingEvidence ? 'Đang tải lên...' : 'Tải ảnh / PDF lên (≤ 10MB)'}</span>
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.pdf"
+                  onChange={handleUploadEvidenceFile}
+                  disabled={uploadingEvidence}
+                  className="hidden"
+                />
+              </label>
+            </div>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -1145,7 +1615,7 @@ export const PortalPage: React.FC = () => {
                     handleAddEvidence();
                   }
                 }}
-                placeholder="Nhập đường dẫn ảnh CCCD / giấy khai sinh hoặc mã hồ sơ..."
+                placeholder="Hoặc nhập đường dẫn / mã hồ sơ minh chứng..."
                 className="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
               <Button type="button" variant="outline" size="sm" onClick={handleAddEvidence}>
@@ -1159,7 +1629,10 @@ export const PortalPage: React.FC = () => {
                     key={item}
                     className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg text-xs"
                   >
-                    <span className="max-w-[240px] truncate">{item}</span>
+                    <FileText className="w-3 h-3 text-slate-500 flex-shrink-0" />
+                    <span className="max-w-[240px] truncate" title={item}>
+                      {item.split('/').pop() || item}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
