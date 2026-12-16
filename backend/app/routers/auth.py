@@ -43,6 +43,13 @@ def login(
     - Nếu tài khoản is_active = False: trả về HTTP 403 ACCOUNT_DISABLED.
     """
     username = req.username.strip().lower()
+    # PostgreSQL rejects NUL bytes in text parameters with DataError; treat as invalid credentials.
+    if "\x00" in username:
+        raise AppAPIException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            code="INVALID_CREDENTIALS",
+            message="Tên đăng nhập hoặc mật khẩu không chính xác.",
+        )
     stmt = select(User).where(func.lower(User.username) == username)
     user = db.scalars(stmt).first()
 
