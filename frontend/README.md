@@ -16,6 +16,7 @@
 src/
 ├── api/                 # ApiClient (HTTP/Blob/Idempotency-Key khớp docs/openapi.yaml)
 ├── components/
+│   ├── charts/          # MonthlyRevenueChart (biểu đồ doanh thu 3 luồng SVG)
 │   ├── common/          # Button, Input, Badge, Modal, EmptyState, ExcelImportModal
 │   └── layout/          # AppShell, Sidebar (RBAC 5 vai trò), Header (Omnibox)
 ├── context/             # AuthContext, ToastContext
@@ -27,7 +28,8 @@ src/
 │   ├── cashier/         # Quầy thu ngân (BL/TH), Công nợ & UtilityPaymentPanel
 │   ├── dashboard/       # Dashboard điều hành
 │   ├── donations/       # Quỹ đóng góp tự nguyện (QT)
-│   ├── portal/          # Cổng thông tin cư dân
+│   ├── portal/          # Cổng thông tin cư dân (Hồ sơ, Giấy báo, Biên lai, Tiện ích, Quỹ)
+│   ├── reports/         # Báo cáo điều hành (Tổng thu 3 luồng, Công nợ, Quyết toán quỹ, Nhân khẩu)
 │   ├── residents/       # Nhân khẩu, Tạm trú/Tạm vắng, Báo cáo Công an (DOC-03)
 │   ├── utilities/       # Thu hộ tiện ích (chỉ số, gói cước, hóa đơn)
 │   └── vehicles/        # Phương tiện gửi xe

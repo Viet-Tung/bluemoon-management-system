@@ -42,6 +42,9 @@ import { Input } from '../../components/common/Input';
 import { Badge, BadgeVariant } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
+import { PortalInvoicesTab } from './PortalInvoicesTab';
+import { PortalPaymentsTab } from './PortalPaymentsTab';
+import { PortalUtilitiesTab } from './PortalUtilitiesTab';
 import {
   CHANGE_REQUEST_TYPE_LABELS,
   calculateAgeFromDob,
@@ -54,7 +57,13 @@ import {
   triggerBlobDownload,
 } from '../../utils/format';
 
-type PortalTab = 'household' | 'requests' | 'campaigns';
+type PortalTab =
+  | 'household'
+  | 'invoices'
+  | 'payments'
+  | 'utilities'
+  | 'requests'
+  | 'campaigns';
 
 const PAGE_SIZE = 20;
 const ALLOWED_EVIDENCE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
@@ -602,8 +611,8 @@ export const PortalPage: React.FC = () => {
             <span>Cổng Thông Tin Cư Dân</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Tra cứu hồ sơ hộ gia đình, gửi yêu cầu điều chỉnh nhân khẩu và theo dõi các quỹ đóng
-            góp tự nguyện.
+            Tra cứu hồ sơ hộ gia đình, công nợ, giấy báo phí, biên lai thu tiền, chỉ số tiện ích,
+            gửi đề nghị điều chỉnh và theo dõi các quỹ đóng góp tự nguyện.
           </p>
         </div>
 
@@ -620,7 +629,7 @@ export const PortalPage: React.FC = () => {
 
       {/* Tabs Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="border-b border-slate-200 px-4 flex flex-wrap items-center gap-6">
+        <div className="border-b border-slate-200 px-4 flex flex-wrap items-center gap-x-6 gap-y-1">
           <button
             type="button"
             onClick={() => setActiveTab('household')}
@@ -631,6 +640,39 @@ export const PortalPage: React.FC = () => {
             }`}
           >
             Hồ sơ hộ & Nhân khẩu
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('invoices')}
+            className={`py-3.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'invoices'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Công nợ & Giấy báo phí
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('payments')}
+            className={`py-3.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'payments'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Lịch sử nộp tiền
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('utilities')}
+            className={`py-3.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'utilities'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Tiện ích & Thu hộ
           </button>
           <button
             type="button"
@@ -1426,6 +1468,14 @@ export const PortalPage: React.FC = () => {
             </div>
           </div>
         )}
+        {/* TAB: INVOICES & DEBT */}
+        {activeTab === 'invoices' && <PortalInvoicesTab />}
+
+        {/* TAB: PAYMENTS HISTORY & RECEIPTS */}
+        {activeTab === 'payments' && <PortalPaymentsTab />}
+
+        {/* TAB: UTILITIES & PASS-THROUGH RECEIPTS */}
+        {activeTab === 'utilities' && <PortalUtilitiesTab />}
       </div>
 
       {/* Modal: Submit Change Request (US-34) */}
