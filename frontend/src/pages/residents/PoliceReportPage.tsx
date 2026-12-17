@@ -80,7 +80,7 @@ export const PoliceReportPage: React.FC = () => {
         const data = await ApiClient.getResidencyReport({ from: fromVal, to: toVal });
         setReport(data);
       } catch (err: any) {
-        const msg = err.message || 'Không thể tải báo cáo nhân khẩu định kỳ Công an (DOC-03).';
+        const msg = err.message || 'Không thể tải báo cáo nhân khẩu định kỳ.';
         setErrorMessage(msg);
         toastError(msg);
       } finally {
@@ -111,8 +111,8 @@ export const PoliceReportPage: React.FC = () => {
       triggerBlobDownload(blob, filename || fallbackName);
       success(
         format === 'pdf'
-          ? 'Đã tải báo cáo PDF mẫu Công an DOC-03.'
-          : 'Đã tải báo cáo Excel (.xlsx) mẫu Công an DOC-03.'
+          ? 'Đã tải báo cáo nhân khẩu định kỳ định dạng PDF.'
+          : 'Đã tải báo cáo nhân khẩu định kỳ định dạng Excel (.xlsx).'
       );
     } catch (err: any) {
       toastError(err.message || `Không thể xuất báo cáo định dạng ${format.toUpperCase()}.`);
@@ -128,7 +128,7 @@ export const PoliceReportPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <FileText className="w-6 h-6 text-indigo-600" />
-            <span>Báo cáo Nhân khẩu Định kỳ Công an (Mẫu DOC-03)</span>
+            <span>Báo cáo Nhân khẩu Định kỳ (Công an khu vực)</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Tổng hợp tình hình thường trú, tạm trú, tạm vắng và biến động nhân khẩu trong kỳ để báo cáo Công an khu vực.
@@ -154,7 +154,7 @@ export const PoliceReportPage: React.FC = () => {
             disabled={loading || exporting !== null}
             icon={<Download className="w-3.5 h-3.5" />}
           >
-            Xuất PDF mẫu DOC-03
+            Xuất PDF (.pdf)
           </Button>
         </div>
       </div>
@@ -297,7 +297,7 @@ export const PoliceReportPage: React.FC = () => {
               {loading ? (
                 <tr>
                   <td colSpan={10} className="py-8 text-center text-slate-400">
-                    Đang tổng hợp dữ liệu báo cáo Công an (DOC-03)...
+                    Đang tổng hợp dữ liệu báo cáo nhân khẩu định kỳ...
                   </td>
                 </tr>
               ) : !report || report.items.length === 0 ? (

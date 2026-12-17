@@ -576,7 +576,7 @@ export const FeeExemptionsPage: React.FC = () => {
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}
         title="Đề xuất chính sách miễn giảm phí"
-        description="Đề xuất mới sẽ có trạng thái Chờ BQT phê duyệt trước khi áp dụng vào kỳ tính phí (Ma trận SoD)."
+        description="Đề xuất mới sẽ có trạng thái Chờ BQT phê duyệt trước khi áp dụng vào kỳ tính phí."
       >
         <form onSubmit={handleCreate} className="space-y-4">
           <div>

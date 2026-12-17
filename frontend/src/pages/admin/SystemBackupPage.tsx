@@ -714,7 +714,7 @@ export const SystemBackupPage: React.FC = () => {
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 space-y-1">
                 <p className="font-bold">Hướng dẫn cắt chuyển kết nối CSDL:</p>
                 <p className="leading-relaxed">
-                  Dữ liệu đã được phục hồi an toàn ra CSDL đích độc lập và tự động đồng bộ bộ đếm số chứng từ (<code className="font-mono">document_counters</code>). Quản trị kỹ thuật vui lòng cập nhật biến môi trường <code className="font-mono font-bold">DATABASE_URL</code> trỏ sang vị trí CSDL đích ở trên và khởi động lại dịch vụ Backend để hoàn tất cắt chuyển.
+                  Dữ liệu đã được phục hồi an toàn ra CSDL đích độc lập và tự động đồng bộ bộ đếm số chứng từ (<code className="font-mono">document_counters</code>). Quản trị kỹ thuật vui lòng cập nhật biến môi trường <code className="font-mono font-bold">DATABASE_URL</code> trỏ sang vị trí CSDL đích ở trên và khởi động lại máy chủ ứng dụng để hoàn tất cắt chuyển.
                 </p>
               </div>
             )}
@@ -842,9 +842,9 @@ export const SystemBackupPage: React.FC = () => {
               <p className="font-bold text-slate-900">Các bước cắt chuyển cho Quản trị kỹ thuật:</p>
               <ol className="list-decimal pl-4 space-y-1 leading-relaxed">
                 <li>
-                  Cập nhật biến môi trường <code className="font-mono font-semibold">DATABASE_URL</code> của dịch vụ Backend trỏ về CSDL đích ở trên.
+                  Cập nhật biến môi trường <code className="font-mono font-semibold">DATABASE_URL</code> của máy chủ ứng dụng trỏ về CSDL đích ở trên.
                 </li>
-                <li>Khởi động lại dịch vụ Backend và kiểm tra trạng thái qua <code className="font-mono">/api/v1/health</code>.</li>
+                <li>Khởi động lại máy chủ ứng dụng và kiểm tra trạng thái qua <code className="font-mono">/api/v1/health</code>.</li>
                 <li>Xác minh lại dữ liệu nghiệp vụ trước khi mở lại truy cập cho người dùng.</li>
               </ol>
             </div>

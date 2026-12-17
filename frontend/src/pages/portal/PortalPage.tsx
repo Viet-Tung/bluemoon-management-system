@@ -1424,7 +1424,7 @@ export const PortalPage: React.FC = () => {
                               title={
                                 don.status === 'CANCELLED'
                                   ? 'Phiếu đã hủy không thể tải PDF'
-                                  : 'Tải phiếu xác nhận đóng góp PDF (DOC-02)'
+                                  : 'Tải phiếu xác nhận đóng góp PDF'
                               }
                             >
                               <FileDown className="w-3.5 h-3.5 mr-1" />
