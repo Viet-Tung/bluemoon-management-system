@@ -627,7 +627,7 @@ export const ResidentsPage: React.FC = () => {
                 onClick={() => navigate('/police-report')}
                 icon={<FileText className="w-3.5 h-3.5 text-indigo-600" />}
               >
-                Báo cáo Công an (DOC-03)
+                Báo cáo nhân khẩu định kỳ
               </Button>
               <Button
                 variant="outline"

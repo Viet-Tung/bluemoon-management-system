@@ -1285,7 +1285,7 @@ export const ApartmentsPage: React.FC = () => {
             </div>
 
             <Input
-              label="Địa chỉ thường trú (DOC-03)"
+              label="Địa chỉ thường trú"
               placeholder="Ví dụ: Số 12 Đại Cồ Việt, Hai Bà Trưng, Hà Nội"
               value={headPermanentAddress}
               onChange={(e) => setHeadPermanentAddress(e.target.value)}
@@ -1662,7 +1662,7 @@ export const ApartmentsPage: React.FC = () => {
               </div>
             </div>
             <Input
-              label="Địa chỉ thường trú (DOC-03)"
+              label="Địa chỉ thường trú"
               placeholder="Địa chỉ thường trú của chủ hộ mới..."
               value={transferHeadPermAddr}
               onChange={(e) => setTransferHeadPermAddr(e.target.value)}

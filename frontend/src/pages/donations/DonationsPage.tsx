@@ -1183,7 +1183,7 @@ export const DonationsPage: React.FC = () => {
                               title={
                                 don.status === 'CANCELLED'
                                   ? 'Phiếu đã hủy không thể tải PDF'
-                                  : 'Tải PDF phiếu xác nhận mẫu DOC-02'
+                                  : 'Tải PDF phiếu xác nhận đóng góp'
                               }
                             >
                               <FileDown className="w-3.5 h-3.5 mr-1" />
@@ -1639,7 +1639,7 @@ export const DonationsPage: React.FC = () => {
                   onClick={() => handleDownloadDonationPdf(printVoucher)}
                 >
                   <FileDown className="w-4 h-4 mr-1.5" />
-                  Tải PDF (DOC-02)
+                  Tải phiếu PDF
                 </Button>
               )}
               <Button variant="primary" onClick={() => window.print()}>

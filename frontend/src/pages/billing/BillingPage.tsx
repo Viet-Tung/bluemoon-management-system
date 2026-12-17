@@ -395,7 +395,7 @@ export const BillingPage: React.FC = () => {
   const getPeriodStatusBadge = (status: string) => {
     switch (status) {
       case 'DRAFT':
-        return <Badge variant="neutral" dot size="sm">Nháp (Chưa tính phí)</Badge>;
+        return <Badge variant="neutral" dot size="sm">Chưa tính phí</Badge>;
       case 'OPEN':
         return <Badge variant="info" dot size="sm">Đang thu phí</Badge>;
       case 'CLOSED':
@@ -522,7 +522,7 @@ export const BillingPage: React.FC = () => {
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
                 <option value="ALL">Tất cả trạng thái</option>
-                <option value="DRAFT">Nháp (Chưa tính phí)</option>
+                <option value="DRAFT">Chưa tính phí</option>
                 <option value="OPEN">Đang thu phí</option>
                 <option value="CLOSED">Đã chốt kỳ</option>
               </select>

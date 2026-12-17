@@ -206,7 +206,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl text-blue-900 space-y-2">
           <div className="flex items-center gap-2 font-bold">
             <FileSpreadsheet className="w-4 h-4 text-blue-600" />
-            <span>Cấu trúc cột tiêu đề chuẩn DOC-01 (Dòng 1 của Sheet đầu tiên)</span>
+            <span>Cấu trúc cột tiêu đề chuẩn (Dòng 1 của Sheet đầu tiên)</span>
           </div>
           <p className="text-blue-800 leading-relaxed">
             <span className="font-semibold">Các cột chính:</span>{' '}
