@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Gauge,
   ArrowRight,
+  BarChart3,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ApiClient } from '../../api';
@@ -146,6 +147,13 @@ export const DashboardPage: React.FC = () => {
         {/* Quick Navigation */}
         {canViewSummary && (
           <div className="relative z-10 flex flex-wrap gap-2 mt-6 pt-5 border-t border-white/10">
+            <Link
+              to="/reports"
+              className="inline-flex items-center gap-1.5 bg-blue-500/90 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-xs"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Báo cáo & Thống kê</span>
+            </Link>
             <Link
               to="/apartments"
               className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition"
