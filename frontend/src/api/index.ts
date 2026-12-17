@@ -1189,8 +1189,15 @@ export class ApiClient {
     return this.request<Page<ResidencyEvent>>(`/households/${householdId}/events${qs}`);
   }
 
-  static async getResidentEvents(residentId: number): Promise<ResidencyEvent[]> {
-    return this.request<ResidencyEvent[]>(`/residents/${residentId}/events`);
+  static async getResidentEvents(
+    residentId: number,
+    params?: { page?: number; page_size?: number }
+  ): Promise<Page<ResidencyEvent>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<ResidencyEvent>>(`/residents/${residentId}/events${qs}`);
   }
 
   static async createResidentEvent(
