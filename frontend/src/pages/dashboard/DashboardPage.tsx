@@ -283,7 +283,7 @@ export const DashboardPage: React.FC = () => {
                   ? 'Đang thu phí'
                   : dashboard.current_period.status === 'CLOSED'
                     ? 'Đã chốt kỳ'
-                    : 'Bản nháp'}
+                    : 'Chưa tính phí'}
               </Badge>
             )}
           </div>
