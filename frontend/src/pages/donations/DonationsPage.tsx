@@ -11,6 +11,7 @@ import {
   Search,
   Info,
   FileDown,
+  FileText,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import {
@@ -22,6 +23,7 @@ import {
   PaymentStatus,
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { Link } from 'react-router-dom';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
@@ -646,6 +648,14 @@ export const DonationsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {(isAccountant || isBqt) && (
+            <Link to="/reports?tab=donation-settlements">
+              <Button variant="outline" size="sm">
+                <FileText className="w-4 h-4 mr-1.5 text-emerald-600" />
+                Quyết toán quỹ (mẫu Phường)
+              </Button>
+            </Link>
+          )}
           {canRecordDonations && (
             <Button
               variant="outline"

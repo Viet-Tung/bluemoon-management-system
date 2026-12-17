@@ -5,6 +5,7 @@ import { ToastProvider } from './context/ToastContext';
 import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './pages/auth/LoginPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
 import { ApartmentsPage } from './pages/apartments/ApartmentsPage';
 import { ResidentsPage } from './pages/residents/ResidentsPage';
 import { VehiclesPage } from './pages/vehicles/VehiclesPage';
@@ -83,6 +84,18 @@ export const AppContent: React.FC = () => {
               <DashboardPage />
             </RoleRoute>
           }
+        />
+        <Route
+          path="reports"
+          element={
+            <RoleRoute roles={['BQT', 'ACCOUNTANT']}>
+              <ReportsPage />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="reports/donation-settlements"
+          element={<Navigate to="/reports?tab=donation-settlements" replace />}
         />
         <Route
           path="apartments"

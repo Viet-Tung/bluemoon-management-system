@@ -18,6 +18,7 @@ import {
   Home,
   FileCheck2,
   Gauge,
+  BarChart3,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { RoleCode } from '../../types';
@@ -42,6 +43,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           name: 'Dashboard',
           path: '/dashboard',
           icon: LayoutDashboard,
+          roles: ['BQT', 'ACCOUNTANT'],
+        },
+        {
+          name: 'Báo cáo & Thống kê',
+          path: '/reports',
+          icon: BarChart3,
           roles: ['BQT', 'ACCOUNTANT'],
         },
         {
