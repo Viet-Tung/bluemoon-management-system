@@ -28,11 +28,11 @@ const getFirstDayOfCurrentMonth = (): string => {
 
 const RESIDENCE_STATUS_META: Record<
   ResidencyReportStatus,
-  { label: string; variant: 'thuong_tru' | 'purple' | 'tam_vang' | 'neutral' | 'danger' }
+  { label: string; variant: 'thuong_tru' | 'purple' | 'warning' | 'neutral' | 'danger' }
 > = {
   THUONG_TRU: { label: 'Thường trú', variant: 'thuong_tru' },
   TAM_TRU: { label: 'Tạm trú', variant: 'purple' },
-  TAM_VANG: { label: 'Tạm vắng', variant: 'tam_vang' },
+  TAM_VANG: { label: 'Tạm vắng', variant: 'warning' },
   DA_CHUYEN_DI: { label: 'Đã chuyển đi', variant: 'neutral' },
   DA_QUA_DOI: { label: 'Đã qua đời', variant: 'danger' },
 };
@@ -47,11 +47,11 @@ const EVENT_TYPE_LABELS: Record<ResidencyEventType, string> = {
   TRO_VE: 'Trở về',
 };
 
-const formatGender = (g?: string | null) => {
-  if (g === 'NAM') return 'Nam';
-  if (g === 'NU') return 'Nữ';
-  if (g === 'KHAC') return 'Khác';
-  return g || '---';
+const formatDateVN = (dateStr?: string | null): string => {
+  if (!dateStr) return '—';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  return dateStr;
 };
 
 export const PoliceReportPage: React.FC = () => {
@@ -107,7 +107,7 @@ export const PoliceReportPage: React.FC = () => {
         to: toDate,
         format,
       });
-      const fallbackName = `bao-cao-nhan-khau-doc03-${fromDate}-${toDate}.${format}`;
+      const fallbackName = `bao-cao-nhan-khau-${fromDate}-${toDate}.${format}`;
       triggerBlobDownload(blob, filename || fallbackName);
       success(
         format === 'pdf'
@@ -268,7 +268,7 @@ export const PoliceReportPage: React.FC = () => {
             </h3>
             {report && (
               <p className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                Kỳ báo cáo: {report.from_date} → {report.to_date}
+                Kỳ báo cáo: {formatDateVN(report.from_date)} → {formatDateVN(report.to_date)}
               </p>
             )}
           </div>
@@ -281,28 +281,26 @@ export const PoliceReportPage: React.FC = () => {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
               <tr>
-                <th className="py-3 px-3 text-center w-12">STT</th>
-                <th className="py-3 px-3">Hộ / Căn hộ</th>
-                <th className="py-3 px-3">Họ và tên</th>
-                <th className="py-3 px-3">Ngày sinh</th>
-                <th className="py-3 px-3">Giới tính</th>
-                <th className="py-3 px-3">CCCD/CMND</th>
-                <th className="py-3 px-3">Quan hệ</th>
-                <th className="py-3 px-3 text-center">Trạng thái cư trú</th>
-                <th className="py-3 px-3">Địa chỉ thường trú</th>
-                <th className="py-3 px-3">Biến động / Ngày HL</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap w-12">STT</th>
+                <th className="py-3 px-3 whitespace-nowrap">Căn hộ</th>
+                <th className="py-3 px-3 whitespace-nowrap">Mã hộ</th>
+                <th className="py-3 px-3 whitespace-nowrap">Họ và tên</th>
+                <th className="py-3 px-3 whitespace-nowrap">Ngày sinh</th>
+                <th className="py-3 px-3 whitespace-nowrap">CCCD</th>
+                <th className="py-3 px-3 whitespace-nowrap min-w-[220px]">Địa chỉ thường trú</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Trạng thái cư trú</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-400">
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
                     Đang tổng hợp dữ liệu báo cáo nhân khẩu định kỳ...
                   </td>
                 </tr>
               ) : !report || report.items.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-400">
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
                     Không có dữ liệu nhân khẩu hoặc biến động trong khoảng thời gian đã chọn.
                   </td>
                 </tr>
@@ -317,47 +315,50 @@ export const PoliceReportPage: React.FC = () => {
                       key={`${row.household_code}-${row.resident_id ?? 'tr'}-${idx}`}
                       className="hover:bg-slate-50"
                     >
-                      <td className="py-3 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
-                      <td className="py-3 px-3 font-mono">
-                        <span className="font-semibold text-slate-800">{row.household_code}</span>
-                        {row.apartment_code && (
-                          <span className="ml-1.5 bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded text-[10px]">
+                      <td className="py-3 px-3 text-center font-mono text-slate-400 whitespace-nowrap">
+                        {idx + 1}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {row.apartment_code ? (
+                          <span className="inline-block font-mono font-semibold bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[11px]">
                             {row.apartment_code}
                           </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-semibold text-slate-900">{row.full_name}</td>
-                      <td className="py-3 px-3 font-mono text-slate-600">
-                        {row.date_of_birth || '---'}
-                      </td>
-                      <td className="py-3 px-3 text-slate-700">{formatGender(row.gender)}</td>
-                      <td className="py-3 px-3 font-mono text-slate-700">{row.cccd || '---'}</td>
-                      <td className="py-3 px-3 text-slate-700">
-                        {row.relationship_to_head || '---'}
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <Badge variant={statusMeta.variant} dot size="sm">
-                          {statusMeta.label}
-                        </Badge>
-                      </td>
-                      <td className="py-3 px-3 text-slate-600 max-w-xs">
-                        {row.permanent_address || '---'}
-                      </td>
-                      <td className="py-3 px-3 text-slate-700">
-                        {row.event_type ? (
-                          <div>
-                            <span className="font-semibold">
-                              {EVENT_TYPE_LABELS[row.event_type] || row.event_type}
-                            </span>
-                            {row.effective_date && (
-                              <p className="font-mono text-[11px] text-slate-500">
-                                {row.effective_date}
-                              </p>
-                            )}
-                          </div>
                         ) : (
-                          '---'
+                          <span className="text-slate-400">—</span>
                         )}
+                      </td>
+                      <td className="py-3 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                        {row.household_code || '—'}
+                      </td>
+                      <td className="py-3 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                        {row.full_name}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
+                        {formatDateVN(row.date_of_birth)}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
+                        {row.cccd || '—'}
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 min-w-[220px] max-w-[320px]">
+                        <div
+                          className="line-clamp-2 leading-relaxed"
+                          title={row.permanent_address || undefined}
+                        >
+                          {row.permanent_address || '—'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <Badge variant={statusMeta.variant} dot size="sm" className="whitespace-nowrap">
+                            {statusMeta.label}
+                          </Badge>
+                          {row.event_type && (
+                            <span className="text-[10px] text-slate-500 whitespace-nowrap">
+                              {EVENT_TYPE_LABELS[row.event_type] || row.event_type}
+                              {row.effective_date ? ` · ${formatDateVN(row.effective_date)}` : ''}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
