@@ -807,3 +807,94 @@ export interface Donation {
   note?: string | null;
   created_at: string;
 }
+
+// ==========================================
+// SPRINT 4 DOMAIN TYPES (DASHBOARD, REPORTS, PORTAL FINANCE)
+// ==========================================
+
+export type RevenueCategory =
+  | 'MANDATORY_FEE'
+  | 'UTILITY_PASS_THROUGH'
+  | 'VOLUNTARY_DONATION';
+
+export type RevenueGroupBy =
+  | 'month'
+  | 'fee_type'
+  | 'fee_group'
+  | 'revenue_category';
+
+export interface RevenueRow {
+  period_month?: string | null;
+  revenue_category: RevenueCategory;
+  fee_type_id?: number | null;
+  fee_code?: string | null;
+  fee_name?: string | null;
+  fee_group?: FeeGroup | null;
+  campaign_id?: number | null;
+  campaign_name?: string | null;
+  receivable?: number | null;
+  collected: number;
+}
+
+export interface RevenueReport {
+  rows: RevenueRow[];
+  total_receivable: number;
+  total_collected: number;
+  management_collected: number;
+  utility_collected: number;
+  donation_collected: number;
+  paid_households_count?: number | null;
+  partial_households_count?: number | null;
+  unpaid_households_count?: number | null;
+  total_debt?: number | null;
+  collection_rate_pct?: number | null;
+}
+
+export interface CountBucket {
+  key: string;
+  count: number;
+}
+
+export interface DemographicsReport {
+  total_households: number;
+  total_residents: number;
+  by_gender: CountBucket[];
+  by_age_group: CountBucket[];
+  by_residence_status: CountBucket[];
+}
+
+export interface Dashboard {
+  total_households?: number | null;
+  total_residents?: number | null;
+  current_period?: BillingPeriod | null;
+  receivable_current_period: number;
+  collected_current_period: number;
+  total_debt: number;
+  expiring_stays_count?: number | null;
+  pending_change_requests?: number | null;
+  collection_rate_pct: number;
+  monthly_revenue: RevenueRow[];
+  expiring_stays?: ExpiringStay[] | null;
+}
+
+export interface DonationSettlementRow {
+  campaign_id: number;
+  campaign_code: string;
+  campaign_name: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  status: DonationCampaignStatus;
+  contributing_households: number;
+  valid_voucher_count: number;
+  total_collected: number;
+}
+
+export interface DonationSettlementReport {
+  rows: DonationSettlementRow[];
+  grand_total_collected: number;
+}
+
+export interface PortalInvoicePage extends Page<Invoice> {
+  total_debt: number;
+  credit_balance: number;
+}
