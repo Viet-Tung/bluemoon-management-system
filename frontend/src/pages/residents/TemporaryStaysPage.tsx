@@ -14,6 +14,7 @@ import {
 import { ApiClient } from '../../api';
 import {
   ExpiringStay,
+  Gender,
   Household,
   Resident,
   TemporaryAbsence,
@@ -107,7 +108,7 @@ export const TemporaryStaysPage: React.FC = () => {
   const [stayHouseholdId, setStayHouseholdId] = useState<string>('');
   const [stayFullName, setStayFullName] = useState('');
   const [stayDob, setStayDob] = useState('');
-  const [stayGender, setStayGender] = useState('NAM');
+  const [stayGender, setStayGender] = useState<Gender>('NAM');
   const [stayCccd, setStayCccd] = useState('');
   const [stayNoCccdReason, setStayNoCccdReason] = useState('');
   const [stayPhone, setStayPhone] = useState('');
@@ -1469,7 +1470,7 @@ export const TemporaryStaysPage: React.FC = () => {
               </label>
               <select
                 value={stayGender}
-                onChange={(e) => setStayGender(e.target.value)}
+                onChange={(e) => setStayGender(e.target.value as Gender)}
                 required
                 className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
