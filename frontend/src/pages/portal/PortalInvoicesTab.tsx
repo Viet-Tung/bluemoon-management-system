@@ -15,7 +15,12 @@ import { Button } from '../../components/common/Button';
 import { Badge, BadgeVariant } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
-import { formatVND, triggerBlobDownload } from '../../utils/format';
+import {
+  computeInvoiceCurrentDue,
+  computeInvoiceCurrentRemaining,
+  formatVND,
+  triggerBlobDownload,
+} from '../../utils/format';
 
 const PAGE_SIZE = 20;
 
@@ -183,8 +188,8 @@ export const PortalInvoicesTab: React.FC = () => {
                 <th className="py-3 px-4">Giấy báo / Căn hộ</th>
                 <th className="py-3 px-4">Hạn nộp</th>
                 <th className="py-3 px-4 text-right">Tổng phải nộp</th>
-                <th className="py-3 px-4 text-right">Đã nộp</th>
-                <th className="py-3 px-4 text-right">Còn thiếu</th>
+                <th className="py-3 px-4 text-right">Đã nộp kỳ này</th>
+                <th className="py-3 px-4 text-right">Còn thiếu kỳ này</th>
                 <th className="py-3 px-4 text-center">Trạng thái</th>
                 <th className="py-3 px-4 text-right">Thao tác</th>
               </tr>
@@ -195,7 +200,8 @@ export const PortalInvoicesTab: React.FC = () => {
                   label: inv.status,
                   variant: 'neutral' as BadgeVariant,
                 };
-                const remaining = Math.max(0, inv.total_due - inv.paid_amount);
+                const currentDue = computeInvoiceCurrentDue(inv);
+                const remaining = computeInvoiceCurrentRemaining(inv);
                 return (
                   <tr
                     key={inv.id}
@@ -221,7 +227,12 @@ export const PortalInvoicesTab: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                      {formatVND(inv.total_due)}
+                      <p>{formatVND(inv.total_due)}</p>
+                      {inv.previous_debt > 0 && (
+                        <p className="text-[10px] font-normal text-slate-500">
+                          Kỳ này: {formatVND(currentDue)}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono text-emerald-700">
                       {formatVND(inv.paid_amount)}
@@ -427,15 +438,20 @@ export const PortalInvoicesTab: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex justify-between text-emerald-700 font-semibold">
-                  <span>Đã thanh toán:</span>
+                  <span>Đã thanh toán (kỳ này):</span>
                   <span className="font-mono">{formatVND(detailInvoice.paid_amount)}</span>
                 </div>
                 <div className="flex justify-between text-rose-700 font-bold">
-                  <span>Còn phải nộp:</span>
+                  <span>Còn phải nộp (kỳ này):</span>
                   <span className="font-mono">
-                    {formatVND(Math.max(0, detailInvoice.total_due - detailInvoice.paid_amount))}
+                    {formatVND(computeInvoiceCurrentRemaining(detailInvoice))}
                   </span>
                 </div>
+                {detailInvoice.previous_debt > 0 && (
+                  <p className="text-[10px] text-slate-500 pt-1">
+                    Lưu ý: Tiền trả nợ kỳ trước được gạch trực tiếp trên giấy báo các kỳ cũ.
+                  </p>
+                )}
               </div>
             </div>
 

@@ -29,7 +29,7 @@ import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { useToast } from '../../context/ToastContext';
-import { triggerBlobDownload } from '../../utils/format';
+import { computeInvoiceCurrentRemaining, triggerBlobDownload } from '../../utils/format';
 
 const PAGE_SIZE = 20;
 
@@ -1177,44 +1177,52 @@ export const BillingPage: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    invoiceDetail.items.map((item, idx) => (
-                      <tr key={item.id}>
-                        <td className="py-2.5 px-3 font-mono text-slate-500">{idx + 1}</td>
-                        <td className="py-2.5 px-3">
-                          <p className="font-semibold text-slate-900">{item.fee_name}</p>
-                          {item.description && (
-                            <p className="text-[11px] text-slate-500">{item.description}</p>
-                          )}
-                          {item.exemption_reason && (
-                            <p className="text-[11px] text-emerald-700">
-                              Miễn giảm: {item.exemption_reason}
-                            </p>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                          {item.quantity}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                          {formatVND(item.unit_price)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                          {formatVND(item.gross_amount)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-emerald-700">
-                          {item.discount_amount > 0
-                            ? `-${formatVND(item.discount_amount)}`
-                            : '0 đ'}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-blue-700">
-                          {item.credit_applied > 0
-                            ? `-${formatVND(item.credit_applied)}`
-                            : '0 đ'}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                          {formatVND(item.net_amount)}
-                        </td>
-                      </tr>
-                    ))
+                    invoiceDetail.items.map((item, idx) => {
+                      const itemPayable = Math.max(0, item.net_amount - item.credit_applied);
+                      return (
+                        <tr key={item.id}>
+                          <td className="py-2.5 px-3 font-mono text-slate-500">{idx + 1}</td>
+                          <td className="py-2.5 px-3">
+                            <p className="font-semibold text-slate-900">{item.fee_name}</p>
+                            {item.description && (
+                              <p className="text-[11px] text-slate-500">{item.description}</p>
+                            )}
+                            {item.exemption_reason && (
+                              <p className="text-[11px] text-emerald-700">
+                                Miễn giảm: {item.exemption_reason}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                            {item.quantity}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                            {formatVND(item.unit_price)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                            {formatVND(item.gross_amount)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-emerald-700">
+                            {item.discount_amount > 0
+                              ? `-${formatVND(item.discount_amount)}`
+                              : '0 đ'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-blue-700">
+                            {item.credit_applied > 0
+                              ? `-${formatVND(item.credit_applied)}`
+                              : '0 đ'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
+                            <p>{formatVND(itemPayable)}</p>
+                            {item.paid_amount > 0 && (
+                              <p className="text-[10px] font-normal text-emerald-700">
+                                Đã nộp: {formatVND(item.paid_amount)}
+                              </p>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1250,17 +1258,22 @@ export const BillingPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600 pt-1">
-                  <span>Đã thanh toán:</span>
+                  <span>Đã thanh toán (kỳ này):</span>
                   <span className="font-mono font-semibold text-emerald-700">
                     {formatVND(invoiceDetail.paid_amount)}
                   </span>
                 </div>
                 <div className="flex justify-between font-bold text-rose-700">
-                  <span>Còn lại cần nộp:</span>
+                  <span>Còn lại cần nộp (kỳ này):</span>
                   <span className="font-mono">
-                    {formatVND(Math.max(0, invoiceDetail.total_due - invoiceDetail.paid_amount))}
+                    {formatVND(computeInvoiceCurrentRemaining(invoiceDetail))}
                   </span>
                 </div>
+                {invoiceDetail.previous_debt > 0 && (
+                  <p className="text-[10px] text-slate-500 pt-1">
+                    Lưu ý: Nợ kỳ trước được theo dõi và gạch nợ riêng trên giấy báo các kỳ cũ.
+                  </p>
+                )}
               </div>
             </div>
           </div>

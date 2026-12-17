@@ -1078,15 +1078,6 @@ export const PortalPage: React.FC = () => {
                       </div>
                     </div>
                   )}
-
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 flex items-start gap-2.5">
-                  <Info className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
-                  <span>
-                    Mục tra cứu hóa đơn và tải biên lai điện tử trực tuyến đang được hoàn thiện.
-                    Hiện tại Quý cư dân vui lòng liên hệ Quầy thu ngân hoặc Ban Quản Trị để nhận
-                    giấy báo phí và biên lai.
-                  </span>
-                </div>
               </>
             )}
           </div>

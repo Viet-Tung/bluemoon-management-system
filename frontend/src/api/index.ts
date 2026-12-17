@@ -371,7 +371,7 @@ export class ApiClient {
 
   static async createApartment(payload: {
     code: string;
-    address?: string;
+    address: string;
     floor: number;
     area_m2: number;
     note?: string;
@@ -418,21 +418,21 @@ export class ApiClient {
 
   static async createHousehold(payload: {
     household_code: string;
-    apartment_id?: number;
+    apartment_id: number;
     occupancy_start_date?: string;
-    contact_phone?: string;
+    contact_phone: string;
     contact_email?: string;
     note?: string;
-    head?: {
+    head: {
       full_name: string;
       date_of_birth: string;
       gender: string;
       cccd?: string | null;
       no_cccd_reason?: string | null;
-      permanent_address?: string;
+      permanent_address: string;
       phone?: string;
       email?: string;
-      relationship_to_head?: string;
+      relationship_to_head: string;
       is_head?: boolean;
     };
   }): Promise<HouseholdCreated> {
@@ -608,7 +608,7 @@ export class ApiClient {
     discount_type: DiscountType;
     discount_value: number;
     reason: string;
-    decision_no?: string;
+    decision_no: string;
     valid_from: string;
     valid_to?: string | null;
   }): Promise<FeeExemption> {
@@ -624,10 +624,10 @@ export class ApiClient {
     });
   }
 
-  static async revokeFeeExemption(id: number, reason?: string): Promise<FeeExemption> {
+  static async revokeFeeExemption(id: number, reason: string): Promise<FeeExemption> {
     return this.request<FeeExemption>(`/fee-exemptions/${id}/revoke`, {
       method: 'POST',
-      body: reason !== undefined ? JSON.stringify({ reason }) : undefined,
+      body: JSON.stringify({ reason }),
     });
   }
 
@@ -829,7 +829,7 @@ export class ApiClient {
   static async createBillingPeriod(payload: {
     period_month: string;
     name: string;
-    due_date?: string;
+    due_date: string;
     cycle?: string;
   }): Promise<BillingPeriod> {
     return this.request<BillingPeriod>('/billing-periods', {
@@ -980,7 +980,7 @@ export class ApiClient {
     provider_id: number;
     fee_type_id: number;
     package_name?: string;
-    monthly_fee?: number;
+    monthly_fee?: number | null;
     effective_from: string;
   }): Promise<UtilitySubscription> {
     return this.request<UtilitySubscription>('/utility-subscriptions', {
@@ -1189,8 +1189,15 @@ export class ApiClient {
     return this.request<Page<ResidencyEvent>>(`/households/${householdId}/events${qs}`);
   }
 
-  static async getResidentEvents(residentId: number): Promise<ResidencyEvent[]> {
-    return this.request<ResidencyEvent[]>(`/residents/${residentId}/events`);
+  static async getResidentEvents(
+    residentId: number,
+    params?: { page?: number; page_size?: number }
+  ): Promise<Page<ResidencyEvent>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<ResidencyEvent>>(`/residents/${residentId}/events${qs}`);
   }
 
   static async createResidentEvent(
@@ -1198,7 +1205,7 @@ export class ApiClient {
     payload: {
       event_type: ResidencyEventCreateType;
       effective_date: string;
-      reason?: string;
+      reason: string;
     }
   ): Promise<ResidencyEvent> {
     return this.request<ResidencyEvent>(`/residents/${residentId}/events`, {
@@ -1227,8 +1234,8 @@ export class ApiClient {
     household_id: number;
     apartment_id: number;
     full_name: string;
-    date_of_birth?: string;
-    gender?: Gender | string;
+    date_of_birth: string;
+    gender: Gender;
     cccd?: string | null;
     no_cccd_reason?: string | null;
     phone?: string;
@@ -1288,8 +1295,8 @@ export class ApiClient {
     resident_id: number;
     start_date: string;
     end_date: string;
-    destination?: string;
-    reason?: string;
+    destination: string;
+    reason: string;
   }): Promise<TemporaryAbsence> {
     return this.request<TemporaryAbsence>('/temporary-absences', {
       method: 'POST',
@@ -1715,7 +1722,7 @@ export class ApiClient {
     name: string;
     description?: string;
     start_date: string;
-    end_date?: string;
+    end_date: string;
   }): Promise<DonationCampaign> {
     return this.request<DonationCampaign>('/donation-campaigns', {
       method: 'POST',
@@ -1757,11 +1764,11 @@ export class ApiClient {
       donated_at?: string;
       note?: string;
     },
-    idempotencyKey?: string
+    idempotencyKey: string
   ): Promise<Donation> {
     return this.request<Donation>('/donations', {
       method: 'POST',
-      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(payload),
     });
   }

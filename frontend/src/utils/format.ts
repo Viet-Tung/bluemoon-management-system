@@ -3,6 +3,46 @@ export function formatVND(amount?: number | null): string {
   return `${Math.round(amount).toLocaleString('vi-VN')} đ`;
 }
 
+/**
+ * Tính tổng tiền phải nộp thuộc **chính kỳ thu hiện tại** (sau miễn giảm và bù trừ số dư có áp dụng cho kỳ này).
+ * Theo OpenAPI (AC-17.1), `previous_debt` được bù trừ từ `credit_applied` trước, phần dư mới trừ vào kỳ hiện tại.
+ */
+export function computeInvoiceCurrentDue(inv: {
+  previous_debt: number;
+  credit_applied: number;
+  total_due: number;
+}): number {
+  return Math.max(0, inv.total_due - Math.max(0, inv.previous_debt - inv.credit_applied));
+}
+
+/**
+ * Tính số tiền còn thiếu thuộc **chính kỳ thu hiện tại** của hóa đơn (OpenAPI AC-17.1).
+ * `paid_amount` chỉ tính tiền đã gạch vào các `InvoiceItem` của kỳ này; nợ kỳ trước được gạch trực tiếp ở hóa đơn kỳ cũ.
+ */
+export function computeInvoiceCurrentRemaining(inv: {
+  previous_debt: number;
+  credit_applied: number;
+  total_due: number;
+  paid_amount: number;
+  status?: string;
+  items?: Array<{
+    net_amount: number;
+    credit_applied: number;
+    paid_amount: number;
+  }>;
+}): number {
+  if (inv.status === 'PAID' || inv.total_due <= 0) {
+    return 0;
+  }
+  if (inv.items && inv.items.length > 0) {
+    return inv.items.reduce(
+      (sum, item) => sum + Math.max(0, item.net_amount - item.credit_applied - item.paid_amount),
+      0
+    );
+  }
+  return Math.max(0, computeInvoiceCurrentDue(inv) - inv.paid_amount);
+}
+
 export function formatDateTimeVN(iso?: string | null): string {
   if (!iso) return '---';
   const d = new Date(iso);

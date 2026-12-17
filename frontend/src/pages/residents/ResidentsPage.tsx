@@ -461,15 +461,20 @@ export const ResidentsPage: React.FC = () => {
     }
   };
 
+  const fetchResidentEventsAll = (residentId: number) =>
+    ApiClient.fetchAllPages((page, pageSize) =>
+      ApiClient.getResidentEvents(residentId, { page, page_size: pageSize })
+    );
+
   const handleReloadEvents = async (residentId: number) => {
     setLoadingEvents(true);
     setEventsError(null);
     try {
       const [list, refreshedResident] = await Promise.all([
-        ApiClient.getResidentEvents(residentId),
+        fetchResidentEventsAll(residentId),
         ApiClient.getResident(residentId).catch(() => null),
       ]);
-      const sorted = [...(list || [])].sort(
+      const sorted = [...list].sort(
         (a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id
       );
       setEventsList(sorted);
@@ -494,8 +499,8 @@ export const ResidentsPage: React.FC = () => {
     setNewEventReason('');
     setLoadingEvents(true);
     try {
-      const list = await ApiClient.getResidentEvents(r.id);
-      const sorted = [...(list || [])].sort(
+      const list = await fetchResidentEventsAll(r.id);
+      const sorted = [...list].sort(
         (a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id
       );
       setEventsList(sorted);
@@ -525,10 +530,10 @@ export const ResidentsPage: React.FC = () => {
 
       try {
         const [list, refreshedResident] = await Promise.all([
-          ApiClient.getResidentEvents(eventsTarget.id),
+          fetchResidentEventsAll(eventsTarget.id),
           ApiClient.getResident(eventsTarget.id).catch(() => null),
         ]);
-        const sorted = [...(list || [])].sort(
+        const sorted = [...list].sort(
           (a, b) => b.effective_date.localeCompare(a.effective_date) || b.id - a.id
         );
         setEventsList(sorted);
