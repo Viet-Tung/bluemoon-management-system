@@ -8,11 +8,14 @@ import {
   CashierHousehold,
   ChangeRequest,
   ChangeRequestType,
+  Dashboard,
   DebtReport,
   DebtStatus,
+  DemographicsReport,
   DiscountType,
   Donation,
   DonationCampaign,
+  DonationSettlementReport,
   EvidenceUploadResult,
   ExpiringStay,
   FeeExemption,
@@ -37,11 +40,14 @@ import {
   PaymentAllocation,
   PaymentMethod,
   PortalHousehold,
+  PortalInvoicePage,
   ProviderSettlement,
   ResidencyEvent,
   ResidencyEventCreateType,
   ResidencyReport,
   Resident,
+  RevenueGroupBy,
+  RevenueReport,
   Role,
   SearchResult,
   ServiceProvider,
@@ -1771,6 +1777,228 @@ export class ApiClient {
     id: number
   ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
     return this.requestBlob(`/donations/${id}/receipt`, {
+      method: 'GET',
+      headers: { Accept: 'application/pdf' },
+    });
+  }
+
+  // ==========================================
+  // SPRINT 4: DASHBOARD & EXECUTIVE REPORTS (US-24..27, US-42, US-43)
+  // ==========================================
+
+  static async getDashboard(billingPeriodId?: number): Promise<Dashboard> {
+    const query = new URLSearchParams();
+    if (billingPeriodId) {
+      query.append('billing_period_id', String(billingPeriodId));
+    }
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Dashboard>(`/dashboard${qs}`);
+  }
+
+  static async getRevenueReport(params?: {
+    from?: string;
+    to?: string;
+    group_by?: RevenueGroupBy;
+    billing_period_id?: number;
+  }): Promise<RevenueReport> {
+    const query = new URLSearchParams();
+    query.append('format', 'json');
+    if (params?.from) query.append('from', params.from);
+    if (params?.to) query.append('to', params.to);
+    if (params?.group_by) query.append('group_by', params.group_by);
+    if (params?.billing_period_id) {
+      query.append('billing_period_id', String(params.billing_period_id));
+    }
+    return this.request<RevenueReport>(`/reports/revenue?${query.toString()}`);
+  }
+
+  static async downloadRevenueReport(params: {
+    format: 'xlsx' | 'pdf';
+    from?: string;
+    to?: string;
+    group_by?: RevenueGroupBy;
+    billing_period_id?: number;
+  }): Promise<{ blob: Blob; filename?: string }> {
+    const query = new URLSearchParams();
+    query.append('format', params.format);
+    if (params.from) query.append('from', params.from);
+    if (params.to) query.append('to', params.to);
+    if (params.group_by) query.append('group_by', params.group_by);
+    if (params.billing_period_id) {
+      query.append('billing_period_id', String(params.billing_period_id));
+    }
+    const accept =
+      params.format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf';
+    return this.requestBlob(
+      `/reports/revenue?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: { Accept: accept },
+      },
+      30000
+    );
+  }
+
+  static async getDemographicsReport(): Promise<DemographicsReport> {
+    return this.request<DemographicsReport>('/reports/demographics?format=json');
+  }
+
+  static async downloadDemographicsReport(
+    format: 'xlsx' | 'pdf'
+  ): Promise<{ blob: Blob; filename?: string }> {
+    const accept =
+      format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf';
+    return this.requestBlob(
+      `/reports/demographics?format=${format}`,
+      {
+        method: 'GET',
+        headers: { Accept: accept },
+      },
+      30000
+    );
+  }
+
+  static async getDonationSettlements(params?: {
+    campaign_id?: number;
+    from?: string;
+    to?: string;
+  }): Promise<DonationSettlementReport> {
+    const query = new URLSearchParams();
+    query.append('format', 'json');
+    if (params?.campaign_id) query.append('campaign_id', String(params.campaign_id));
+    if (params?.from) query.append('from', params.from);
+    if (params?.to) query.append('to', params.to);
+    return this.request<DonationSettlementReport>(
+      `/reports/donation-settlements?${query.toString()}`
+    );
+  }
+
+  static async downloadDonationSettlements(params: {
+    format: 'xlsx' | 'pdf';
+    campaign_id?: number;
+    from?: string;
+    to?: string;
+  }): Promise<{ blob: Blob; filename?: string }> {
+    const query = new URLSearchParams();
+    query.append('format', params.format);
+    if (params.campaign_id) query.append('campaign_id', String(params.campaign_id));
+    if (params.from) query.append('from', params.from);
+    if (params.to) query.append('to', params.to);
+    const accept =
+      params.format === 'xlsx'
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf';
+    return this.requestBlob(
+      `/reports/donation-settlements?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: { Accept: accept },
+      },
+      30000
+    );
+  }
+
+  // ==========================================
+  // SPRINT 4: RESIDENT PORTAL FINANCE & UTILITIES (US-35, US-47)
+  // ==========================================
+
+  static async getPortalInvoices(params?: {
+    page?: number;
+    page_size?: number;
+  }): Promise<PortalInvoicePage> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<PortalInvoicePage>(`/portal/invoices${qs}`);
+  }
+
+  static async getPortalInvoiceDetail(id: number): Promise<InvoiceDetail> {
+    return this.request<InvoiceDetail>(`/portal/invoices/${id}`);
+  }
+
+  static async downloadPortalInvoiceNotice(
+    id: number
+  ): Promise<{ blob: Blob; filename?: string }> {
+    return this.requestBlob(
+      `/portal/invoices/${id}/notice`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/pdf' },
+      },
+      30000
+    );
+  }
+
+  static async getPortalPayments(params?: {
+    page?: number;
+    page_size?: number;
+  }): Promise<Page<Payment>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<Payment>>(`/portal/payments${qs}`);
+  }
+
+  static async downloadPortalPaymentReceipt(
+    id: number
+  ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
+    return this.requestBlob(`/portal/payments/${id}/receipt`, {
+      method: 'GET',
+      headers: { Accept: 'application/pdf' },
+    });
+  }
+
+  static async getPortalUtilityReadings(params?: {
+    page?: number;
+    page_size?: number;
+    billing_month?: string;
+  }): Promise<Page<UtilityReading>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.billing_month) query.append('billing_month', params.billing_month);
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<UtilityReading>>(`/portal/utility-readings${qs}`);
+  }
+
+  static async getPortalUtilityBills(params?: {
+    page?: number;
+    page_size?: number;
+    billing_month?: string;
+    status?: string;
+  }): Promise<Page<UtilityBill>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.billing_month) query.append('billing_month', params.billing_month);
+    if (params?.status) query.append('status', params.status);
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<UtilityBill>>(`/portal/utility-bills${qs}`);
+  }
+
+  static async getPortalUtilityPayments(params?: {
+    page?: number;
+    page_size?: number;
+    billing_month?: string;
+  }): Promise<Page<UtilityPayment>> {
+    const query = new URLSearchParams();
+    if (params?.page) query.append('page', String(params.page));
+    if (params?.page_size) query.append('page_size', String(params.page_size));
+    if (params?.billing_month) query.append('billing_month', params.billing_month);
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return this.request<Page<UtilityPayment>>(`/portal/utility-payments${qs}`);
+  }
+
+  static async downloadPortalUtilityPaymentReceipt(
+    id: number
+  ): Promise<{ blob: Blob; filename?: string; printCount?: number }> {
+    return this.requestBlob(`/portal/utility-payments/${id}/receipt`, {
       method: 'GET',
       headers: { Accept: 'application/pdf' },
     });
