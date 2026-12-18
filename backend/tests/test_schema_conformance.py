@@ -188,9 +188,9 @@ def _create_base_entities(client, auth_headers_bqt, auth_headers_accountant, wit
 @pytest.mark.parametrize(
     ("path", "role_fixture", "needs_seed", "param_key", "query", "requires_pg"),
     [
-        ("/auth/me", "auth_headers_admin", False, None, None, False),
+        ("/auth/me", "auth_headers_admin", False, None, None, True),
         ("/roles", "auth_headers_admin", False, None, None, False),
-        ("/users/{userId}", "auth_headers_admin", False, ("userId", 1), None, False),
+        ("/users/{userId}", "auth_headers_admin", False, ("userId", 1), None, True),
         ("/system/backup-policy", "auth_headers_admin", False, None, None, True),
         ("/apartments/{id}", "auth_headers_bqt", True, ("id", "apartment_id"), None, True),
         ("/households/{id}", "auth_headers_bqt", True, ("id", "household_id"), None, True),
@@ -257,10 +257,6 @@ def test_non_paginated_endpoints_conform_to_openapi_schema(
     assert resp.status_code == 200
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-S4-02: PageMeta in openapi.yaml requires 'total_pages' on all 24 paginated endpoints",
-)
 @pytest.mark.parametrize(
     ("path", "role_fixture"),
     [
@@ -276,21 +272,20 @@ def test_non_paginated_endpoints_conform_to_openapi_schema(
 def test_paginated_endpoints_include_required_total_pages(
     request, client, auth_headers_bqt, auth_headers_accountant, path, role_fixture
 ):
-    """Proof for BUG-S4-02: paginated responses omit PageMeta.total_pages."""
+    """Regression guard for BUG-S4-02: paginated responses include PageMeta.total_pages."""
+    if path == "/users" and not IS_POSTGRES_TEST:
+        pytest.skip("SQLite strips tzinfo from User.last_login_at; RFC 3339 date-time check runs under --pg")
     if role_fixture == "SEED_RESIDENT":
         seed = _create_base_entities(client, auth_headers_bqt, auth_headers_accountant, with_resident_token=True)
         headers = seed["resident_headers"]
     else:
         headers = request.getfixturevalue(role_fixture)
-    _validate_api_response(client, path, headers)
+    resp = _validate_api_response(client, path, headers)
+    assert isinstance(resp.json()["total_pages"], int)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-S4-05: ErrorDetail.row is serialized as null while openapi.yaml declares integer (non-nullable)",
-)
 def test_validation_error_detail_row_conforms_to_openapi_schema(client, auth_headers_bqt):
-    """Proof for BUG-S4-05: 400 VALIDATION_ERROR returns ErrorDetail.row=null."""
+    """Regression guard for BUG-S4-05: 400 VALIDATION_ERROR omits null ErrorDetail.row."""
     resp = _validate_api_response(
         client,
         "/apartments",
@@ -299,11 +294,13 @@ def test_validation_error_detail_row_conforms_to_openapi_schema(client, auth_hea
         json_body={"code": "ERR01"},
     )
     assert resp.status_code == 400
+    for item in resp.json()["details"]:
+        assert "row" not in item or isinstance(item["row"], int)
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="BUG-S4-06: openapi.yaml omits HTTP 400 on GET /invoices/{id} when path id is invalid",
+    reason="BUG-S4-06: openapi.yaml omits HTTP 400 on GET /invoices/{id} when path id is invalid (pending TV5)",
 )
 def test_invalid_path_id_status_code_documented_in_openapi(client, auth_headers_accountant):
     """Proof for BUG-S4-06: non-integer path id returns undocumented 400."""
@@ -317,23 +314,15 @@ def test_invalid_path_id_status_code_documented_in_openapi(client, auth_headers_
 
 
 @pytest.mark.skipif(not IS_POSTGRES_TEST, reason="PostgreSQL bigint overflow only manifests on PostgreSQL")
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-S4-03: path integer > int64 max raises unhandled PostgreSQL DataError (HTTP 500)",
-)
 def test_int64_overflow_path_id_does_not_return_500(client, auth_headers_bqt):
-    """Proof for BUG-S4-03: path id=9223372036854775808 triggers HTTP 500 on PostgreSQL."""
+    """Regression guard for BUG-S4-03: path id > int64 max returns 400/404 instead of 500."""
     resp = client.get("/api/v1/apartments/9223372036854775808", headers=auth_headers_bqt)
     assert resp.status_code in (400, 404)
 
 
 @pytest.mark.skipif(not IS_POSTGRES_TEST, reason="PostgreSQL numeric(8,2) CHECK violation only manifests on PostgreSQL")
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-S4-04: subnormal float area_m2=5e-324 passes Pydantic > 0 then violates DB CHECK (area_m2 > 0) with HTTP 500",
-)
 def test_subnormal_area_m2_returns_400_instead_of_500(client, auth_headers_bqt, auth_headers_accountant):
-    """Proof for BUG-S4-04: subnormal float rounds to 0.00 in numeric(8,2) and crashes with 500."""
+    """Regression guard for BUG-S4-04: subnormal float area_m2 returns 400 instead of 500."""
     seed = _create_base_entities(client, auth_headers_bqt, auth_headers_accountant, with_resident_token=False)
     resp = client.patch(
         f"/api/v1/apartments/{seed['apartment_id']}",

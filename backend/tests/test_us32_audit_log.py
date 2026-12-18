@@ -866,15 +866,16 @@ class TestAuditLogSchemaAndIntegrity:
     """Validate OpenAPI 3.0.3 schema conformance, field types, nullability, and JSON preservation."""
 
     def test_67_response_envelope_keys_and_types(self, client, auth_headers_admin, seeded_audit_logs):
-        """Response envelope must strictly match AuditLogPage schema (items, page, page_size, total)."""
+        """Response envelope must strictly match AuditLogPage schema (items, page, page_size, total, total_pages)."""
         res = client.get("/api/v1/audit-logs", headers=auth_headers_admin)
         assert res.status_code == 200
         data = res.json()
-        assert set(data.keys()) == {"items", "page", "page_size", "total"}
+        assert set(data.keys()) == {"items", "page", "page_size", "total", "total_pages"}
         assert isinstance(data["items"], list)
         assert isinstance(data["page"], int)
         assert isinstance(data["page_size"], int)
         assert isinstance(data["total"], int)
+        assert isinstance(data["total_pages"], int)
 
     def test_68_item_all_eleven_schema_fields_present(self, client, auth_headers_admin, seeded_audit_logs):
         """Every audit log item must contain all 11 fields defined in OpenAPI AuditLog schema."""

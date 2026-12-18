@@ -1,7 +1,8 @@
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
+import math
 from typing import Any, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class PaymentMethod(str, Enum):
@@ -68,9 +69,16 @@ class Error(BaseModel):
 
 
 class PageMeta(BaseModel):
-    """Thông tin phân trang chuẩn."""
+    """Thông tin phân trang chuẩn theo docs/openapi.yaml."""
     model_config = ConfigDict(extra="ignore")
 
     page: int = Field(default=1, ge=1, description="Trang hiện tại")
     page_size: int = Field(default=20, ge=1, le=100, description="Kích thước trang")
     total: int = Field(default=0, ge=0, description="Tổng số bản ghi")
+    total_pages: Optional[int] = Field(default=None, ge=0, description="Tổng số trang")
+
+    @model_validator(mode="after")
+    def _ensure_total_pages(self) -> "PageMeta":
+        if self.total_pages is None:
+            self.total_pages = math.ceil(self.total / self.page_size) if self.page_size > 0 else 0
+        return self

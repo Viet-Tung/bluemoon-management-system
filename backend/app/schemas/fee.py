@@ -225,7 +225,7 @@ class ExemptionCreate(BaseModel):
     household_id: int = Field(..., gt=0, description="ID hộ gia đình được hưởng miễn giảm")
     fee_type_id: int = Field(..., gt=0, description="ID khoản thu được miễn giảm")
     discount_type: DiscountType = Field(..., description="Loại miễn giảm: PERCENT hoặc AMOUNT")
-    discount_value: float = Field(..., gt=0, description="Giá trị miễn giảm (> 0)")
+    discount_value: float = Field(..., ge=0.01, description="Giá trị miễn giảm (>= 0.01)")
     reason: str = Field(..., min_length=1, description="Lý do miễn giảm")
     decision_no: str = Field(..., min_length=1, max_length=100, description="Số quyết định miễn giảm (AC-16.2)")
     valid_from: date = Field(..., description="Ngày bắt đầu có hiệu lực (YYYY-MM-DD)")
@@ -250,8 +250,8 @@ class ExemptionCreate(BaseModel):
                 val = float(v)
             except (ValueError, TypeError):
                 raise ValueError("Giá trị miễn giảm phải là số hợp lệ.")
-            if not math.isfinite(val) or val <= 0:
-                raise ValueError("Giá trị miễn giảm phải là số hữu hạn lớn hơn 0.")
+            if not math.isfinite(val) or val < 0.01:
+                raise ValueError("Giá trị miễn giảm phải là số hữu hạn từ 0.01 trở lên.")
             return val
         return v
 

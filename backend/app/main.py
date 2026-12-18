@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
@@ -66,7 +67,7 @@ async def app_api_exception_handler(request: Request, exc: AppAPIException):
     )
     return JSONResponse(
         status_code=exc.status_code,
-        content=error_payload.model_dump()
+        content=error_payload.model_dump(exclude_none=True)
     )
 
 
@@ -89,7 +90,48 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
-        content=error_payload.model_dump()
+        content=error_payload.model_dump(exclude_none=True)
+    )
+
+
+@app.exception_handler(DataError)
+async def data_error_exception_handler(request: Request, exc: DataError):
+    """Transform PostgreSQL DataError (e.g. bigint/smallint/numeric overflow) into 400."""
+    error_payload = Error(
+        code="VALIDATION_ERROR",
+        message="Giá trị tham số hoặc dữ liệu vượt quá phạm vi cho phép.",
+        details=[],
+    )
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content=error_payload.model_dump(exclude_none=True),
+    )
+
+
+@app.exception_handler(IntegrityError)
+async def integrity_error_exception_handler(request: Request, exc: IntegrityError):
+    """Transform unhandled PostgreSQL CHECK constraint violations (pgcode 23514) into 400."""
+    orig = getattr(exc, "orig", None)
+    pgcode = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+    if pgcode == "23514":
+        error_payload = Error(
+            code="VALIDATION_ERROR",
+            message="Dữ liệu không thỏa mãn ràng buộc hợp lệ của hệ thống.",
+            details=[],
+        )
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content=error_payload.model_dump(exclude_none=True),
+        )
+    logging.getLogger("bluemoon.api").exception("Unhandled IntegrityError at %s %s", request.method, request.url.path)
+    error_payload = Error(
+        code="INTERNAL_SERVER_ERROR",
+        message="Đã xảy ra lỗi hệ thống nội bộ.",
+        details=[],
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content=error_payload.model_dump(exclude_none=True),
     )
 
 
@@ -111,7 +153,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     )
     return JSONResponse(
         status_code=exc.status_code,
-        content=error_payload.model_dump()
+        content=error_payload.model_dump(exclude_none=True)
     )
 
 
@@ -126,7 +168,7 @@ async def general_exception_handler(request: Request, exc: Exception):
     )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content=error_payload.model_dump()
+        content=error_payload.model_dump(exclude_none=True)
     )
 
 
