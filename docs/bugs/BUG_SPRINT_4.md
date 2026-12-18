@@ -121,7 +121,7 @@ Backend Developer (`TV1`, `TV2`), Database & OpenAPI Contract Specialist (`TV5`)
 - **Phân loại:** Lỗi chức năng — Thiếu kiểm tra giá trị biên ngày hết hạn (`end_date < today`) khi ghi nhận đóng góp tự nguyện.
 - **Nguồn gốc (*Originated in*):** `US-40` (`AC-40.2`, `Sprint 3` — `POST /api/v1/donations` tại [donations.py](../../backend/app/routers/donations.py#L537-L543), phát hiện qua Phân tích giá trị biên Hộp đen).
 - **Mức độ:** `Severity: Medium` | `Priority: P1` | **Đầu mối xử lý:** Backend (`TV1`/`TV2`).
-- **Trạng thái:** **Đang mở (`Open`)** — có ca kiểm thử tái hiện `xfail(strict=True)` tại `test_blackbox_thin_areas.py`.
+- **Trạng thái:** **Đã sửa & Kiểm thử lại đạt (`Closed — Retested on PostgreSQL 18`)** trên nhánh `fix/sprint4-blackbox-donation-bugs` (`create_donation` kiểm tra `campaign.end_date < today_vn` và trả `409 CAMPAIGN_CLOSED`; `test_bva_us40_expired_campaign_end_date_minus1_rejected --pg` đạt `PASSED`).
 - **Mô tả:** Đặc tả [DONATIONS.md](../specs/sprint_3/DONATIONS.md#L40) (`AC-40.2`) quy định khi đợt vận động đã quá `end_date` hoặc đang ở trạng thái `CLOSED`, hệ thống phải từ chối mọi yêu cầu ghi nhận đóng góp mới (`409 CAMPAIGN_CLOSED` / `400 VALIDATION_ERROR`). Tuy nhiên `create_donation` tại [donations.py](../../backend/app/routers/donations.py#L537-L543) chỉ kiểm tra `campaign.status == "CLOSED"` mà **bỏ sót điều kiện `campaign.end_date < today`**, dẫn đến đợt quyên góp đã quá hạn vẫn tiếp nhận phiếu thu mới (`201 Created`).
 
 #### Cách tái hiện
@@ -139,7 +139,7 @@ Backend Developer (`TV1`, `TV2`), Database & OpenAPI Contract Specialist (`TV5`)
 - **Phân loại:** Lỗi phân quyền hiển thị dữ liệu theo vai trò (`TREASURER` nhìn thấy đợt vận động đã đóng `CLOSED`).
 - **Nguồn gốc (*Originated in*):** `US-40` (`UC-40`, `Sprint 3` — `GET /api/v1/donation-campaigns` tại [donations.py](../../backend/app/routers/donations.py#L179-L211), phát hiện qua Bảng quyết định Hộp đen).
 - **Mức độ:** `Severity: Low` | `Priority: P2` | **Đầu mối xử lý:** Backend (`TV1`/`TV2`).
-- **Trạng thái:** **Đang mở (`Open`)** — có ca kiểm thử tái hiện `xfail(strict=True)` tại `test_blackbox_thin_areas.py`.
+- **Trạng thái:** **Đã sửa & Kiểm thử lại đạt (`Closed — Retested on PostgreSQL 18`)** trên nhánh `fix/sprint4-blackbox-donation-bugs` (`list_campaigns` ép lọc `status == "ACTIVE"` khi người gọi là `TREASURER`; `test_decision_table_us40_treasurer_lists_only_active_campaigns --pg` đạt `PASSED`).
 - **Mô tả:** Đặc tả [DONATIONS.md](../specs/sprint_3/DONATIONS.md#L14) quy định `BQT` và `ACCOUNTANT` xem được cả đợt `ACTIVE`/`CLOSED`, còn **`TREASURER` chỉ nhìn thấy đợt đang mở (`ACTIVE`) để thu tiền**. Tuy nhiên hàm `list_campaigns` tại [donations.py](../../backend/app/routers/donations.py#L179-L211) không áp bộ lọc `status == "ACTIVE"` khi người gọi là `TREASURER`, nên vẫn trả cả các đợt `CLOSED`.
 
 #### Cách tái hiện
