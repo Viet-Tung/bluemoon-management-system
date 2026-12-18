@@ -624,8 +624,13 @@ def create_payment(
     if replayed is not None:
         return replayed
 
-    # 2. Kiểm tra hộ gia đình tồn tại
-    household = db.get(Household, payload.household_id)
+    # 2. Khóa dòng hộ gia đình (FOR UPDATE) theo thứ tự khóa toàn cục Household -> InvoiceItem -> Invoice
+    # nhằm tuần tự hóa các giao dịch đồng thời trên cùng 1 hộ và triệt tiêu deadlock PostgreSQL (BUG-S4-09).
+    household = db.scalar(
+        select(Household)
+        .where(Household.id == payload.household_id)
+        .with_for_update()
+    )
     if not household:
         raise AppAPIException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -633,6 +638,11 @@ def create_payment(
             message="Không tìm thấy hộ gia đình.",
             details=[{"field": "household_id", "message": f"Hộ gia đình với ID {payload.household_id} không tồn tại."}],
         )
+
+    # Kiểm tra lại Idempotency-Key sau khi giành khóa hộ (chống race khi request song song vừa commit trước bước khóa)
+    replayed = _resolve_existing_idempotent_payment(db, normalized_idem_key, payload, response)
+    if replayed is not None:
+        return replayed
 
     # 3. Lập kế hoạch phân bổ gạch nợ (Thủ công hoặc Tự động FIFO theo kỳ cũ nhất)
     # Khóa toàn bộ InvoiceItem của hộ đang giao dịch để tính đúng credit_applied và chống race condition đồng thời.
@@ -659,6 +669,7 @@ def create_payment(
             select(InvoiceItem)
             .options(joinedload(InvoiceItem.invoice))
             .where(InvoiceItem.id.in_(requested_ids))
+            .order_by(InvoiceItem.id.asc())
             .with_for_update(of=InvoiceItem)
         ).all()
         items_by_id: Dict[int, InvoiceItem] = {item.id: item for item in locked_items}
@@ -734,6 +745,7 @@ def create_payment(
                 Invoice.household_id == payload.household_id,
                 InvoiceItem.net_amount > (InvoiceItem.paid_amount + InvoiceItem.credit_applied),
             )
+            .order_by(InvoiceItem.id.asc())
             .with_for_update(of=InvoiceItem)
         ).all()
 
@@ -826,6 +838,7 @@ def create_payment(
                 select(Invoice)
                 .options(selectinload(Invoice.items))
                 .where(Invoice.id.in_(affected_invoice_ids))
+                .order_by(Invoice.id.asc())
                 .with_for_update(of=Invoice)
             ).all()
             for inv in affected_invoices:
@@ -939,6 +952,22 @@ def cancel_payment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> PaymentSchema:
+    payment_household_id = db.scalar(select(Payment.household_id).where(Payment.id == id))
+    if payment_household_id is None:
+        raise AppAPIException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="NOT_FOUND",
+            message="Không tìm thấy biên lai thanh toán.",
+            details=[{"field": "id", "message": f"Biên lai với ID {id} không tồn tại."}],
+        )
+
+    # Tuân thủ thứ tự khóa toàn cục Household -> Payment -> InvoiceItem -> Invoice để chống deadlock với create_payment
+    db.scalar(
+        select(Household)
+        .where(Household.id == payment_household_id)
+        .with_for_update()
+    )
+
     payment = db.scalar(
         select(Payment)
         .options(selectinload(Payment.allocations))
@@ -976,6 +1005,7 @@ def cancel_payment(
             select(InvoiceItem)
             .options(joinedload(InvoiceItem.invoice))
             .where(InvoiceItem.id.in_(alloc_item_ids))
+            .order_by(InvoiceItem.id.asc())
             .with_for_update(of=InvoiceItem)
         ).all()
         locked_items_by_id = {item.id: item for item in locked_items}
@@ -986,10 +1016,9 @@ def cancel_payment(
                 seen_invoice_ids.add(item.invoice_id)
                 affected_invoice_ids.append(item.invoice_id)
 
-    # Kiểm tra số dư có khả dụng trước khi hủy nếu biên lai có nộp thừa (chống âm sổ cái credit)
+    # Kiểm tra số dư có khả dụng trước khi hủy nếu biên lai có nộp thừa (Household đã được khóa ở đầu giao dịch)
     credit_dec = Decimal(str(payment.credit_amount))
     if credit_dec > Decimal("0"):
-        db.scalar(select(Household).where(Household.id == payment.household_id).with_for_update())
         available_credit = Decimal(
             str(
                 db.scalar(
@@ -1043,6 +1072,7 @@ def cancel_payment(
             select(Invoice)
             .options(selectinload(Invoice.items))
             .where(Invoice.id.in_(affected_invoice_ids))
+            .order_by(Invoice.id.asc())
             .with_for_update(of=Invoice)
         ).all()
         for inv in affected_invoices:
