@@ -150,3 +150,20 @@ Backend Developer (`TV1`, `TV2`), Database & OpenAPI Contract Specialist (`TV5`)
    ```
 3. **Kết quả mong đợi:** Danh sách trả về cho `TREASURER` chỉ chứa các đợt đang `ACTIVE`.
 4. **Kết quả thực tế:** Danh sách trả về chứa cả đợt ở trạng thái `CLOSED`.
+
+### BUG-S4-09
+
+#### Khái quát lỗi
+- **Phân loại:** Lỗi tranh chấp đồng thời đa tiến trình — PostgreSQL Deadlock (`psycopg.errors.DeadlockDetected` → `HTTP 500 Internal Server Error`).
+- **Nguồn gốc (*Originated in*):** `US-19`, `US-46` (`AC-46.2`, `Sprint 3` — `POST /api/v1/payments` chế độ gạch nợ tự động FIFO tại [cashier.py](../../backend/app/routers/cashier.py#L729-L738), phát hiện qua Kiểm thử Hệ thống đa tiến trình Product IPC với `4` worker + PostgreSQL 18).
+- **Mức độ:** `Severity: High` | `Priority: P1` | **Đầu mối xử lý:** Backend (`TV1`/`TV2`).
+- **Trạng thái:** **Đang mở (`Open`)** — có ca tái hiện tự động `xfail(strict=True)` tại `backend/tests_system/test_ipc_multiworker.py`.
+- **Mô tả:** Khi nhiều giao dịch `POST /api/v1/payments` (chế độ tự động FIFO) cùng nhắm vào **một hộ gia đình** xảy ra đồng thời trên nhiều worker, truy vấn khóa hàng tại [cashier.py](../../backend/app/routers/cashier.py#L729-L738) gọi `.with_for_update(of=InvoiceItem)` **không có `ORDER BY InvoiceItem.id ASC`** và **không khóa hàng cha `Household` trước**. Hai hoặc nhiều phiên PostgreSQL giành khóa các dòng `invoice_items` theo thứ tự vật lý ngược nhau dẫn tới vòng lặp khóa chết (`deadlock detected while locking tuple in relation "invoice_items"`) và trả `HTTP 500`. *(Khuyến nghị sửa: khóa hàng `Household` bằng `SELECT ... FOR UPDATE` ngay đầu giao dịch cho cả 2 chế độ thủ công/FIFO và bổ sung `.order_by(InvoiceItem.id.asc())` cho mọi truy vấn `FOR UPDATE OF invoice_items`).*
+
+#### Cách tái hiện
+1. Chạy `4` tiến trình Uvicorn (`DEBUG=False`) nối chung PostgreSQL 18 và gửi đồng thời `6` yêu cầu `POST /api/v1/payments` (`amount=50000`, `Idempotency-Key` khác nhau) vào cùng `1` hộ còn nợ:
+   ```powershell
+   backend\venv\Scripts\python.exe -m pytest backend/tests_system/test_ipc_multiworker.py -k test_ipc_01b_concurrent_same_household_fifo_no_deadlock -v
+   ```
+2. **Kết quả mong đợi:** Cả `6/6` giao dịch xếp hàng tuần tự an toàn, trả `201 Created`, `6` số biên lai duy nhất, không deadlock và không nợ âm.
+3. **Kết quả thực tế:** Ít nhất `1–2` yêu cầu thất bại với `HTTP 500 Internal Server Error` kèm log PostgreSQL `psycopg.errors.DeadlockDetected: deadlock detected while locking tuple in relation "invoice_items"`.
