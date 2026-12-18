@@ -1,7 +1,7 @@
 # MA TRẬN TRUY VẾT YÊU CẦU (RTM — REQUIREMENTS TRACEABILITY MATRIX)
 
 ## Phiên bản hiện tại
-`v1.1`
+`v1.2`
 
 ---
 
@@ -120,14 +120,14 @@ Kiểm chứng tự động đối chiếu chéo toàn bộ phần tử kỹ thu
 
 ---
 
-### 4. Bảng Tổng hợp Khoảng trống Kiểm thử & Kết quả Khắc phục (Cập nhật `v1.1`)
+### 4. Bảng Tổng hợp Khoảng trống Kiểm thử & Kết quả Khắc phục (Cập nhật `v1.2`)
 
-| Nhóm khoảng trống | Phạm vi ảnh hưởng | Bằng chứng nền (Baseline `v1.0`) | Kết quả khắc phục đã xác minh (`v1.1`) |
+| Nhóm khoảng trống | Phạm vi ảnh hưởng | Bằng chứng nền (Baseline `v1.0`) | Kết quả khắc phục đã xác minh (`v1.2`) |
 | :--- | :--- | :--- | :--- |
 | **1. Schema Conformance (JSON Payload)** | Toàn bộ `132` operations & `144` schemas | `test_contract_drift.py` chưa kiểm kiểu field/nullable/enum; rủi ro `DOC-AUDIT-01` | **Đã đóng:** Chạy `Schemathesis` `38.582` ca live HTTP (5 vai trò) + [test_schema_conformance.py](../../backend/tests/test_schema_conformance.py); vá & đóng `BUG-S4-01..05` (`0` HTTP `500`, `0` lỗi `ST108`; chỉ còn `BUG-S4-06` tài liệu `TV5`). |
 | **2. White-box Coverage ($C_1$) & CFG** | `backup_service.py`, `revenue_report.py`, `utilities.py`, `import_service.py`, `portal.py`, `cashier.py`, `billing.py` | Baseline PG18: $C_0 = 90.23\%$, **$C_1 = 74.68\%$** (`669` nhánh sót); `6` hàm hạng **F** | **Đã đóng:** Bổ sung [test_unit_whitebox_branches.py](../../backend/tests/test_unit_whitebox_branches.py) (`25` ca) + [test_property_financial_invariants.py](../../backend/tests/test_property_financial_invariants.py) (`17` bất biến `Hypothesis`, `3.140` mẫu); nâng lên **$C_0 = 94.73\%$**, **$C_1 = 83.41\%$**; lập [WHITEBOX_CFG_COVERAGE.md](WHITEBOX_CFG_COVERAGE.md). |
 | **3. Black-box vùng kiểm mỏng** | `US-01..03`, `US-09`, `US-11..13`, `US-15..16`, `US-21..27`, `US-34..35`, `US-38..43` | Nhiều US chỉ có `2–4` ca; cả `7` US Sprint 4 gộp trong `6` ca | **Đã đóng:** Bổ sung [test_blackbox_thin_areas.py](../../backend/tests/test_blackbox_thin_areas.py) (`18/18 PASSED` trên SQLite & PG18), phát hiện & vá đóng `BUG-S4-07/08`; lập [BLACKBOX_DESIGN.md](BLACKBOX_DESIGN.md) (`v1.1`). |
-| **4. System Product IPC & Hiệu năng** | `US-17`, `US-19`, `US-23`, `US-39`, `US-45`, `US-46` | Chưa chạy đa worker, chưa đo tải `Locust` cho `NFR-005`/`NFR-010`, chưa kiểm Backup PA B song song | **Đã đo & kiểm chứng:** [test_ipc_multiworker.py](../../backend/tests_system/test_ipc_multiworker.py) (`4` OS workers + PG18: `4/5` đạt, phát hiện **`BUG-S4-09`** Deadlock cùng hộ) & [locustfile.py](../../backend/tests_system/locustfile.py) (`30` user, `1.870` reqs, `0%` lỗi, `42.08` RPS, p95=`110ms`); lập [SYSTEM_TEST.md](SYSTEM_TEST.md) & [ACCEPTANCE_TEST.md](ACCEPTANCE_TEST.md). |
+| **4. System Product IPC & Hiệu năng** | `US-17`, `US-19`, `US-23`, `US-39`, `US-45`, `US-46` | Chưa chạy đa worker, chưa đo tải `Locust` cho `NFR-005`/`NFR-010`, chưa kiểm Backup PA B song song | **Đã đóng:** [test_ipc_multiworker.py](../../backend/tests_system/test_ipc_multiworker.py) (`4` OS workers + PG18: **`5/5 PASSED`** sau khi vá đóng **`BUG-S4-09`**) & [locustfile.py](../../backend/tests_system/locustfile.py) (`30` user, `1.870` reqs, `0%` lỗi, `42.08` RPS, p95=`110ms`); lập [SYSTEM_TEST.md](SYSTEM_TEST.md) (`v1.1`) & [ACCEPTANCE_TEST.md](ACCEPTANCE_TEST.md) (`v1.1`). |
 | **5. Kiểm thử giao diện Frontend (E2E)** | Toàn bộ `25` màn hình `frontend/src/pages/` | `0%` kiểm thử tự động trên giao diện | **Đã đóng:** Bổ sung [test_e2e_5_roles_playwright.py](../../backend/tests_e2e/test_e2e_5_roles_playwright.py) chạy Chromium thật trên full-stack (`Vite :3000` + `FastAPI :8000` + PG18): **`5/5 PASSED`** cho đủ `5` vai trò, `0` lỗi JS/5xx, tải `.xlsx` thật không lỗi CORS. |
 
 ---
@@ -163,3 +163,11 @@ Mục 4 của `RTM.md` (`v1.0`) mới dừng ở kế hoạch xử lý `5` nhóm
 
 #### Nội dung mới
 Cập nhật kết quả hoàn tất toàn bộ `5` tầng kiểm thử độc lập trên PostgreSQL 18 và trình duyệt thật (`Schemathesis` `38.582` ca, Hộp trắng `C0 = 94.73%` / `C1 = 83.41%` + `17` bất biến `Hypothesis`, Hộp đen `18/18` đạt, Product IPC `4` workers + `Locust` `30` user `42.08` RPS `0%` lỗi, Playwright E2E `5/5` vai trò), liên kết đầy đủ tới `WHITEBOX_CFG_COVERAGE.md`, `BLACKBOX_DESIGN.md`, `SYSTEM_TEST.md` và `ACCEPTANCE_TEST.md`.
+
+### v1.2
+
+#### Nội dung cũ
+Hạng mục kiểm thử Hệ thống đa tiến trình (`Product IPC`) còn `1` lỗi tranh chấp đồng thời mức Cao (`BUG-S4-09`) đang mở (`4/5` đạt).
+
+#### Nội dung mới
+Cập nhật sau khi vá dứt điểm `BUG-S4-09` trong `cashier.py` (thứ tự khóa toàn cục `Household -> Payment -> InvoiceItem (ASC) -> Invoice (ASC)`): đóng hoàn toàn khoảng trống thứ `4` (`5/5 PASSED` trên `4` tiến trình Uvicorn + PostgreSQL 18) và đồng bộ tham chiếu tới `SYSTEM_TEST.md` (`v1.1`) và `ACCEPTANCE_TEST.md` (`v1.1`).

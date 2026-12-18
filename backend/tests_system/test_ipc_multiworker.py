@@ -234,10 +234,6 @@ def test_ipc_01_concurrent_distinct_households_across_4_workers(multiworker_serv
     assert len(set(receipts_a)) == len(distinct_targets), f"Duplicate receipt numbers detected: {receipts_a}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-S4-09: Concurrent AUTO FIFO POST /api/v1/payments for the same household causes PostgreSQL DeadlockDetected (HTTP 500) due to unordered FOR UPDATE OF invoice_items without locking parent household.",
-)
 def test_ipc_01b_concurrent_same_household_fifo_no_deadlock(multiworker_server):
     """Fires 6 simultaneous partial payments onto the SAME household across 4 OS workers."""
     base_url = multiworker_server["base_url"]
