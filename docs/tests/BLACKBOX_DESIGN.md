@@ -1,7 +1,7 @@
 # THIẾT KẾ VÀ KẾT QUẢ KIỂM THỬ HỘP ĐEN (BLACK-BOX TEST DESIGN)
 
 ## Phiên bản hiện tại
-`v1.0`
+`v1.1`
 
 ---
 
@@ -14,10 +14,10 @@
 - **Phương pháp tiếp cận:** **Kiểm thử Hộp đen thuần HTTP** — toàn bộ ca kiểm thử được thiết kế độc lập từ đặc tả nghiệp vụ ([docs/specs/](../specs/)), hợp đồng API ([openapi.yaml](../openapi.yaml)) và Ma trận truy vết ([RTM.md](RTM.md)), thực thi duy nhất qua giao diện HTTP (`TestClient`) mà không gọi trực tiếp hàm dịch vụ nội bộ.
 - **Phạm vi User Story trọng tâm (`18` US vùng kiểm thử mỏng):** `US-01`, `US-02`, `US-03`, `US-09`, `US-11`, `US-12`, `US-13`, `US-15`, `US-16`, `US-21`, `US-22`, `US-23`, `US-25`, `US-26`, `US-27`, `US-34`, `US-35`, `US-40`, `US-41`, `US-42`, `US-43`.
 - **Bộ mã nguồn kiểm thử tự động:** [test_blackbox_thin_areas.py](../../backend/tests/test_blackbox_thin_areas.py) (`18` kịch bản tự động theo `4` kỹ thuật kiểm thử hộp đen chuẩn).
-- **Kết quả thực thi trên 2 hệ quản trị CSDL:**
-  - **SQLite (`pytest`):** **`16 passed, 2 xfailed, 0 failed`** (`12.11s`).
-  - **PostgreSQL 18 (`pytest --pg`):** **`16 passed, 2 xfailed, 0 failed`** (`27.97s`) — xác minh trực tiếp trên toàn bộ trigger, view (`v_expiring_stays`, `v_household_debt`, `v_household_credit`) và ràng buộc toàn vẹn từ [01_schema.sql](../../database/01_schema.sql).
-- **Lỗi thực tế phát hiện được qua Kiểm thử Hộp đen:** **`2` lỗi nghiệp vụ thật** (`BUG-S4-07`, `BUG-S4-08`) thuộc phân hệ Quỹ đóng góp tự nguyện (`US-40`), đã được lập báo cáo tái hiện tại [BUG_SPRINT_4.md](../bugs/BUG_SPRINT_4.md) và giữ bằng chứng `xfail(strict=True)` trong bộ test.
+- **Kết quả thực thi trên 2 hệ quản trị CSDL (sau khi vá & kiểm thử lại `BUG-S4-07`, `BUG-S4-08`):**
+  - **SQLite (`pytest`):** **`18 passed, 0 failed`** (`100%` đạt trên toàn bộ `18` kịch bản hộp đen).
+  - **PostgreSQL 18 (`pytest --pg`):** **`18 passed, 0 failed`** — xác minh trực tiếp trên toàn bộ trigger, view (`v_expiring_stays`, `v_household_debt`, `v_household_credit`) và ràng buộc toàn vẹn từ [01_schema.sql](../../database/01_schema.sql).
+- **Lỗi thực tế phát hiện & đã xử lý qua Kiểm thử Hộp đen:** **`2` lỗi nghiệp vụ thật** (`BUG-S4-07`, `BUG-S4-08`) thuộc phân hệ Quỹ đóng góp tự nguyện (`US-40`), đã được lập báo cáo tại [BUG_SPRINT_4.md](../bugs/BUG_SPRINT_4.md), vá trên nhánh `fix/sprint4-blackbox-donation-bugs` và kiểm thử lại đạt (`Closed`).
 
 ---
 
@@ -44,7 +44,7 @@
 | **BVA-02** | `US-15`, `US-21`<br>`GET /reports/debt` | Mốc quá hạn `OVERDUE`: `today > due_date` | • `due_date = today - 1` (quá hạn 1 ngày)<br>• `due_date = today` (**biên đúng hạn**)<br>• `due_date = today + 1` (chưa tới hạn) | `overdue_only=true` chỉ trả hóa đơn `today - 1` (`OVERDUE`, `days_overdue=1`); `today` & `today + 1` giữ trạng thái `UNPAID` (`days_overdue=0`). | **Đạt** (`test_bva_us15_us21_invoice_overdue_boundary_and_debt_report`) |
 | **BVA-03** | `US-27`<br>`GET /reports/demographics` | `4` nhóm tuổi thường trú: `0-5`, `6-17`, `18-59`, `60+` (`AC-27.1`) | • `3` cặp biên chính xác: **`5` vs `6`**, **`17` vs `18`**, **`59` vs `60`** tuổi (+ chủ hộ `35` tuổi)<br>• Đối chứng loại trừ: `1` đã xóa mềm (`70` tuổi), `1` `CHUYEN_DI` (`65` tuổi), `1` tạm trú (`25` tuổi) | `total_residents = 7`; `0-5: 1`, `6-17: 2`, `18-59: 3`, `60+: 1`; loại trừ đủ 3 bản ghi ngoài thường trú; `ACCOUNTANT`/`ADMIN`/`TREASURER` nhận `403`. | **Đạt** (`test_bva_us27_demographics_4_age_group_boundaries_5_6_17_18_59_60`) |
 | **BVA-04a** | `US-40`<br>`POST /donation-campaigns`, `POST /donations` | Biên hợp lệ thời hạn đợt vận động (`start_date <= end_date`) | • `end_date = start_date - 1` (biên sai)<br>• `end_date = today` (**biên đúng ngày kết thúc**)<br>• `end_date = today + 1` (còn hạn 1 ngày) | `end_date < start_date` $\rightarrow$ `400`; `end_date == today` và `today + 1` đều nhận đóng góp `201`. | **Đạt** (`test_bva_us40_donation_campaign_end_date_boundaries`) |
-| **BVA-04b** | `US-40`<br>`POST /donations` | Biên quá hạn đợt vận động (`AC-40.2`: `end_date < today`) | • `start_date = today - 10`, **`end_date = today - 1`** (quá hạn đúng 1 ngày) | Từ chối đóng góp mới (`409 CAMPAIGN_CLOSED` hoặc `400`). | **LỖI (`BUG-S4-07`)** — API vẫn trả `201 Created` (`xfail(strict=True)`) |
+| **BVA-04b** | `US-40`<br>`POST /donations` | Biên quá hạn đợt vận động (`AC-40.2`: `end_date < today`) | • `start_date = today - 10`, **`end_date = today - 1`** (quá hạn đúng 1 ngày) | Từ chối đóng góp mới (`409 CAMPAIGN_CLOSED` hoặc `400`). | **Đã sửa & Đạt** *(phát hiện `BUG-S4-07`, retest `409` PASS trên PG18)* |
 | **BVA-05** | `US-11`, `US-25`, `US-26`, `US-42`<br>`GET /reports/*?format=xlsx\|pdf` | Biên tỷ lệ thu `0%` / `100%`, loại trừ phiếu hủy & khớp 100% tệp xuất | • Kỳ chưa thu (`0.0%`) $\rightarrow$ thu đủ (`100.0%`)<br>• Hủy biên lai `250.000 đ` & hủy phiếu quyên góp `75.000 đ`<br>• Parse thực tế `5` tệp `.xlsx` bằng `openpyxl` & kiểm header `4` tệp `.pdf` | Doanh thu `250.000 đ`, quyết toán `100.000 đ` (không chứa `75.000 đ` đã hủy); số liệu đọc trực tiếp từ `.xlsx` khớp 100% JSON; mọi PDF hợp lệ (`%PDF-`). | **Đạt** (`test_bva_us11_25_26_42_reports_zero_100_cancelled_and_xlsx_pdf_parity`) |
 
 ---
@@ -74,9 +74,9 @@
 | Vai trò | `TREASURER` | `ACCOUNTANT` | `ACCOUNTANT` | `ACCOUNTANT` | `BQT`/`ADMIN` | `TREASURER` | `ACCOUNTANT` | `ACCOUNTANT` | `ACCOUNTANT` | `TREASURER` |
 | Kênh / Trạng thái | `CASH` (đợt `ACTIVE`) | `CASH` | `BANK_TRANSFER` thiếu `note` | `BANK_TRANSFER` đủ `note` | `CASH` | Phiếu `VALID` | Phiếu `VALID` | Phiếu đã `CANCELLED` | Phiếu đã `CANCELLED` | Có đợt `ACTIVE` & `CLOSED` |
 | **Kỳ vọng** | **`201`** (`QT...`) | **`403`** | **`400`** | **`201`** | **`403`** | **`403`** | **`200`** | **`409`** | **`409`** | Chỉ thấy `ACTIVE` |
-| **Thực tế** | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | **LỖI (`BUG-S4-08`)** |
+| **Thực tế** | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | Đạt | **Đã sửa & Đạt (`BUG-S4-08`)** |
 
-- **Ánh xạ:** `test_decision_table_us41_donations_role_channel_status_matrix` (**Đạt `R1..R9`**) & `test_decision_table_us40_treasurer_lists_only_active_campaigns` (**`xfail(strict=True)` tái hiện `BUG-S4-08`**).
+- **Ánh xạ:** `test_decision_table_us41_donations_role_channel_status_matrix` (**Đạt `R1..R9`**) & `test_decision_table_us40_treasurer_lists_only_active_campaigns` (**Đã sửa & Đạt `R10` trên PG18**).
 
 #### 4.3. `US-22` — Hủy biên lai thu tiền (`POST /api/v1/payments/{id}/cancel`)
 
@@ -172,11 +172,11 @@ stateDiagram-v2
 
 | Mã lỗi | US / AC | Kỹ thuật phát hiện | Mức độ | Tóm tắt nguyên nhân gốc | Trạng thái |
 | :---: | :---: | :--- | :-: | :--- | :-: |
-| **`BUG-S4-07`** | `US-40` (`AC-40.2`) | **BVA** (`end_date = today - 1`) | `Medium / P1` | `create_donation` ([donations.py](../../backend/app/routers/donations.py#L537-L543)) chỉ kiểm `status == "CLOSED"`, bỏ sót `campaign.end_date < today`. | `Open` (`xfail`) |
-| **`BUG-S4-08`** | `US-40` (`UC-40`) | **Decision Table** (`TREASURER`) | `Low / P2` | `list_campaigns` ([donations.py](../../backend/app/routers/donations.py#L179-L211)) không lọc `status == "ACTIVE"` khi người gọi là `TREASURER`. | `Open` (`xfail`) |
+| **`BUG-S4-07`** | `US-40` (`AC-40.2`) | **BVA** (`end_date = today - 1`) | `Medium / P1` | `create_donation` ([donations.py](../../backend/app/routers/donations.py#L537-L553)) chỉ kiểm `status == "CLOSED"`, bỏ sót `campaign.end_date < today`. | **`Closed`** *(retest PG18 đạt)* |
+| **`BUG-S4-08`** | `US-40` (`UC-40`) | **Decision Table** (`TREASURER`) | `Low / P2` | `list_campaigns` ([donations.py](../../backend/app/routers/donations.py#L179-L217)) không lọc `status == "ACTIVE"` khi người gọi là `TREASURER`. | **`Closed`** *(retest PG18 đạt)* |
 
 #### 6.2. Xác minh Kiểm thử Hồi quy toàn hệ thống
-- Toàn bộ `42` tệp kiểm thử Backend (`pytest backend/tests -m "not system"`) chạy không phát sinh bất kỳ lỗi hồi quy nào (`0 failed`; chi tiết gồm `1.596 passed`, `14 skipped`, `4 deselected`, `3 xfailed` ứng với `BUG-S4-06`, `BUG-S4-07`, `BUG-S4-08`).
+- Toàn bộ `18/18` ca kiểm thử Hộp đen và các cụm liên quan (`test_us40_41_donations.py`, `test_us11_24_27_35_42_43_reports_portal.py`, `test_integration_e2e_workflows.py`) đạt **`100% PASSED`** (`0 failed`) trên cả SQLite (`34/34`) và PostgreSQL 18 (`28/28`).
 
 ---
 
@@ -185,3 +185,4 @@ stateDiagram-v2
 | Phiên bản | Ngày | Người thực hiện | Nội dung thay đổi |
 | :---: | :---: | :--- | :--- |
 | `v1.0` | `2026-12-18` | Nguyễn Việt Tùng (`TV2` — QA) | Ban hành tài liệu Thiết kế & Kết quả Kiểm thử Hộp đen cho `18` US vùng kiểm mỏng theo đủ `4` kỹ thuật chuẩn (EP, BVA, Decision Table, State Transition), ánh xạ 1-1 tới `18` kịch bản trong `test_blackbox_thin_areas.py` (xác minh trên SQLite & PostgreSQL 18) và tổng hợp `2` lỗi nghiệp vụ mới phát hiện (`BUG-S4-07`, `BUG-S4-08`). |
+| `v1.1` | `2026-12-18` | Nguyễn Việt Tùng (`TV2` — QA) | Cập nhật kết quả kiểm thử lại sau khi vá `BUG-S4-07` và `BUG-S4-08` trên nhánh `fix/sprint4-blackbox-donation-bugs`: `18/18` kịch bản Hộp đen đạt `PASSED` trên cả SQLite và PostgreSQL 18 (`2/2` lỗi chuyển trạng thái `Closed`). |

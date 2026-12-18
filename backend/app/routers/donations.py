@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
@@ -185,7 +185,7 @@ def list_campaigns(
         description="Lọc theo trạng thái ACTIVE hoặc CLOSED",
     ),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(require_roles(*_STAFF_ROLES)),
+    current_user: User = Depends(require_roles(*_STAFF_ROLES)),
 ) -> DonationCampaignPage:
     normalized_status: Optional[str] = None
     if status_filter is not None:
@@ -201,6 +201,12 @@ def list_campaigns(
                 details=[{"field": "status", "message": "Trạng thái phải là ACTIVE hoặc CLOSED."}],
             )
         normalized_status = cleaned
+
+    # Theo đặc tả US-40/UC-40: TREASURER chỉ nhìn thấy các đợt vận động đang mở (ACTIVE)
+    if current_user.role and current_user.role.code == "TREASURER":
+        if normalized_status == DonationCampaignStatus.CLOSED.value:
+            return DonationCampaignPage(items=[], page=page, page_size=page_size, total=0)
+        normalized_status = DonationCampaignStatus.ACTIVE.value
 
     return load_campaigns_page(
         db=db,
@@ -540,6 +546,15 @@ def create_donation(
             code="CAMPAIGN_CLOSED",
             message="Đợt vận động đã kết thúc, không thể tiếp nhận thêm khoản đóng góp.",
             details=[{"field": "campaign_id", "message": f"Đợt vận động '{campaign.code}' đang ở trạng thái CLOSED."}],
+        )
+
+    today_vn = datetime.now(timezone(timedelta(hours=7))).date()
+    if campaign.end_date is not None and campaign.end_date < today_vn:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="CAMPAIGN_CLOSED",
+            message="Đợt vận động đã quá hạn kết thúc, không thể tiếp nhận thêm khoản đóng góp.",
+            details=[{"field": "campaign_id", "message": f"Đợt vận động '{campaign.code}' đã hết hạn vào ngày {campaign.end_date.isoformat()}."}],
         )
 
     household = db.get(Household, payload.household_id)

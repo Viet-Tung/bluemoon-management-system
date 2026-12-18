@@ -923,10 +923,6 @@ class TestBlackboxBVA:
             },
         ).status_code == 201
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="BUG-S4-07: POST /api/v1/donations does not reject expired campaigns where end_date < today (AC-40.2).",
-    )
     def test_bva_us40_expired_campaign_end_date_minus1_rejected(
         self, client, auth_headers_bqt, auth_headers_accountant, auth_headers_treasurer
     ):
@@ -1305,10 +1301,6 @@ class TestBlackboxDecisionTable:
         ).status_code == 409
         assert client.get(f"/api/v1/donations/{d1_id}/receipt", headers=auth_headers_accountant).status_code == 409
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="BUG-S4-08: GET /api/v1/donation-campaigns returns CLOSED campaigns to TREASURER (violates US-40/UC-40 spec).",
-    )
     def test_decision_table_us40_treasurer_lists_only_active_campaigns(
         self, client, auth_headers_accountant, auth_headers_treasurer
     ):
