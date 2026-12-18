@@ -114,3 +114,39 @@ Backend Developer (`TV1`, `TV2`), Database & OpenAPI Contract Specialist (`TV5`)
    ```
 3. **Kết quả mong đợi:** Mã `400` được khai báo đầy đủ trong `responses` của `6` endpoint trên tại `docs/openapi.yaml`.
 4. **Kết quả thực tế:** API trả `400 Bad Request`, `Schemathesis` báo `ST103 Undocumented HTTP status code (Received: 400, Documented: 200, 401, 403, 404, 500)`.
+
+### BUG-S4-07
+
+#### Khái quát lỗi
+- **Phân loại:** Lỗi chức năng — Thiếu kiểm tra giá trị biên ngày hết hạn (`end_date < today`) khi ghi nhận đóng góp tự nguyện.
+- **Nguồn gốc (*Originated in*):** `US-40` (`AC-40.2`, `Sprint 3` — `POST /api/v1/donations` tại [donations.py](../../backend/app/routers/donations.py#L537-L543), phát hiện qua Phân tích giá trị biên Hộp đen).
+- **Mức độ:** `Severity: Medium` | `Priority: P1` | **Đầu mối xử lý:** Backend (`TV1`/`TV2`).
+- **Trạng thái:** **Đang mở (`Open`)** — có ca kiểm thử tái hiện `xfail(strict=True)` tại `test_blackbox_thin_areas.py`.
+- **Mô tả:** Đặc tả [DONATIONS.md](../specs/sprint_3/DONATIONS.md#L40) (`AC-40.2`) quy định khi đợt vận động đã quá `end_date` hoặc đang ở trạng thái `CLOSED`, hệ thống phải từ chối mọi yêu cầu ghi nhận đóng góp mới (`409 CAMPAIGN_CLOSED` / `400 VALIDATION_ERROR`). Tuy nhiên `create_donation` tại [donations.py](../../backend/app/routers/donations.py#L537-L543) chỉ kiểm tra `campaign.status == "CLOSED"` mà **bỏ sót điều kiện `campaign.end_date < today`**, dẫn đến đợt quyên góp đã quá hạn vẫn tiếp nhận phiếu thu mới (`201 Created`).
+
+#### Cách tái hiện
+1. Đăng nhập `ACCOUNTANT` (`ketoan_01`), tạo đợt quyên góp có `start_date = hôm nay - 10 ngày`, `end_date = hôm nay - 1 ngày`.
+2. Đăng nhập `TREASURER` (`thuquy_01`), gửi `POST /api/v1/donations` vào đợt vừa tạo, hoặc chạy ca tái hiện tự động:
+   ```powershell
+   backend\venv\Scripts\python.exe -m pytest -c backend\pytest.ini backend\tests\test_blackbox_thin_areas.py -k test_bva_us40_expired_campaign_end_date_minus1_rejected --pg
+   ```
+3. **Kết quả mong đợi:** Trả về `409 CAMPAIGN_CLOSED` (hoặc `400 VALIDATION_ERROR`) và không tạo phiếu đóng góp mới.
+4. **Kết quả thực tế:** API trả `201 Created` và sinh phiếu `QT...` hợp lệ cho đợt đã hết hạn.
+
+### BUG-S4-08
+
+#### Khái quát lỗi
+- **Phân loại:** Lỗi phân quyền hiển thị dữ liệu theo vai trò (`TREASURER` nhìn thấy đợt vận động đã đóng `CLOSED`).
+- **Nguồn gốc (*Originated in*):** `US-40` (`UC-40`, `Sprint 3` — `GET /api/v1/donation-campaigns` tại [donations.py](../../backend/app/routers/donations.py#L179-L211), phát hiện qua Bảng quyết định Hộp đen).
+- **Mức độ:** `Severity: Low` | `Priority: P2` | **Đầu mối xử lý:** Backend (`TV1`/`TV2`).
+- **Trạng thái:** **Đang mở (`Open`)** — có ca kiểm thử tái hiện `xfail(strict=True)` tại `test_blackbox_thin_areas.py`.
+- **Mô tả:** Đặc tả [DONATIONS.md](../specs/sprint_3/DONATIONS.md#L14) quy định `BQT` và `ACCOUNTANT` xem được cả đợt `ACTIVE`/`CLOSED`, còn **`TREASURER` chỉ nhìn thấy đợt đang mở (`ACTIVE`) để thu tiền**. Tuy nhiên hàm `list_campaigns` tại [donations.py](../../backend/app/routers/donations.py#L179-L211) không áp bộ lọc `status == "ACTIVE"` khi người gọi là `TREASURER`, nên vẫn trả cả các đợt `CLOSED`.
+
+#### Cách tái hiện
+1. Dùng `ACCOUNTANT` tạo 2 đợt quyên góp và đóng 1 đợt (`POST /api/v1/donation-campaigns/{id}/close`).
+2. Dùng `TREASURER` gọi `GET /api/v1/donation-campaigns`, hoặc chạy ca tái hiện tự động:
+   ```powershell
+   backend\venv\Scripts\python.exe -m pytest -c backend\pytest.ini backend\tests\test_blackbox_thin_areas.py -k test_decision_table_us40_treasurer_lists_only_active_campaigns --pg
+   ```
+3. **Kết quả mong đợi:** Danh sách trả về cho `TREASURER` chỉ chứa các đợt đang `ACTIVE`.
+4. **Kết quả thực tế:** Danh sách trả về chứa cả đợt ở trạng thái `CLOSED`.
