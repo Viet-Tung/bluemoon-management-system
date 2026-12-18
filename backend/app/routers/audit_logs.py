@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
@@ -61,11 +61,11 @@ def list_audit_logs(
         filters.append(AuditLog.entity_type == entity_type.strip())
 
     if from_date is not None:
-        start_dt = datetime.combine(from_date, time.min, tzinfo=timezone.utc)
+        start_dt = datetime.combine(from_date, time.min)
         filters.append(AuditLog.created_at >= start_dt)
 
     if to_date is not None:
-        end_dt = datetime.combine(to_date, time.max, tzinfo=timezone.utc)
+        end_dt = datetime.combine(to_date, time.max)
         filters.append(AuditLog.created_at <= end_dt)
 
     # Đếm tổng số bản ghi thỏa mãn điều kiện lọc

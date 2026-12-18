@@ -11,8 +11,8 @@ class ApartmentBase(BaseModel):
 
     code: str = Field(..., min_length=1, max_length=50, description="Mã căn hộ duy nhất (VD: P.1002)")
     address: str = Field(..., min_length=1, description="Địa chỉ căn hộ bắt buộc (AC-01.1, AC-01.3)")
-    floor: int = Field(..., ge=0, description="Số tầng (>= 0)")
-    area_m2: float = Field(..., gt=0, description="Diện tích căn hộ tính theo m2 (> 0, AC-01.1)")
+    floor: int = Field(..., ge=0, le=32767, description="Số tầng (>= 0, phạm vi smallint)")
+    area_m2: float = Field(..., ge=0.01, le=999999.99, description="Diện tích căn hộ tính theo m2 (>= 0.01, AC-01.1)")
     note: Optional[str] = Field(default=None, description="Ghi chú về căn hộ")
 
     @field_validator("code")
@@ -41,8 +41,8 @@ class ApartmentUpdate(BaseModel):
     """Schema cập nhật thông tin căn hộ (US-01)."""
     model_config = ConfigDict(extra="ignore")
 
-    floor: Optional[int] = Field(default=None, ge=0, description="Số tầng (>= 0)")
-    area_m2: Optional[float] = Field(default=None, gt=0, description="Diện tích căn hộ (> 0)")
+    floor: Optional[int] = Field(default=None, ge=0, le=32767, description="Số tầng (>= 0, phạm vi smallint)")
+    area_m2: Optional[float] = Field(default=None, ge=0.01, le=999999.99, description="Diện tích căn hộ (>= 0.01)")
     status: Optional[str] = Field(default=None, description="Trạng thái căn hộ (ACTIVE, INACTIVE)")
     note: Optional[str] = Field(default=None, description="Ghi chú")
     address: Optional[str] = Field(default=None, description="Địa chỉ căn hộ")
