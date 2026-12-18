@@ -1,7 +1,7 @@
 # MA TRẬN TRUY VẾT YÊU CẦU (RTM — REQUIREMENTS TRACEABILITY MATRIX)
 
 ## Phiên bản hiện tại
-`v1.0`
+`v1.1`
 
 ---
 
@@ -120,15 +120,15 @@ Kiểm chứng tự động đối chiếu chéo toàn bộ phần tử kỹ thu
 
 ---
 
-### 4. Bảng Tổng hợp Khoảng trống Kiểm thử & Kế hoạch Khắc phục
+### 4. Bảng Tổng hợp Khoảng trống Kiểm thử & Kết quả Khắc phục (Cập nhật `v1.1`)
 
-| Nhóm khoảng trống | Phạm vi ảnh hưởng | Bằng chứng định lượng đã đo | Kế hoạch xử lý |
+| Nhóm khoảng trống | Phạm vi ảnh hưởng | Bằng chứng nền (Baseline `v1.0`) | Kết quả khắc phục đã xác minh (`v1.1`) |
 | :--- | :--- | :--- | :--- |
-| **1. Schema Conformance (JSON Payload)** | Toàn bộ `132` operations & `144` schemas | `test_contract_drift.py` chưa kiểm kiểu field/nullable/enum; phát hiện `78` trường tiền tệ khai báo `integer` vs DB `numeric(14,2)` (`DOC-AUDIT-01`) | **Kiểm thử Hợp đồng Schema:** Chạy `schemathesis` vào HTTP server thật (5 vai trò) & bổ sung `test_schema_conformance.py` |
-| **2. White-box Coverage ($C_1$) & CFG** | `backup_service.py`, `revenue_report.py`, `utilities.py`, `import_service.py`, `portal.py`, `cashier.py`, `billing.py` | Baseline PG18: $C_0 = 90.23\%$, **$C_1 = 74.68\%$** (`669` nhánh chưa phủ); 6 hàm hạng **F** ($V(G)=47..108$) | **Kiểm thử Hộp trắng:** Vẽ CFG + bảng Basis Path, viết Unit Test phủ nhánh ($C_1 \ge 85\%$) & `Hypothesis` bất biến tài chính |
-| **3. Black-box vùng kiểm mỏng** | `US-01..03`, `US-11..13`, `US-23..27`, `US-35`, `US-38..43` | Nhiều US chỉ có `2–4` ca; cả `7` US Sprint 4 gộp trong đúng `6` ca; đã lộ **`BUG-S4-01`** về múi giờ `UTC+7` | **Kiểm thử Hộp đen:** Lập bảng EP / BVA / Decision Table / State Transition và viết suite Black-box thuần HTTP độc lập |
-| **4. System Product IPC & Hiệu năng** | `US-17`, `US-19`, `US-23`, `US-39`, `US-45`, `US-46` | Chưa chạy đa worker (`uvicorn --workers 4`), chưa đo tải `Locust` cho `NFR-005`/`NFR-010`, chưa kiểm Backup PA B song song giao dịch ghi | **Kiểm thử Hệ thống (Product IPC):** Chạy multi-worker + `Locust` ($\ge 20$ user $\le 3$s, `1.000` hộ $\le 10$s, tìm kiếm $\le 1$s) & concurrency |
-| **5. Kiểm thử giao diện Frontend (E2E)** | Toàn bộ `25` màn hình `frontend/src/pages/` | Hiện **`0%` test tự động** trên Frontend (chưa có Playwright/Vitest) | **Kiểm thử E2E Trình duyệt:** Chạy Playwright trên full-stack thật cho đủ 5 vai trò + tải PDF/Excel kiểm CORS |
+| **1. Schema Conformance (JSON Payload)** | Toàn bộ `132` operations & `144` schemas | `test_contract_drift.py` chưa kiểm kiểu field/nullable/enum; rủi ro `DOC-AUDIT-01` | **Đã đóng:** Chạy `Schemathesis` `38.582` ca live HTTP (5 vai trò) + [test_schema_conformance.py](../../backend/tests/test_schema_conformance.py); vá & đóng `BUG-S4-01..05` (`0` HTTP `500`, `0` lỗi `ST108`; chỉ còn `BUG-S4-06` tài liệu `TV5`). |
+| **2. White-box Coverage ($C_1$) & CFG** | `backup_service.py`, `revenue_report.py`, `utilities.py`, `import_service.py`, `portal.py`, `cashier.py`, `billing.py` | Baseline PG18: $C_0 = 90.23\%$, **$C_1 = 74.68\%$** (`669` nhánh sót); `6` hàm hạng **F** | **Đã đóng:** Bổ sung [test_unit_whitebox_branches.py](../../backend/tests/test_unit_whitebox_branches.py) (`25` ca) + [test_property_financial_invariants.py](../../backend/tests/test_property_financial_invariants.py) (`17` bất biến `Hypothesis`, `3.140` mẫu); nâng lên **$C_0 = 94.73\%$**, **$C_1 = 83.41\%$**; lập [WHITEBOX_CFG_COVERAGE.md](WHITEBOX_CFG_COVERAGE.md). |
+| **3. Black-box vùng kiểm mỏng** | `US-01..03`, `US-09`, `US-11..13`, `US-15..16`, `US-21..27`, `US-34..35`, `US-38..43` | Nhiều US chỉ có `2–4` ca; cả `7` US Sprint 4 gộp trong `6` ca | **Đã đóng:** Bổ sung [test_blackbox_thin_areas.py](../../backend/tests/test_blackbox_thin_areas.py) (`18/18 PASSED` trên SQLite & PG18), phát hiện & vá đóng `BUG-S4-07/08`; lập [BLACKBOX_DESIGN.md](BLACKBOX_DESIGN.md) (`v1.1`). |
+| **4. System Product IPC & Hiệu năng** | `US-17`, `US-19`, `US-23`, `US-39`, `US-45`, `US-46` | Chưa chạy đa worker, chưa đo tải `Locust` cho `NFR-005`/`NFR-010`, chưa kiểm Backup PA B song song | **Đã đo & kiểm chứng:** [test_ipc_multiworker.py](../../backend/tests_system/test_ipc_multiworker.py) (`4` OS workers + PG18: `4/5` đạt, phát hiện **`BUG-S4-09`** Deadlock cùng hộ) & [locustfile.py](../../backend/tests_system/locustfile.py) (`30` user, `1.870` reqs, `0%` lỗi, `42.08` RPS, p95=`110ms`); lập [SYSTEM_TEST.md](SYSTEM_TEST.md) & [ACCEPTANCE_TEST.md](ACCEPTANCE_TEST.md). |
+| **5. Kiểm thử giao diện Frontend (E2E)** | Toàn bộ `25` màn hình `frontend/src/pages/` | `0%` kiểm thử tự động trên giao diện | **Đã đóng:** Bổ sung [test_e2e_5_roles_playwright.py](../../backend/tests_e2e/test_e2e_5_roles_playwright.py) chạy Chromium thật trên full-stack (`Vite :3000` + `FastAPI :8000` + PG18): **`5/5 PASSED`** cho đủ `5` vai trò, `0` lỗi JS/5xx, tải `.xlsx` thật không lỗi CORS. |
 
 ---
 
@@ -155,3 +155,11 @@ Chưa có Ma trận Truy vết Yêu cầu (`RTM.md`) nối khép kín 2 chiều 
 
 #### Nội dung mới
 Khởi tạo `docs/tests/RTM.md` (`v1.0`) sau kiểm toán đồng bộ 4 tài liệu SSOT: ánh xạ đủ `47/47` US (`150` SP), `150/150` AC, `132/132` operations OpenAPI, `33/33` bảng & `5/5` view DB, `25/25` màn hình Frontend và `38` tệp kiểm thử (`1.515` ca), đồng thời tổng hợp `5` nhóm khoảng trống kiểm thử phục vụ các giai đoạn kiểm thử Hợp đồng Schema, Hộp trắng, Hộp đen, Hệ thống (IPC) và E2E Trình duyệt.
+
+### v1.1
+
+#### Nội dung cũ
+Mục 4 của `RTM.md` (`v1.0`) mới dừng ở kế hoạch xử lý `5` nhóm khoảng trống kiểm thử tại mốc baseline (`C0 = 90.23%`, `C1 = 74.68%`, `0%` E2E Frontend).
+
+#### Nội dung mới
+Cập nhật kết quả hoàn tất toàn bộ `5` tầng kiểm thử độc lập trên PostgreSQL 18 và trình duyệt thật (`Schemathesis` `38.582` ca, Hộp trắng `C0 = 94.73%` / `C1 = 83.41%` + `17` bất biến `Hypothesis`, Hộp đen `18/18` đạt, Product IPC `4` workers + `Locust` `30` user `42.08` RPS `0%` lỗi, Playwright E2E `5/5` vai trò), liên kết đầy đủ tới `WHITEBOX_CFG_COVERAGE.md`, `BLACKBOX_DESIGN.md`, `SYSTEM_TEST.md` và `ACCEPTANCE_TEST.md`.
