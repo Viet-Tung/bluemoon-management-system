@@ -11,7 +11,7 @@
 - Hợp đồng API chuẩn: [openapi.yaml](../../../openapi.yaml)
 
 ### Kiến trúc thành phần
-Cụm Biến động Cư trú ở tầng Frontend gồm màn hình quản lý tạm trú, tạm vắng, cảnh báo hết hạn (`TemporaryStaysPage.tsx`), khối cảnh báo quá hạn trên Trang chủ điều hành (`BQT`) và phần xem/ghi nhận biến động theo hộ & nhân khẩu (`HouseholdsPage.tsx`, `ResidentsPage.tsx`):
+Cụm Biến động Cư trú ở tầng Frontend gồm màn hình quản lý tạm trú, tạm vắng, cảnh báo hết hạn (`TemporaryStaysPage.tsx`), khối cảnh báo quá hạn trên Trang chủ điều hành (`BQT`) và phần xem/ghi nhận biến động theo hộ & nhân khẩu (`ResidentsPage.tsx`):
 
 ```text
 frontend/src/
@@ -50,7 +50,7 @@ flowchart LR
 
 ### Thành phần giao diện
 - `TemporaryStaysPage`: 3 bảng theo tab kèm modal `Đăng ký/Gia hạn tạm trú`, `Đăng ký/Gia hạn tạm vắng`, và `Ghi nhận cư dân báo về`.
-- `ResidentsPage` & `HouseholdsPage`: Modal lịch sử biến động nhân khẩu & toàn hộ (ẩn thao tác với nhân khẩu đã vô hiệu hóa).
+- `ResidentsPage`: Modal lịch sử biến động nhân khẩu & toàn hộ (`getHouseholdEvents`, `getResidentEvents`; ẩn thao tác với nhân khẩu đã vô hiệu hóa).
 
 ### Quản lý trạng thái giao diện
 - Trạng thái các tab tại `TemporaryStaysPage`: danh sách cảnh báo sắp hết hạn & quá hạn, bộ lọc trạng thái/hộ/nhân khẩu, dữ liệu phân trang và dữ liệu biểu mẫu tạo mới/gia hạn/báo về.
@@ -75,7 +75,7 @@ flowchart LR
 | `US-08` / `AC-08.5` | `TemporaryStaysPage.tsx` (quản lý trạng thái lỗi) | Hiển thị lỗi `STAY_PERIOD_OVERLAP` / `ABSENCE_PERIOD_OVERLAP` |
 | `US-09` / `AC-09.1` | `TemporaryStaysPage.tsx` (tab Cảnh báo hết hạn), Trang chủ `BQT` | Hiển thị hồ sơ còn hạn `0 <= days_left <= 15` |
 | `US-09` / `AC-09.2` | `TemporaryStaysPage.tsx` (tab Cảnh báo hết hạn), `ExpiringStay` | Đánh dấu nổi bật `is_overdue = true` kèm `days_overdue` |
-| `US-10` / `AC-10.1` | `HouseholdsPage.tsx`, `ResidentsPage.tsx`, `getHouseholdEvents`, `getResidentEvents` | Modal lịch sử biến động toàn hộ và từng nhân khẩu |
+| `US-10` / `AC-10.1` | `ResidentsPage.tsx`, `getHouseholdEvents`, `getResidentEvents` | Modal lịch sử biến động toàn hộ và từng nhân khẩu |
 
 ## Danh sách chỉnh sửa
 
@@ -107,7 +107,7 @@ flowchart LR
 | `RoleRoute(['BQT'])` | Gán `RoleRoute(['ADMIN'])` trên `/temporary-stays` | Chuyển sang `RoleRoute(['BQT'])`, ẩn khỏi `ADMIN`/`ACCOUNTANT` | Đồng bộ SSOT |
 | Luồng gia hạn `PATCH` | Chưa có giao diện gia hạn tạm trú/tạm vắng | Bổ sung thao tác `Gia hạn / Sửa` gọi `PATCH` | Đồng bộ SSOT |
 | Trường `no_cccd_reason` | Chưa hỗ trợ bỏ trống CCCD cho trẻ nhỏ | Bổ sung ô `no_cccd_reason` trên form tạm trú | `D-08` |
-| `GET /households/{id}/events` | Chưa có modal lịch sử biến động cả hộ | Bổ sung modal lịch sử toàn hộ trên `HouseholdsPage.tsx` | `AC-10.1` |
+| `GET /households/{id}/events` | Chưa có modal lịch sử biến động cả hộ | Bổ sung modal lịch sử toàn hộ trên `ResidentsPage.tsx` | `AC-10.1` |
 | `is_overdue` / `days_overdue` | Chưa hiển thị cảnh báo quá hạn | Đánh dấu `is_overdue` kèm `days_overdue` ở tab Cảnh báo | `AC-09.2` |
 | Form 4 loại biến động | Chưa khóa danh sách 4 loại thủ công | Giới hạn form còn `CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI` | Đồng bộ SSOT |
 | Biến state & thuật ngữ cũ | Liệt kê biến state React, số dòng code-first | Đã gỡ biến state/số dòng code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
