@@ -1,7 +1,7 @@
 # Đặc tả cụm Thu ngân Biên lai Công nợ
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -191,6 +191,17 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 ### Tiêu chuẩn hoàn thành
 - Đạt 100% `AC-18.1..18.2`, `AC-19.1..19.8`, `AC-20.1..20.2`, `AC-21.1..21.2`, `AC-22.1..22.3` và `Ma trận R10/R11/R12` qua unit tests và integration tests PostgreSQL 15+ (chống double-charge `Idempotency-Key`, xác nhận thanh toán vượt phải nộp, SoD kênh `BANK_TRANSFER` cho `ACCOUNTANT` và hủy riêng cho `ACCOUNTANT`, chặn `ADMIN`, khóa dòng khi dựng PDF `print_count`).
 
+### Sơ đồ trạng thái nghiệp vụ (`payments`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> VALID: POST /payments (TREASURER / ACCOUNTANT, Idempotency-Key)
+    VALID --> CANCELLED: POST /payments/{id}/cancel (ACCOUNTANT, hoàn phân bổ & kiểm CREDIT_ALREADY_APPLIED)
+    CANCELLED --> [*]
+```
+
+*(Ghi chú: `payments` không xóa vật lý; tiền thừa ghi bút toán dương `OVERPAYMENT`, khấu trừ kỳ sau ghi âm `APPLIED`, hủy biên lai ghi âm `REVERSAL` trong `household_credit_ledger`.)*
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -248,3 +259,9 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 | Bộ lọc báo cáo nợ | Thiếu lọc `fee_type_id`, `overdue_only`, `status`, `OVERDUE` | Bổ sung lọc `fee_type_id`, `overdue_only`, `status`, `OVERDUE` và `days_overdue` | `AC-21.1`, `AC-21.2` |
 | Liên kết nợ kỹ thuật | Chưa tách `TD-01`, `TD-03` sang tài liệu nợ kỹ thuật | Dẫn chiếu `TD-01`, `TD-03` tại `TECHNICAL_DEBT.md` | `TD-01`, `TD-02`, `TD-03` |
 | Nội dung code-first & thuật ngữ cũ | Lẫn chi tiết code-first và thuật ngữ cũ | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
+
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`payments`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `VALID → CANCELLED` kèm ghi chú `OVERPAYMENT / APPLIED / REVERSAL` trên sổ dư có | `01_schema.sql`, `US-19`, `US-22` |

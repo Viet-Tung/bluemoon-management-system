@@ -1,7 +1,7 @@
 # Đặc tả cụm Biến động Cư trú
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -161,6 +161,28 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 ### Tiêu chuẩn hoàn thành
 - Đạt 100% `AC-07.1..07.4`, `AC-08.1..08.5`, `AC-09.1..09.2`, `AC-10.1` và `Ma trận R4/R6` qua unit tests và integration tests PostgreSQL 15+ (khóa dòng, kiểm tra trùng thời hạn, phân quyền `BQT` và chặn `ADMIN`/`ACCOUNTANT`).
 
+### Sơ đồ trạng thái nghiệp vụ (`temporary_residences` & `temporary_absences`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: POST /temporary-stays (BQT)
+    ACTIVE --> EXPIRED: quá end_date
+    ACTIVE --> ENDED: POST /temporary-stays/{id}/end (BQT)
+    EXPIRED --> ENDED: POST /temporary-stays/{id}/end (BQT)
+    ENDED --> [*]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: POST /temporary-absences (BQT)
+    ACTIVE --> EXPIRED: quá end_date
+    ACTIVE --> RETURNED: POST /temporary-absences/{id}/return (BQT)
+    EXPIRED --> RETURNED: POST /temporary-absences/{id}/return (BQT)
+    ACTIVE --> ENDED: kết thúc hồ sơ
+    RETURNED --> [*]
+    ENDED --> [*]
+```
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -206,3 +228,10 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 | `GET /households/{id}/events` | Chưa có API xem lịch sử biến động cả hộ | Bổ sung `GET /households/{id}/events` | `AC-10.1` |
 | `is_overdue` / `days_overdue` | Thiếu cờ và số ngày quá hạn trên `ExpiringStay` | Bổ sung `is_overdue`, `days_overdue` | `AC-09.2` |
 | Nội dung code-first & thuật ngữ cũ | Còn `hộ gia đình`, mốc git, tên file test | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
+
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`temporary_residences`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `ACTIVE → EXPIRED → ENDED` | `01_schema.sql`, `US-08` |
+| `stateDiagram-v2` (`temporary_absences`) | Chưa có sơ đồ trạng thái tạm vắng | Bổ sung sơ đồ `ACTIVE / EXPIRED → RETURNED / ENDED` | `01_schema.sql`, `US-08` |

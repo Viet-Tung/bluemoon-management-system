@@ -1,7 +1,7 @@
 # Đặc tả cụm Đơn giá Miễn giảm Phí
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -137,6 +137,18 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 - Đạt 100% `AC-14.1..14.6`, `AC-15.1..15.2`, `AC-16.1..16.5` và `Ma trận R8..R9` qua unit tests và integration tests PostgreSQL 15+ (`EXCLUDE USING gist` trên `fee_rates`, quy trình 2 bước `PENDING -> ACTIVE -> REVOKED`, kiểm soát SoD `ACCOUNTANT` vs `BQT` và chặn `ADMIN`).
 - Không hard delete, kiểm tra `drift` khớp 100% [openapi.yaml](../../openapi.yaml).
 
+### Sơ đồ trạng thái nghiệp vụ (`fee_exemptions`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: POST /fee-exemptions (ACCOUNTANT)
+    PENDING --> ACTIVE: POST /fee-exemptions/{id}/approve (BQT, SoD)
+    ACTIVE --> EXPIRED: quá valid_to
+    ACTIVE --> REVOKED: POST /fee-exemptions/{id}/revoke (BQT, kèm lý do)
+    EXPIRED --> [*]
+    REVOKED --> [*]
+```
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -183,3 +195,9 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 | Bộ lọc `billing_period_id` | Thiếu tham số lọc theo kỳ thu | Bổ sung query `billing_period_id` trên `GET /api/v1/fee-exemptions` | `CR-BE-01`, `docs/openapi.yaml` |
 | `API_CONTRACT.md` | Còn tham chiếu `API_CONTRACT.md` | Đã gỡ tham chiếu | `CR-BE-01`, `CR-FE-01` |
 | Thuật ngữ & văn phong | Còn phiên bản thư viện, tên file test và từ cũ | Chuẩn hóa `Hộ`/`Kỳ thu`/`Đã nộp đủ`/`Quá hạn`, gỡ dấu vết code-first | `CR-BE-01`, `CR-FE-01` |
+
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`fee_exemptions`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ trạng thái `PENDING → ACTIVE → EXPIRED / REVOKED` | `01_schema.sql`, `US-16` |

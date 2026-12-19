@@ -1,7 +1,7 @@
 # Đặc tả cụm Cổng Cư dân Hồ sơ
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -111,6 +111,17 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 ### Tiêu chuẩn hoàn thành
 - Đạt 100% `AC-33.1..33.2`, `AC-34.1..34.5` và `Ma trận R13/R14` qua unit tests và integration tests PostgreSQL 15+ (chống IDOR `403` + log `ACCESS_DENIED`, kiểm tra `409 DUPLICATE_CCCD` ở bước `BQT` duyệt, khóa chỉnh `area_m2` và chặn `ADMIN`).
 
+### Sơ đồ trạng thái nghiệp vụ (`profile_change_requests`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: POST /portal/change-requests (RESIDENT)
+    PENDING --> APPROVED: PUT /change-requests/{id}/approve (BQT, áp dụng thay đổi & ghi AuditLog)
+    PENDING --> REJECTED: PUT /change-requests/{id}/reject (BQT, kèm lý do)
+    APPROVED --> [*]
+    REJECTED --> [*]
+```
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -155,3 +166,9 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 | Truy cập chéo hộ (IDOR) | Trả `404` khi cư dân truy cập tài nguyên hộ khác | Trả `403 FORBIDDEN` kèm `AuditLog (ACCESS_DENIED)` | `AC-33.2` |
 | Trường tính phí & `DUPLICATE_CCCD` | Chưa nhấn mạnh khóa trường tính phí và thời điểm check CCCD | Cấm sửa `area_m2`/mã căn; kiểm `409 DUPLICATE_CCCD` ở bước `BQT` duyệt | `AC-34.4`, `AC-34.5` |
 | Nội dung code-first & thuật ngữ cũ | Còn chi tiết code-first và thuật ngữ cũ | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
+
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`profile_change_requests`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `PENDING → APPROVED / REJECTED` | `01_schema.sql`, `US-34` |

@@ -1,7 +1,7 @@
 # Đặc tả cụm Xác thực Bảo mật
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -157,6 +157,29 @@ Tuân thủ tuyệt đối đặc tả tại [docs/openapi.yaml](../../openapi.y
 - Bề mặt API chỉ phát hành qua tiền tố chuẩn `/api/v1` khớp hoàn toàn hợp đồng [openapi.yaml](../../openapi.yaml).
 - Kiểm tra drift đối chiếu [openapi.yaml](../../openapi.yaml) đạt 100%, không hard delete, `audit_logs` bất biến, TypeScript/lint Frontend không lỗi.
 
+### Sơ đồ trạng thái nghiệp vụ (`backup_jobs` & trạng thái khóa `users`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> QUEUED: POST /system/backups (ADMIN, 202)
+    QUEUED --> RUNNING: worker thực thi pg_dump
+    RUNNING --> SUCCEEDED: tạo tệp .dump + .sha256
+    RUNNING --> FAILED: lỗi pg_dump / IO
+    SUCCEEDED --> [*]: lưu trữ (>= 30 ngày)
+    FAILED --> [*]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: tạo tài khoản nhân sự / cư dân
+    ACTIVE --> TEMP_LOCKED: sai mật khẩu 5 lần (423 ACCOUNT_LOCKED, 15 phút)
+    TEMP_LOCKED --> ACTIVE: hết thời gian khóa hoặc ADMIN mở khóa
+    ACTIVE --> DISABLED: ADMIN khóa (is_active=false, 403 ADMIN_LOCKED)
+    DISABLED --> ACTIVE: ADMIN mở khóa (is_active=true)
+```
+
+*(Ghi chú: `TEMP_LOCKED` và `DISABLED` biểu diễn trạng thái runtime từ `locked_until` và `is_active` trên bảng `users`.)*
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -194,3 +217,10 @@ Tuân thủ tuyệt đối đặc tả tại [docs/openapi.yaml](../../openapi.y
 | Nợ kỹ thuật | Chưa tách phần hoãn sang sau Sprint 4 | Dẫn chiếu `TD-05`, `TD-07` tại `docs/TECHNICAL_DEBT.md` | `TD-05`, `TD-07` |
 | `API_CONTRACT.md` | Tham chiếu `docs/API_CONTRACT.md` | Đã gỡ; dùng `docs/openapi.yaml` làm nguồn chuẩn | `CR-BE-01` |
 | Route `/api/v1/test/*` | Tham chiếu endpoint thử nghiệm `/test/*` | Đã gỡ khỏi đặc tả phát hành | `CR-BE-01` |
+
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`backup_jobs`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ trạng thái `QUEUED → RUNNING → SUCCEEDED / FAILED` | `01_schema.sql`, `US-45` |
+| `stateDiagram-v2` (khóa `users`) | Chưa có sơ đồ trạng thái khóa tài khoản | Bổ sung sơ đồ `ACTIVE / TEMP_LOCKED / DISABLED` (`423 ACCOUNT_LOCKED`, `403 ADMIN_LOCKED`) | `AC-28.2`, `AC-28.4` |

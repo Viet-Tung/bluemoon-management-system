@@ -1,7 +1,7 @@
 # Đặc tả cụm Quỹ Đóng góp Tự nguyện
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -112,6 +112,24 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 ### Tiêu chuẩn hoàn thành
 - Đạt 100% `AC-40.1..40.3`, `AC-41.1..41.6` và `Ma trận R15/R16/R17` qua unit tests và integration tests PostgreSQL 15+ (tách biệt khỏi công nợ, chặn `ADMIN`, SoD kênh thu/hủy giữa `TREASURER` và `ACCOUNTANT`, chống rò rỉ dữ liệu hộ khác trên Portal).
 
+### Sơ đồ trạng thái nghiệp vụ (`donation_campaigns` & `donations`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: POST /donation-campaigns (ACCOUNTANT)
+    ACTIVE --> CLOSED: POST /donation-campaigns/{id}/close (ACCOUNTANT)
+    CLOSED --> [*]
+```
+
+*(Ghi chú: `POST /donations` đồng thời từ chối `409 CAMPAIGN_CLOSED` nếu `end_date < today_vn` dù trạng thái DB còn `ACTIVE`.)*
+
+```mermaid
+stateDiagram-v2
+    [*] --> VALID: POST /donations (TREASURER / ACCOUNTANT, Idempotency-Key)
+    VALID --> CANCELLED: POST /donations/{id}/cancel (ACCOUNTANT, kèm cancel_reason)
+    CANCELLED --> [*]
+```
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -152,3 +170,10 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 | `Idempotency-Key` | Chưa yêu cầu khóa chống gửi trùng | Bổ sung `Idempotency-Key` và `409 IDEMPOTENCY_KEY_REUSED` | Đồng bộ SSOT |
 | Kiểm tra `ACTIVE` & `end_date` | Thiếu ràng buộc `HOUSEHOLD_INACTIVE` và hết hạn `end_date` | Chặn hộ `INACTIVE` và đợt đã quá `end_date` | `AC-40.2` |
 | Nội dung code-first & thuật ngữ cũ | Chứa chi tiết code-first và thuật ngữ cũ | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
+
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`donation_campaigns`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `ACTIVE → CLOSED` (kèm ghi chú kiểm `end_date < today_vn`) | `01_schema.sql`, `AC-40.2` |
+| `stateDiagram-v2` (`donations`) | Chưa có sơ đồ trạng thái phiếu đóng góp | Bổ sung sơ đồ `VALID → CANCELLED` | `01_schema.sql`, `US-41` |

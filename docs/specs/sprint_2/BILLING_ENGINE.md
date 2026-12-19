@@ -1,7 +1,7 @@
 # Đặc tả cụm Động cơ Tính phí
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -121,6 +121,30 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 - Đạt 100% `AC-17.1..17.5`, `AC-47.1` và `NFR-005` ($\le 10$ giây cho `1.000` Hộ) qua unit tests và integration tests PostgreSQL 15+.
 - Đảm bảo không đưa thu hộ tiện ích hay quỹ tự nguyện vào kỳ thu, `InvoiceItem.credit_applied` khớp `invoices.credit_applied`, làm tròn `ROUND_HALF_UP` nhất quán và tuân thủ chặt phân quyền `ACCOUNTANT` vs `BQT`.
 
+### Sơ đồ trạng thái nghiệp vụ (`billing_periods` & `invoices`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: POST /billing-periods (ACCOUNTANT)
+    DRAFT --> OPEN: POST /billing-periods/{id}/generate
+    OPEN --> OPEN: sinh lại khi chưa có thanh toán
+    OPEN --> CLOSED: POST /billing-periods/{id}/close
+    CLOSED --> [*]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> UNPAID: sinh hóa đơn (paid = 0)
+    UNPAID --> PARTIAL: thu một phần hoặc khấu trừ credit
+    UNPAID --> PAID: thu đủ hoặc credit phủ toàn bộ
+    PARTIAL --> PAID: thu đủ phần còn lại
+    PARTIAL --> UNPAID: hủy biên lai về 0
+    PAID --> PARTIAL: hủy một phần biên lai
+    PAID --> UNPAID: hủy biên lai duy nhất
+```
+
+*(Ghi chú: `OVERDUE` là trạng thái suy diễn khi trả API nếu `due_date < today` và DB đang là `UNPAID`/`PARTIAL`, không lưu cột `status` trong `invoices`.)*
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -175,3 +199,10 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 | `GET /billing-periods/{id}/notices` | Phủ nhận xuất hàng loạt phía server | Bổ sung xuất PDF/Excel hàng loạt tối đa `1.000` Hộ | `AC-47.1`, `CR-BE-01` |
 | `API_CONTRACT.md` | Còn liên kết tới `API_CONTRACT.md` | Đã gỡ liên kết | `CR-BE-01`, `CR-FE-01` |
 | Thuật ngữ & văn phong | Còn `hộ gia đình` và số liệu code/test cũ | Đổi sang `Hộ`/`Kỳ thu`/`Số dư có`, chuẩn hóa Spec-First | `CR-BE-01`, `CR-FE-01` |
+
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`billing_periods`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `DRAFT → OPEN → CLOSED` | `01_schema.sql`, `US-17` |
+| `stateDiagram-v2` (`invoices`) | Chưa có sơ đồ trạng thái thanh toán hóa đơn | Bổ sung sơ đồ `UNPAID / PARTIAL / PAID` (kèm ghi chú `OVERDUE` suy diễn) | `01_schema.sql`, `US-17`, `US-47` |
