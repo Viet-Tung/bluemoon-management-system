@@ -56,6 +56,13 @@ flowchart LR
 - Báo cáo nhân khẩu tổng hợp & xuất mẫu `DOC-03` (`BQT`): `GET /api/v1/reports/residency?from=...&to=...` (JSON) và `GET /api/v1/reports/residency?from=...&to=...&format=xlsx|pdf`.
 - Chi tiết lịch sử biến động bổ trợ (`BQT`): `GET /api/v1/households/{id}/events`, `GET /api/v1/residents/{id}/events`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-11` / `AC-11.1` | `PoliceReportPage.tsx`, `getResidencyReport` (`GET /api/v1/reports/residency`) | Chọn kỳ `from..to`, hiển thị thẻ tổng hợp khớp bảng chi tiết |
+| `US-11` / `AC-11.2` | `PoliceReportPage.tsx` (nút `Xuất Excel` / `Xuất PDF`), `ResidencyReportRow` | Tải tệp `.xlsx`/`.pdf` mẫu `DOC-03` qua `format=xlsx\|pdf` |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -64,18 +71,19 @@ flowchart LR
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Chưa có thiết kế khối giao diện xem và in lịch sử biến động cư trú phục vụ `US-11`. | Thiết lập thiết kế Frontend cho cụm Báo cáo Công an gồm khối biểu mẫu `eventsPrintSheet` kết xuất kép trong `Modal` và `createPortal` (`.print-portal-root`), nút `In lịch sử biến động` (`window.print()`) trên `ResidentsPage.tsx` kèm quy tắc chỉ hiển thị thao tác cho nhân khẩu chưa xóa mềm (`!r.is_deleted`), phối hợp cùng trang lọc tạm trú/tạm vắng `TemporaryStaysPage.tsx`. | `US-11` |
+| `eventsPrintSheet` (`ResidentsPage.tsx`) | Chưa có thiết kế in lịch sử biến động cư trú | Thiết kế in kép trong `Modal` và `.print-portal-root`, ẩn khi `is_deleted` | `US-11` |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Cần rà soát và ghi nhận rõ phạm vi thiết kế giao diện `US-11` trong Sprint 3, phân tách cơ chế in hồ sơ biến động trên trình duyệt với việc xuất tệp tổng hợp `DOC-03` trước khi nghiệm thu. | chốt phiên bản tài liệu Thiết kế Frontend cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3. | `US-11`, `DOC-03` |
-| Bề mặt API | — | Giữ nguyên ghi chú phạm vi cụ thể: giao diện triển khai cơ chế in hồ sơ biến động cá nhân `eventsPrintSheet` trên `ResidentsPage.tsx` kết hợp bộ lọc `TemporaryStaysPage.tsx`, chưa bổ sung nút tải tệp Excel/PDF tổng hợp toàn khu `DOC-03` do Backend chưa có endpoint báo cáo gộp tương ứng. | `DOC-03` |
-| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán với đặc tả `POLICE_REPORT.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
+| Phạm vi `DOC-03` trên Frontend | Chưa chốt tách bạch in trình duyệt với tệp gộp `DOC-03` | Ghi nhận Sprint 3 mới in cá nhân qua `eventsPrintSheet`, chưa có nút tải `DOC-03` | `US-11`, `DOC-03` |
+| Đối chiếu `openapi.yaml` | Chưa xác nhận đồng bộ cuối kỳ | Xác nhận khớp `POLICE_REPORT.md`, thiết kế BE và `docs/openapi.yaml` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Giao diện chỉ mô tả in lịch sử biến động cá nhân qua `ResidentsPage.tsx`, chưa có màn hình lập Báo cáo nhân khẩu theo kỳ `from..to` và xuất Excel/PDF mẫu `DOC-03`, cấp quyền cho `ADMIN`/`ACCOUNTANT` và liệt kê tên biến state React. | Bổ sung giao diện lập & xuất Báo cáo nhân khẩu mẫu `DOC-03` kết nối `GET /api/v1/reports/residency` (`AC-11.1`, `AC-11.2`), giới hạn riêng cho `RoleRoute(['BQT'])`, gỡ bỏ tên biến state code-first. | `DOC-03`, `AC-11.1`, `AC-11.2` |
+| `PoliceReportPage.tsx` (`DOC-03`) | Chỉ mô tả in cá nhân trên `ResidentsPage.tsx` | Bổ sung màn hình lập kỳ `from..to` và xuất Excel/PDF `DOC-03` | `DOC-03`, `AC-11.1`, `AC-11.2` |
+| `RoleRoute(['BQT'])` | Cấp quyền cho `ADMIN`/`ACCOUNTANT` | Giới hạn truy cập chỉ cho vai trò `BQT` | Đồng bộ SSOT |
+| Biến state React | Liệt kê tên biến state code-first | Đã gỡ tên biến state code-first | Đồng bộ SSOT |

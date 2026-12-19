@@ -165,16 +165,32 @@ Tuân thủ tuyệt đối đặc tả tại [docs/openapi.yaml](../../openapi.y
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Chưa có đặc tả chính thức và thiết kế triển khai cho cụm Xác thực Bảo mật (`US-44`, `US-45`, `US-46`). | Khởi tạo đặc tả và kiến trúc bảo mật nền tảng (`US-44`, `US-45`, `US-46`) với JWT, RBAC, `audit_logs` bất biến và sao lưu thủ công. | `US-44`, `US-45`, `US-46` |
+| Đặc tả nền tảng | Chưa có đặc tả cụm Xác thực Bảo mật | Khởi tạo đặc tả `US-44`, `US-45`, `US-46` | `US-44`, `US-45`, `US-46` |
+| Xác thực & kiểm toán | Chưa quy định cơ chế JWT, RBAC, nhật ký | Thiết lập JWT, RBAC và `audit_logs` bất biến | `US-44` |
+| Sao lưu | Chưa có đặc tả sao lưu CSDL | Khởi tạo luồng sao lưu thủ công `/system/backups` | `US-45` |
 
 ### v1.1..v1.5
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Mô hình vai trò | Giai đoạn cập nhật Sprint 1 theo cấu trúc 4 vai trò (`ADMIN` kiêm `BQT`), chỉ có 2 endpoint sao lưu `/system/backups` và còn ghi chú chi tiết triển khai/lỗi cũ. | Chuẩn hóa nạp `.env`, kiểu `INET` cho IP, thu hồi JWT khi đăng xuất, tiến trình nền `pg_dump`, và phân trang `PAGE_SIZE = 20` cho màn hình sao lưu. | Đồng bộ theo phiên bản |
+| Cấu hình & IP | Chưa chuẩn hóa nạp môi trường và kiểu IP | Chuẩn hóa nạp `.env` và kiểu `INET` cho cột IP | `US-44` |
+| Thu hồi phiên | Chưa thu hồi JWT khi đăng xuất | Bổ sung thu hồi JWT khi gọi `/logout` | `US-44` |
+| Tác vụ sao lưu | Chưa chạy nền `pg_dump` | Chuyển `pg_dump` sang tiến trình nền `202 Accepted` | `US-45` |
+| Phân trang UI | Chưa quy định cỡ trang màn sao lưu | Chuẩn hóa `PAGE_SIZE = 20` cho lịch sử sao lưu | `US-45` |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Mô hình vai trò | Đặc tả theo mô hình 4 vai trò, chỉ có `POST/GET /system/backups`, còn tham chiếu `docs/API_CONTRACT.md` và endpoint `/api/v1/test/*`, thiếu chính sách sao lưu định kỳ và luồng phục hồi/bảo vệ bộ đếm chứng từ. | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): tách rõ **5 vai trò** (`ADMIN` chỉ giữ quản trị hệ thống/bảo mật), chuẩn hóa `403 ADMIN_LOCKED`, `403 FORBIDDEN` (anti-IDOR), `500 INTERNAL_ERROR`, chính sách mật khẩu `>= 8` ký tự gồm chữ và số, `Idempotency-Key`, bổ sung đầy đủ `backup-policy`, `backups/{id}`, `restore` theo mô hình bán tự động DB mới (`bluemoon_restored`) bảo vệ `document_counters` (`RECEIPT`, `UTILITY_RECEIPT`, `DONATION`), phủ `NFR-005..011`, dẫn chiếu `TD-05`/`TD-07` sang [TECHNICAL_DEBT.md](../../TECHNICAL_DEBT.md), gỡ tham chiếu `API_CONTRACT.md` & route `/test/*`, chuẩn hóa văn phong Spec-First. | `CR-DB-01`, `CR-BE-01`, `CR-FE-01`, `NFR-005..011`, `TD-05` |
+| Mô hình vai trò | Mô hình 4 vai trò (`ADMIN` kiêm `BQT`) | Tách 5 vai trò độc lập; `ADMIN` chỉ giữ quản trị hệ thống/bảo mật | `CR-DB-01`, `CR-BE-01`, `CR-FE-01` |
+| Mã lỗi bảo mật | Chưa chuẩn hóa đủ mã `403`/`500` | Chuẩn hóa `403 ADMIN_LOCKED`, `403 FORBIDDEN` (anti-IDOR), `500 INTERNAL_ERROR` | `CR-BE-01`, `CR-FE-01` |
+| Chính sách mật khẩu | Chưa nêu ràng buộc chữ và số | Tối thiểu `8` ký tự gồm cả chữ và số | `CR-BE-01`, `NFR-001` |
+| Idempotency | Chưa mô tả khóa chống trùng thu tiền | Bắt buộc header `Idempotency-Key` cho endpoint thu tiền | `CR-BE-01`, `NFR-008` |
+| `backup-policy` | Chưa có chính sách sao lưu định kỳ | Bổ sung `GET/PATCH /api/v1/system/backup-policy` (cron `02:00`, `>= 30` ngày) | `CR-DB-01`, `CR-BE-01`, `CR-FE-01` |
+| `backups/{id}` | Chưa có endpoint chi tiết phiên sao lưu | Bổ sung `GET /api/v1/system/backups/{id}` | `CR-BE-01`, `CR-FE-01` |
+| `restore` | Chưa có luồng phục hồi dữ liệu | Bổ sung `POST /backups/{id}/restore` sang DB mới `bluemoon_restored` | `CR-BE-01`, `CR-FE-01` |
+| `document_counters` | Chưa bảo vệ bộ đếm khi khôi phục | Đồng bộ `RECEIPT`, `UTILITY_RECEIPT`, `DONATION` theo mốc `prior` | `CR-BE-01`, `NFR-008` |
+| Yêu cầu phi chức năng | Chưa dẫn chiếu đầy đủ `NFR-005..011` | Bổ sung phủ `NFR-005..011` và mục tiêu `RTO <= 2 giờ` | `NFR-005..011` |
+| Nợ kỹ thuật | Chưa tách phần hoãn sang sau Sprint 4 | Dẫn chiếu `TD-05`, `TD-07` tại `docs/TECHNICAL_DEBT.md` | `TD-05`, `TD-07` |
+| `API_CONTRACT.md` | Tham chiếu `docs/API_CONTRACT.md` | Đã gỡ; dùng `docs/openapi.yaml` làm nguồn chuẩn | `CR-BE-01` |
+| Route `/api/v1/test/*` | Tham chiếu endpoint thử nghiệm `/test/*` | Đã gỡ khỏi đặc tả phát hành | `CR-BE-01` |

@@ -162,6 +162,20 @@ erDiagram
 #### Danh sách bảng
 - **`donation_campaigns`** & **`donations`**: Cô lập hoàn toàn với `invoices`, `payments` và `household_credit_ledger`; bổ sung `reference_no`, `cancelled_by`, `cancelled_at`, `print_count`; phiếu hủy chỉ chuyển `status = 'CANCELLED'` để bảo toàn mã phiếu `QT...` và kiểm toán.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-40` / `AC-40.1` | `DonationsRouter.create_campaign`, `DonationCampaign`, `DonationCampaignCreate` | Tạo đợt `ACTIVE`, kiểm mã duy nhất và `end_date >= start_date`, tách khỏi công nợ |
+| `US-40` / `AC-40.2` | `DonationsRouter.create_donation` (`POST /api/v1/donations`) | Khóa chiến dịch, chặn đợt `CLOSED` hoặc quá `end_date` |
+| `US-40` / `AC-40.3` | `DonationsRouter.close_campaign` (`POST /api/v1/donation-campaigns/{id}/close`) | Chuyển `CLOSED`, chặn đóng lặp `409 ALREADY_CLOSED` |
+| `US-41` / `AC-41.1` | `DonationsRouter.create_donation`, `generate_next_document_no` | SoD kênh (`ACCOUNTANT` chỉ `BANK_TRANSFER`), sinh `QT...`, ghi `AuditLog` |
+| `US-41` / `AC-41.2` | `DonationsRouter.get_donation_receipt` (`GET /api/v1/donations/{id}/receipt`) | Khóa dòng tăng `print_count`, đánh dấu `BẢN SAO`, chặn `409 DONATION_CANCELLED` |
+| `US-41` / `AC-41.3` | `PortalRouter` (`/portal/donation-campaigns`, `/portal/donations`, `/portal/donations/{id}/receipt`) | Chỉ trả tổng hợp chung và phiếu của chính hộ; khác hộ `403` + `ACCESS_DENIED` |
+| `US-41` / `AC-41.4` | `DonationsRouter.cancel_donation` (`POST /api/v1/donations/{id}/cancel`) | `ACCOUNTANT` hủy kèm `cancel_reason`, chặn `409 ALREADY_CANCELLED`, ghi `AuditLog` |
+| `US-41` / `AC-41.5` | `DonationsRouter.cancel_donation` (`require_roles("ACCOUNTANT")`) | Chặn `TREASURER` hủy phiếu với `403 FORBIDDEN` |
+| `US-41` / `AC-41.6` | `get_portal_donation_receipt` (`GET /api/v1/portal/donations/{id}/receipt`) | Tải PDF phiếu chính chủ hộ; chặn `409 DONATION_CANCELLED` |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -170,25 +184,31 @@ erDiagram
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Chưa có thiết kế mô hình, schema và API Backend quản lý đợt vận động và phiếu đóng góp tự nguyện. | Thiết lập thiết kế Backend ban đầu cho cụm Quỹ Đóng góp Tự nguyện với `models/donation.py`, `schemas/donation.py`, `routers/donations.py` và hàm `load_campaigns_page(..., exclude_draft=True)` phục vụ `list_portal_campaigns` trong `routers/portal.py`. | Khởi tạo phiên bản |
-| Thay đổi #2 | — | Thiết kế tách biệt dữ liệu `donation_campaigns`/`donations` khỏi bảng công nợ và tích hợp bộ sinh số chứng từ `DocumentCounter` (`counter_code="DONATION"`, `prefix="QT"`). | Khởi tạo phiên bản |
+| Module Quỹ tự nguyện | Chưa có thiết kế mô hình, schema và API Backend quản lý quỹ | Khởi tạo `models/donation.py`, `schemas/donation.py`, `routers/donations.py` và `load_campaigns_page` cho `portal.py` | Khởi tạo phiên bản |
+| Tách biệt dữ liệu & `DocumentCounter` | Chưa có thiết kế tách bảng quỹ và bộ sinh mã `QT...` | Cô lập `donation_campaigns`/`donations` khỏi công nợ và dùng `DocumentCounter` (`prefix="QT"`) | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nhật ký kiểm toán | Qua rà soát xử lý ngoại lệ và kiểm thử tích hợp Backend, phát hiện hàm `create_donation` chưa bắt `IntegrityError` quanh thao tác `flush()`, ghi `AuditLog` và hoàn tất giao dịch CSDL (`BUG_BE_US_41_DONATION_CONFLICT_04`). | Bổ sung khối `try/except IntegrityError` bao quanh thao tác `flush()`, `_write_audit_log` và hoàn tất giao dịch trong `routers/donations.py` để hoàn tác an toàn và trả về `409 CONFLICT` khi phát sinh xung đột dữ liệu. | `BUG_BE_US_41_DONATION_CONFLICT_04` |
-| Phạm vi kiểm thử | — | Bổ sung kịch bản kiểm thử xung đột đồng thời tương ứng trong `test_us40_41_donations.py`. | Đồng bộ theo phiên bản |
+| `IntegrityError` tại `create_donation` | Chưa bắt `IntegrityError` quanh `flush()`, `_write_audit_log` và commit | Bổ sung `try/except IntegrityError` trả `409 CONFLICT` trong `routers/donations.py` | `BUG_BE_US_41_DONATION_CONFLICT_04` |
+| Kiểm thử xung đột | Chưa có kịch bản kiểm thử xung đột tạo phiếu thu | Bổ sung kiểm thử trong `test_us40_41_donations.py` | `BUG_BE_US_41_DONATION_CONFLICT_04` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Thiết kế Backend cần được rà soát đối chiếu với đặc tả tính năng và hợp đồng API trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Backend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
-| Bảo mật | — | Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `DONATIONS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`. | Đồng bộ theo phiên bản |
+| Chốt thiết kế cuối Sprint 3 | Chưa xác nhận đối chiếu cuối kỳ | Chốt tài liệu khớp `DONATIONS.md`, `docs/openapi.yaml`, `database/01_schema.sql`, `WL-026`, `test_us40_41_donations.py` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Phân quyền dùng chung `_STAFF_ROLES = ("ADMIN", "ACCOUNTANT", "TREASURER")` cho mọi endpoint, giữ trạng thái `DRAFT`, chưa có kiểm tra kênh `BANK_TRANSFER`, `HOUSEHOLD_INACTIVE`, `end_date`, `Idempotency-Key`, chưa có PDF `/donations/{id}/receipt` và `/portal/donations*`, liên kết dead link `API_CONTRACT.md`. | Chuyển phân quyền chi tiết theo từng endpoint SSOT (chặn `ADMIN`, lọc `ACTIVE` cho `TREASURER`, giới hạn hủy cho riêng `ACCOUNTANT`, giới hạn `ACCOUNTANT` thu `BANK_TRANSFER`), bỏ trạng thái `DRAFT`, bổ sung xuất PDF `/donations/{id}/receipt` & `/portal/donations*`, `print_count`, `Idempotency-Key` và cập nhật sơ đồ lớp/CSDL đồng bộ `database/01_schema.sql`. | Đồng bộ theo phiên bản |
+| RBAC theo endpoint | Dùng chung `_STAFF_ROLES = ("ADMIN", "ACCOUNTANT", "TREASURER")` | Tách quyền theo endpoint: chặn `ADMIN`, lọc `ACTIVE` cho `TREASURER`, hủy riêng `ACCOUNTANT` | Đồng bộ SSOT |
+| Kênh thu `ACCOUNTANT` | Chưa kiểm tra kênh `BANK_TRANSFER` | Ràng buộc `ACCOUNTANT` chỉ thu `BANK_TRANSFER`; gửi `CASH` trả `403` | Đồng bộ SSOT |
+| Trạng thái `DRAFT → ACTIVE` | Giữ trạng thái `DRAFT` không có trên DB | Đã gỡ `DRAFT`; chỉ dùng `ACTIVE` \| `CLOSED` | `database/01_schema.sql` |
+| `HOUSEHOLD_INACTIVE` & `end_date` | Thiếu kiểm tra hộ `INACTIVE` và ngày hết hạn đợt | Chặn hộ `INACTIVE` và đợt quá `end_date` trong `create_donation` | Đồng bộ SSOT |
+| `Idempotency-Key` | Thiếu xử lý replay idempotency | Bổ sung `Idempotency-Key` (`200` replay, `409 IDEMPOTENCY_KEY_REUSED`) | Đồng bộ SSOT |
+| PDF `/donations/{id}/receipt` & `print_count` | Chưa thiết kế xuất PDF và bộ đếm in | Bổ sung endpoint PDF nhân sự và khóa dòng tăng `print_count` | Đồng bộ SSOT |
+| `/portal/donations` & `/receipt` | Chưa thiết kế endpoint lịch sử và PDF trên Portal | Bổ sung 2 endpoint Portal riêng hộ (`403` + `ACCESS_DENIED` khi IDOR) | Đồng bộ SSOT |
+| Liên kết `API_CONTRACT.md` | Còn dead link `API_CONTRACT.md` | Đã gỡ dead link `API_CONTRACT.md` | Đồng bộ SSOT |

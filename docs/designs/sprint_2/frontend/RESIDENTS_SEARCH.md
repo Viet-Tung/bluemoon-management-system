@@ -59,6 +59,26 @@ flowchart LR
 - `ApiClient.previewImportExcel(file)` $\rightarrow$ `POST /api/v1/import/excel/preview`; `ApiClient.importExcel(file)` $\rightarrow$ `POST /api/v1/import/excel` (`multipart/form-data`).
 - `ApiClient.globalSearch(q, 10)` $\rightarrow$ `GET /api/v1/search` (gọi sau `300ms` debounce).
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-04.1` | `ExcelImportModal` (Bước 1), `ApiClient.previewImportExcel` | Tải `.xlsx` (`<= 10 MB`) gọi `POST /import/excel/preview`, hiện `valid_rows`/`error_rows` và bảng lỗi chi tiết |
+| `AC-04.2` | `ExcelImportModal` (Bước 2), `ApiClient.importExcel` | Khóa nút xác nhận khi có lỗi; hiện chi tiết lỗi dòng/cột khi gặp `422 IMPORT_FAILED` |
+| `AC-04.3` | `ExcelImportModal` (Bước 2), `ImportResult` | Hiển thị `households_created`, `residents_created` và danh sách `created_accounts` |
+| `AC-04.4` | `ExcelImportModal` | Thông báo lỗi kết nối và cho phép thao tác lại khi transaction backend rollback |
+| `AC-05.1` | `ResidentsPage` (Modal `Thêm nhân khẩu mới`), `createResident` | Chỉ `BQT` truy cập; có trường bắt buộc `permanent_address`, kiểm tra hộ `ACTIVE` và Chủ hộ |
+| `AC-05.2` | `ResidentsPage` (Modal thêm/sửa), `createResident`, `updateResident` | Hiển thị thông báo lỗi `DUPLICATE_CCCD` kèm Mã căn hộ đối chiếu từ backend |
+| `AC-05.3` | `ResidentsPage` (Modal thêm/sửa) | Cho phép bỏ trống `cccd` đối với trẻ nhỏ khi nhập `no_cccd_reason` |
+| `AC-06.1` | `ResidentsPage` (Modal `Cập nhật nhân khẩu`), `updateResident` | Cho phép `BQT` cập nhật thông tin kể cả Chủ hộ |
+| `AC-06.2` | `ResidentsPage` (Modal xác nhận xóa mềm), `deleteResident` | Hiển thị lỗi khi backend từ chối xóa Chủ hộ (`CANNOT_DELETE_HEAD`) |
+| `AC-06.3` | `ResidentsPage` (lọc `include_deleted`), `deleteResident` | Xóa mềm qua `deleteResident(residentId, reason)`, hỗ trợ `BQT` bật `include_deleted` tra cứu |
+| `AC-23.1` | `Header` (Omnibox), `ApiClient.globalSearch` | Gõ từ khóa không dấu tiếng Việt, debounce `300ms` gọi `GET /api/v1/search` |
+| `AC-23.2` | `Header` (Omnibox), `ApiClient.globalSearch` | Dùng debounce `300ms` và hiển thị trạng thái đang tìm, đáp ứng `<= 1s` |
+| `AC-23.3` | `Header` (Omnibox) | Hiển thị đúng chuỗi `"Không tìm thấy kết quả"` khi danh sách kết quả rỗng |
+| `AC-23.4` | `Header` (Omnibox), `SearchEntityType` (`FEE_TYPE`) | Hiển thị badge phân loại `Khoản thu` và điều hướng `/fee-catalog` |
+| `AC-23.5` | `Header` (Omnibox), `RoleRoute(['BQT'])` | `ACCOUNTANT` chỉ thấy `Căn hộ`, `Hộ`, `Khoản thu` (không có `Nhân khẩu`, không điều hướng `/residents`, tuân `NFR-011`) |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -67,25 +87,31 @@ flowchart LR
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân trang | Giao diện phác thảo cục bộ ban đầu (`ResidentsPage.tsx`) sử dụng lời gọi hàm chưa chuẩn `getResidents()` thay vì endpoint phân trang nhân khẩu theo hộ gia đình. | Xây dựng màn hình hai cột `ResidentsPage.tsx` (`/residents`) và modal tái sử dụng `ExcelImportModal.tsx` thay thế giao diện phác thảo cục bộ ban đầu. | Khởi tạo phiên bản |
-| Thay đổi #2 | — | Tích hợp thanh tìm kiếm toàn cục Omnibox trên `Header.tsx` kết nối `ApiClient.globalSearch` với debounce `300ms` và modal xem nhanh cho vai trò `TREASURER`. | Khởi tạo phiên bản |
+| `ResidentsPage.tsx` & `ExcelImportModal.tsx` | Bản phác thảo dùng hàm chưa chuẩn `getResidents()` | Xây dựng màn hình 2 cột `/residents` và modal import Excel tái sử dụng | Khởi tạo phiên bản |
+| Omnibox trên `Header.tsx` | Chưa có thanh tìm kiếm tổng hợp | Tích hợp `ApiClient.globalSearch` (debounce `300ms`) và xem nhanh `TREASURER` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua kiểm thử giao diện phát hiện 3 vấn đề: `Header` truyền nguyên chuỗi tiêu đề kèm tiền tố nhãn vào query `?q=` khi điều hướng (`BUG_FE_US_23_OMNIBOX_PREFIX_01`), Omnibox vẫn hoạt động khi `must_change_password = true` (`BUG_FE_US_29_OMNIBOX_PW_LOCK_02`), và `ResidenceStatus` thiếu giá trị `DA_QUA_DOI` (`BUG_FE_US_05_DA_QUA_DOI_03`). | Bổ sung hàm `extractSearchKeyword` trong `Header.tsx` để loại bỏ tiền tố nhãn trước khi điều hướng `?q=`, đồng thời bổ sung điều kiện `!user?.must_change_password` cho `canSearch`. | `BUG_FE_US_23_OMNIBOX_PREFIX_01`, `BUG_FE_US_29_OMNIBOX_PW_LOCK_02`, `BUG_FE_US_05_DA_QUA_DOI_03` |
-| Thay đổi #2 | — | Thêm giá trị `DA_QUA_DOI` vào `ResidenceStatus` trong `types/index.ts`, cùng bộ lọc và badge hiển thị trên `ResidentsPage.tsx`. | Đồng bộ theo phiên bản |
+| `extractSearchKeyword` | `Header` truyền nguyên tiền tố nhãn vào `?q=` | Bóc tiền tố nhãn trước khi điều hướng `?q=` | `BUG_FE_US_23_OMNIBOX_PREFIX_01` |
+| Khóa Omnibox `canSearch` | Vẫn tìm được khi `must_change_password = true` | Bổ sung điều kiện `!user?.must_change_password` | `BUG_FE_US_29_OMNIBOX_PW_LOCK_02` |
+| `ResidenceStatus.DA_QUA_DOI` | Thiếu giá trị `DA_QUA_DOI` trong `types/index.ts` | Bổ sung `DA_QUA_DOI` kèm bộ lọc và badge trên `ResidentsPage.tsx` | `BUG_FE_US_05_DA_QUA_DOI_03` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | `ResidentsPage` chưa hiển thị tab/modal ghi nhận biến động cư trú và modal xem nhanh Omnibox của `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả không có `household_id`. | Trong giai đoạn Sprint 3, mở rộng `ResidentsPage.tsx` với modal biến động cư trú và ẩn nút thao tác trên dòng đã xóa mềm, đồng thời siết điều kiện `canOpenCashierFromPreview` theo `household_id` trên `Header.tsx`. | Đồng bộ theo phiên bản |
-| Hợp đồng OpenAPI | — | Cập nhật rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
+| Modal biến động cư trú | Chưa có trên `ResidentsPage.tsx` | Bổ sung Sprint 3, ẩn nút thao tác trên dòng đã xóa mềm | Đồng bộ theo phiên bản |
+| `canOpenCashierFromPreview` | Hiện nút quầy thu cả khi thiếu `household_id` | Siết điều kiện theo `household_id` trên `Header.tsx` | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu `RESIDENTS_SEARCH.md` (`v1.3`), BE, `docs/openapi.yaml` và kiểm thử | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Thiết kế Frontend `v1.2` cho `ADMIN` và `ACCOUNTANT` truy cập `/residents`, `ExcelImportModal` mới chỉ import 1 bước, thiếu trường `permanent_address`/`no_cccd_reason`/`created_accounts`, thanh Omnibox mở cả cho `ADMIN`/`TREASURER` và thiếu `FEE_TYPE`, còn chứa tên biến state nội bộ và thuật ngữ `Hộ gia đình`. | Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): đặt `RoleRoute(['BQT'])` cho `/residents`, nâng cấp `ExcelImportModal` sang quy trình 2 bước (`previewImportExcel` $\rightarrow$ `importExcel` hiển thị `created_accounts`), bổ sung `permanent_address` & `no_cccd_reason`, thu hẹp Omnibox về `BQT` & `ACCOUNTANT` có thêm `FEE_TYPE` và ẩn PII cho `ACCOUNTANT` (`NFR-011`), hiển thị `"Không tìm thấy kết quả"`, chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code. | `CR-FE-01`, `NFR-011` |
+| RBAC `/residents` | Cho `ADMIN` và `ACCOUNTANT` truy cập `/residents` | Đặt `RoleRoute(['BQT'])` chỉ cho `BQT` | `CR-FE-01`, `NFR-011` |
+| `ExcelImportModal` 2 bước | Chỉ import 1 bước | Nâng cấp `previewImportExcel` → `importExcel`, hiện `created_accounts` | `CR-FE-01` |
+| `permanent_address` & `no_cccd_reason` | Thiếu hai trường trên form nhân khẩu | Bổ sung hai trường trong modal thêm/sửa nhân khẩu | `CR-FE-01` |
+| Omnibox RBAC & `FEE_TYPE` | Mở cho `ADMIN`/`TREASURER`, thiếu `FEE_TYPE` | Thu hẹp `BQT`/`ACCOUNTANT`, thêm `FEE_TYPE`, ẩn PII với `ACCOUNTANT` | `CR-FE-01`, `NFR-011` |
+| Trạng thái rỗng & thuật ngữ | Còn biến state nội bộ và `Hộ gia đình` | Hiển thị `"Không tìm thấy kết quả"`, chuẩn hóa `Hộ` và Design-Before-Code | `CR-FE-01` |

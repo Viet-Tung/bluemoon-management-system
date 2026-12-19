@@ -86,4 +86,11 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Hợp đồng OpenAPI | Tài liệu Đặc tả cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung đặc tả cho Sprint 4. | Khởi tạo đặc tả cho `US-42` (`GET /api/v1/reports/donation-settlements`) đồng bộ với [openapi.yaml](../../openapi.yaml), [Nhóm_18_Epic_User_story.md](../../Nhóm_18_Epic_User_story.md), [Plan.pdf](../../Plan.pdf) và [01_schema.sql](../../../database/01_schema.sql). | `US-42` |
+| Phạm vi `US-42` | Chưa có | Bổ sung đặc tả phạm vi `US-42` và tiêu chí `AC-42.1` tổng hợp đợt vận động quỹ tự nguyện. | `US-42`, `AC-42.1`, [Plan.pdf](../../Plan.pdf) |
+| Tổng hợp phiếu `VALID` | Chưa có | Chỉ tính `donations.status = 'VALID'` cho `total_collected`, `valid_voucher_count`, `contributing_households`. | `AC-42.1`, `D-02`, `D-05` |
+| Phân quyền RBAC | Chưa có | Mở cho `ACCOUNTANT`, `BQT`; chặn `ADMIN`, `TREASURER`, `RESIDENT` bằng `403 FORBIDDEN`. | `Ma trận R16/R17` |
+| `GET /api/v1/reports/donation-settlements` | Chưa có | Đặc tả query `format` (`json`/`xlsx`/`pdf`), `campaign_id`, `from`, `to` và `DonationSettlementReport`. | [openapi.yaml](../../openapi.yaml), `AC-42.1` |
+| Xuất biểu mẫu Phường | Chưa có | Xuất `.xlsx`/`.pdf` tiếng Việt có dấu dùng chung nguồn dữ liệu với kết quả JSON. | `AC-42.1`, `AC-26.1`, `D-02` |
+| Use Case `UC-42` & sơ đồ | Chưa có | Bổ sung luồng chính, ngoại lệ (`400`, `404`, `403`) và sơ đồ hoạt động quyết toán quỹ. | `US-42` |
+| Dữ liệu & giao diện | Chưa có | Liệt kê `donation_campaigns`, `donations` và màn hình Quyết toán Quỹ tự nguyện. | [01_schema.sql](../../../database/01_schema.sql), `US-42` |
+| Tiêu chuẩn hoàn thành | Chưa có | Định nghĩa kiểm thử unit/integration PostgreSQL 15+ cho `AC-42.1` và `Ma trận R16/R17`. | `AC-42.1`, `Ma trận R16/R17` |

@@ -167,33 +167,47 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Chưa có API quản lý nhân khẩu (`US-05`, `US-06`), import Excel hàng loạt (`US-04`) và tìm kiếm đa thực thể (`US-23`). | Thiết lập router `residents.py` và `schemas/resident.py` đáp ứng các thao tác tạo, cập nhật, xem chi tiết, lọc danh sách và xóa mềm nhân khẩu theo hộ gia đình. | `US-05`, `US-06`, `US-04`, `US-23` |
-| Nghiệp vụ hộ / cư dân | — | Triển khai `import_data.py` và `services/import_service.py` cho phép nạp dữ liệu căn hộ, hộ gia đình, cư dân và nhân khẩu từ tệp `.xlsx` theo giao dịch ACID. | Khởi tạo phiên bản |
-| Thay đổi #3 | — | Khởi tạo router `search.py` cung cấp tìm kiếm toàn cục Omnibox (`GET /api/v1/search`) trên 4 nhóm thực thể `HOUSEHOLD`, `APARTMENT`, `RESIDENT`, `VEHICLE`. | Khởi tạo phiên bản |
+| `residents.py` & `schemas/resident.py` | Chưa có | Thiết lập CRUD, lọc và xóa mềm nhân khẩu | `US-05`, `US-06` |
+| `import_data.py` & `import_service.py` | Chưa có | Triển khai nạp `.xlsx` (căn hộ, hộ, nhân khẩu) theo giao dịch ACID | `US-04` |
+| `search.py` | Chưa có | Khởi tạo `GET /api/v1/search` trên 4 thực thể (`HOUSEHOLD`, `APARTMENT`, `RESIDENT`, `VEHICLE`) | `US-23` |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua kiểm thử tích hợp phát hiện 5 vấn đề: `create_resident` chưa lọc `residence_status IN ('THUONG_TRU', 'TAM_VANG')` khi kiểm tra Chủ hộ (`BUG_BE_US_05_HEAD_STATUS_FILTER_01`); `update_resident` ép kiểm tra `>= 14` tuổi mọi lúc ngay cả khi không sửa ngày sinh/CCCD (`BUG_BE_US_05_PATCH_AGE14_LOCK_02`); `delete_resident` chưa nhận tham số `reason` (`BUG_BE_US_06_DELETE_REASON_03`); `search.py` chưa chuẩn hóa dấu `'-'`/`. '` trên biển số (`BUG_BE_US_23_PLATE_SEARCH_04`); và các router truyền IP thô chưa qua `sanitize_ip_address` (`BUG_BE_US_04_IMPORT_IP_INET_02`). | Bổ sung lọc trạng thái Chủ hộ đang hoạt động khớp với partial index `ux_residents_one_head`, chỉ kiểm tra quy tắc CCCD tuổi `>= 14` khi request có sửa `date_of_birth` hoặc `cccd`. | `BUG_BE_US_05_HEAD_STATUS_FILTER_01`, `BUG_BE_US_05_PATCH_AGE14_LOCK_02`, `BUG_BE_US_06_DELETE_REASON_03`, `BUG_BE_US_23_PLATE_SEARCH_04`, `BUG_BE_US_04_IMPORT_IP_INET_02` |
-| Thay đổi #2 | — | Hỗ trợ tham số query `reason` tùy chọn khi xóa logic nhân khẩu, chuẩn hóa bỏ `' '`, `'-'`, `'.'` trên biển số ở `global_search`, áp dụng `sanitize_ip_address` đồng bộ và bổ sung bộ test kiểm chứng cho `US-04`/`US-05`. | `US-04`, `US-05` |
+| Kiểm tra Chủ hộ khi tạo | Chưa lọc `residence_status IN ('THUONG_TRU', 'TAM_VANG')` | Bổ sung lọc trạng thái hoạt động khớp `ux_residents_one_head` | `BUG_BE_US_05_HEAD_STATUS_FILTER_01` |
+| Kiểm tra tuổi `>= 14` khi sửa | Ép kiểm tra ngay cả khi không sửa ngày sinh/CCCD | Chỉ kiểm tra khi request có sửa `date_of_birth` hoặc `cccd` | `BUG_BE_US_05_PATCH_AGE14_LOCK_02` |
+| `DELETE /residents/{id}` `reason` | Chưa nhận tham số `reason` | Bổ sung query `reason` tùy chọn khi xóa logic | `BUG_BE_US_06_DELETE_REASON_03` |
+| Chuẩn hóa biển số `global_search` | Chưa bỏ dấu `'-'`, `'.'` | Bỏ `' '`, `'-'`, `'.'` khi tìm biển số | `BUG_BE_US_23_PLATE_SEARCH_04` |
+| Ghi nhận IP `AuditLog` | Truyền IP thô chưa chuẩn hóa | Áp dụng `sanitize_ip_address` đồng bộ và bổ sung test `US-04`/`US-05` | `BUG_BE_US_04_IMPORT_IP_INET_02` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Chưa có màn hình quản lý nhân khẩu kết nối API thực tế; trong quá trình tích hợp giao diện phát hiện thanh tìm kiếm `Header` giữ nguyên tiền tố tiêu đề khi điều hướng (`BUG_FE_US_23_OMNIBOX_PREFIX_01`), chưa chặn tìm kiếm khi `must_change_password = true` (`BUG_FE_US_29_OMNIBOX_PW_LOCK_02`) và `ResidenceStatus` thiếu `DA_QUA_DOI` (`BUG_FE_US_05_DA_QUA_DOI_03`). | Xây dựng `ResidentsPage.tsx`, `ExcelImportModal.tsx` và tích hợp thanh tìm kiếm Omnibox trên `Header.tsx`. | `BUG_FE_US_23_OMNIBOX_PREFIX_01`, `BUG_FE_US_29_OMNIBOX_PW_LOCK_02`, `BUG_FE_US_05_DA_QUA_DOI_03` |
-| Hợp đồng OpenAPI | — | Bổ sung cơ chế bóc tiền tố tiêu đề khi điều hướng `?q=`, khóa Omnibox theo cờ đổi mật khẩu lần đầu, bổ sung trạng thái `DA_QUA_DOI` và đồng bộ các tham số lọc/xóa vào `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
+| `ResidentsPage.tsx` & `ExcelImportModal.tsx` | Chưa có màn hình kết nối API thực tế | Xây dựng màn hình nhân khẩu, modal import và Omnibox trên `Header.tsx` | `US-04`, `US-05`, `US-06`, `US-23` |
+| Tiền tố tiêu đề `?q=` | Giữ nguyên tiền tố nhãn khi điều hướng | Bóc tiền tố tiêu đề trước khi truyền `?q=` | `BUG_FE_US_23_OMNIBOX_PREFIX_01` |
+| Khóa Omnibox đổi mật khẩu | Chưa chặn khi `must_change_password = true` | Khóa Omnibox khi chưa đổi mật khẩu lần đầu | `BUG_FE_US_29_OMNIBOX_PW_LOCK_02` |
+| `ResidenceStatus.DA_QUA_DOI` | Thiếu giá trị `DA_QUA_DOI` | Bổ sung `DA_QUA_DOI` và đồng bộ tham số lọc/xóa vào `docs/openapi.yaml` | `BUG_FE_US_05_DA_QUA_DOI_03` |
 
 ### v1.3
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Màn hình `ResidentsPage` chưa có chức năng ghi nhận và xem lịch sử biến động cư trú (`US-07`/`US-11`); hộp thoại xem nhanh Omnibox cho `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả căn hộ/cư dân không gắn `household_id`. | Trong giai đoạn Sprint 3, mở rộng `ResidentsPage.tsx` với chức năng biến động cư trú, chỉ hiển thị thao tác biến động trên nhân khẩu chưa xóa mềm và siết điều kiện mở quầy thu ngân theo `household_id` trong `Header.tsx`. | `US-07`, `US-11` |
-| Hợp đồng OpenAPI | — | Cập nhật rà soát đặc tả cuối Sprint, đối chiếu đồng bộ với `docs/openapi.yaml`, lược đồ CSDL và toàn bộ `89` ca kiểm thử tích hợp. | Đồng bộ theo phiên bản |
+| Biến động cư trú trên `ResidentsPage.tsx` | Chưa có thao tác ghi nhận/xem biến động | Mở rộng Sprint 3, chỉ bật cho nhân khẩu chưa xóa mềm | `US-07`, `US-11` |
+| Nút chuyển quầy thu Omnibox | Hiện cả khi kết quả không có `household_id` | Siết điều kiện mở quầy thu theo `household_id` trong `Header.tsx` | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu `docs/openapi.yaml`, lược đồ CSDL và `89` ca kiểm thử | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Tham chiếu tài liệu | Đặc tả `v1.3` gán quyền nhân khẩu/import cho `ADMIN` và cho `ACCOUNTANT` xem danh sách/chi tiết nhân khẩu chứa CCCD, thiếu bước xem trước `POST /import/excel/preview` (`AC-04.1`), thiếu `permanent_address`/`no_cccd_reason`/`HOUSEHOLD_INACTIVE`/`created_accounts`, mở `GET /search` cho `ADMIN`/`TREASURER` mà thiếu `FEE_TYPE` (`AC-23.4`) và chưa giới hạn PII của `ACCOUNTANT` (`AC-23.5`/`NFR-011`), đồng thời còn tham chiếu `API_CONTRACT.md`, từ cấm (`hộ gia đình`, `thành viên`) và số liệu/tên tệp kiểm thử code-first. | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): chuyển toàn bộ thẩm quyền nhân khẩu/import sang **`BQT`** và gỡ quyền `ACCOUNTANT` khỏi nhân khẩu chi tiết (`NFR-011`), bổ sung luồng Import 2 bước (`POST /import/excel/preview` + `ImportResult` kèm `created_accounts` + rollback khi gián đoạn `AC-04.4`), bổ sung `permanent_address`, `no_cccd_reason`, `HOUSEHOLD_INACTIVE`, `arrival_event`, `DUPLICATE_CCCD` kèm Mã căn hộ, cập nhật Omnibox `GET /search` đúng `BQT`/`ACCOUNTANT` có thêm `FEE_TYPE`, tìm không dấu tiếng Việt và khóa PII cho `ACCOUNTANT`, chuẩn hóa thuật ngữ `Hộ`/`Nhân khẩu`/`Mã căn hộ`, dẫn chiếu `TD-02` tại [TECHNICAL_DEBT.md](../../TECHNICAL_DEBT.md) và gỡ `API_CONTRACT.md`. | `AC-04.1`, `AC-23.4`, `AC-23.5`, `NFR-011`, `CR-DB-01` |
+| RBAC nhân khẩu & import | Gán cho `ADMIN` và cho `ACCOUNTANT` xem CCCD | Chuyển về **`BQT`**; gỡ quyền `ACCOUNTANT` trên nhân khẩu chi tiết | `CR-BE-01`, `CR-FE-01`, `NFR-011` |
+| `POST /import/excel/preview` | Chưa có bước xem trước trước khi nhập | Bổ sung bước xem trước `ImportPreviewResult` và rollback khi gián đoạn | `AC-04.1`, `AC-04.4`, `CR-BE-01` |
+| `ImportResult.created_accounts` | Thiếu danh sách tài khoản Cư dân khởi tạo | Bổ sung `created_accounts` | `AC-04.3`, `CR-DB-01` |
+| `permanent_address` & `no_cccd_reason` | Thiếu trong đặc tả nhân khẩu | Bổ sung hai trường và quy tắc miễn CCCD trẻ nhỏ | `AC-05.1`, `AC-05.3`, `D-08` |
+| `HOUSEHOLD_INACTIVE` & `arrival_event` | Thiếu mã lỗi và trường sự kiện đến | Bổ sung `HOUSEHOLD_INACTIVE`, `arrival_event` và `DUPLICATE_CCCD` kèm Mã căn hộ | `AC-05.1`, `AC-05.2` |
+| `GET /search` RBAC & `FEE_TYPE` | Mở cho `ADMIN`/`TREASURER`, thiếu `FEE_TYPE` | Thu hẹp về `BQT`/`ACCOUNTANT`, thêm `FEE_TYPE` và tìm không dấu | `AC-23.1`, `AC-23.4`, `CR-BE-01` |
+| Giới hạn PII `ACCOUNTANT` | Chưa khóa tra cứu CCCD/`RESIDENT` | Loại trừ `RESIDENT`/CCCD khỏi kết quả tìm kiếm của `ACCOUNTANT` | `AC-23.5`, `NFR-011` |
+| `TD-02` & `API_CONTRACT.md` | Còn liên kết `API_CONTRACT.md`, chưa dẫn `TD-02` | Dẫn chiếu `TD-02` (`TECHNICAL_DEBT.md`), gỡ `API_CONTRACT.md` | `CR-BE-01`, `CR-FE-01` |
+| Thuật ngữ & văn phong | Còn `hộ gia đình`, `thành viên` và số liệu code/test | Chuẩn hóa `Hộ`/`Nhân khẩu`/`Mã căn hộ` và văn phong Spec-First | `CR-BE-01`, `CR-FE-01` |

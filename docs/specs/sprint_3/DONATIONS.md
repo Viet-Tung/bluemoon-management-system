@@ -120,26 +120,35 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Bảo mật | Chưa có đặc tả chính thức cho phân hệ quản lý đợt vận động và phiếu thu đóng góp tự nguyện; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API. | Thiết lập đặc tả ban đầu cho cụm Quỹ Đóng góp Tự nguyện (`US-40`, `US-41`), quy định tách biệt dữ liệu quyên góp khỏi hóa đơn công nợ bắt buộc và áp dụng cách ly bảo mật cho cư dân (`WL-026`). | `US-40`, `US-41` |
-| Bề mặt API | — | Định nghĩa các thành phần triển khai chính gồm `models/donation.py`, `schemas/donation.py`, `routers/donations.py`, endpoint `/portal/donation-campaigns`, màn hình `DonationsPage.tsx` và tab `campaigns` trên `PortalPage.tsx`. | Khởi tạo phiên bản |
+| Cụm `US-40`, `US-41` | Chưa có đặc tả chính thức cho đợt vận động và phiếu thu đóng góp | Khởi tạo đặc tả tách biệt quỹ tự nguyện khỏi công nợ bắt buộc | `US-40`, `US-41` |
+| Cách ly bảo mật `WL-026` | Chưa quy định bảo mật dữ liệu đóng góp giữa các hộ | Áp dụng cách ly bảo mật dữ liệu cho cư dân trên Portal | `WL-026` |
+| Thành phần triển khai | Chỉ có bản phác thảo chưa nối API | Gồm `models/donation.py`, `schemas/donation.py`, `routers/donations.py`, `DonationsPage.tsx`, `PortalPage.tsx` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua rà soát thiết kế và kiểm thử tích hợp Backend, phát hiện `create_donation` chưa bắt ngoại lệ `IntegrityError` quanh thao tác lưu và hoàn tất giao dịch CSDL, đồng thời docstring hàm `generate_next_document_no` ghi sai tiền tố mẫu `'QD'` thay cho `'QT'` (`BUG_BE_US_41_DONATION_CONFLICT_04`). | Bổ sung xử lý `try/except IntegrityError` trả về `409 CONFLICT` trong `routers/donations.py` để bảo vệ toàn vẹn giao dịch khi ghi nhận phiếu thu và nhật ký kiểm toán dưới tranh chấp đồng thời. | `BUG_BE_US_41_DONATION_CONFLICT_04` |
-| Phạm vi kiểm thử | — | Hiệu chỉnh docstring tiền tố mẫu thành `'QT00000001'` trong `models/payment.py` cho đúng chuẩn bộ sinh mã `DocumentCounter`, đồng thời bổ sung kịch bản kiểm thử xung đột trong `test_us40_41_donations.py`. | Đồng bộ theo phiên bản |
+| `IntegrityError` tại `create_donation` | Chưa bắt `IntegrityError` quanh lưu phiếu và commit | Bổ sung `try/except IntegrityError` trả `409 CONFLICT` trong `routers/donations.py` | `BUG_BE_US_41_DONATION_CONFLICT_04` |
+| Docstring `generate_next_document_no` | Ghi sai tiền tố mẫu `'QD'` trong `models/payment.py` | Sửa thành `'QT00000001'` khớp `DocumentCounter` | `BUG_BE_US_41_DONATION_CONFLICT_04` |
+| Kiểm thử xung đột | Chưa có kịch bản kiểm thử xung đột tạo phiếu thu | Bổ sung test trong `test_us40_41_donations.py` | `BUG_BE_US_41_DONATION_CONFLICT_04` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Đặc tả cần được rà soát đối chiếu nhất quán giữa `DonationsPage.tsx`, `PortalPage.tsx`, `donations.py`, `portal.py` và làm rõ ranh giới phạm vi Sprint 3 trước khi nghiệm thu. | chốt phiên bản tài liệu Đặc tả cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3, tách bạch rõ báo cáo quyết toán phường (`US-42`) thuộc phạm vi Sprint 4. | `US-42` |
-| Bảo mật | — | Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-40`, `US-41`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`. | `US-40`, `US-41` |
+| Ranh giới `US-42` | Chưa tách rõ ranh giới báo cáo quyết toán phường | Chốt phạm vi Sprint 3; ghi nhận `US-42` thuộc Sprint 4 | `US-42` |
+| Đối chiếu `openapi.yaml` & `01_schema.sql` | Chưa xác nhận đồng bộ cuối kỳ | Xác nhận khớp `US-40`, `US-41`, `docs/openapi.yaml`, `database/01_schema.sql`, `WL-026`, `test_us40_41_donations.py` | `US-40`, `US-41` |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Cấp quyền `ADMIN` trên toàn cụm quỹ và cho `TREASURER` hủy phiếu hoặc thấy cả đợt `CLOSED`, giữ trạng thái `DRAFT` không tồn tại trên DB, chưa ràng buộc kênh `BANK_TRANSFER` cho `ACCOUNTANT`, `HOUSEHOLD_INACTIVE`, `Idempotency-Key`, hết hạn `end_date` và chưa đặc tả `GET /donations/{id}/receipt`, `GET /portal/donations`, `GET /portal/donations/{id}/receipt`. | Chuẩn hóa RBAC 5 vai trò theo `Ma trận R15/R16/R17`: chặn `ADMIN` (`403`), `BQT` chỉ xem đợt vận động, `ACCOUNTANT` tạo/đóng đợt và hủy phiếu (chỉ nhập đóng góp `BANK_TRANSFER`), `TREASURER` chỉ thấy đợt `ACTIVE`, tạo đóng góp tại quầy và bị chặn hủy phiếu (`AC-41.5`). | `AC-41.5` |
-| Idempotency | — | Bỏ trạng thái `DRAFT` (chỉ dùng `ACTIVE` \| `CLOSED`), bổ sung `GET /donations/{id}/receipt`, `GET /portal/donations`, `GET /portal/donations/{id}/receipt` (`AC-41.2`, `AC-41.3`, `AC-41.6`), `Idempotency-Key`, kiểm tra hộ `ACTIVE`, `end_date` và dọn nội dung code-first/thuật ngữ cũ. | `AC-41.2`, `AC-41.3`, `AC-41.6` |
+| RBAC `ADMIN` & `BQT` | Cấp quyền `ADMIN` trên toàn cụm quỹ | Chặn `ADMIN` (`403`); `BQT` chỉ xem đợt vận động | Đồng bộ SSOT |
+| RBAC `ACCOUNTANT` | Chưa ràng buộc kênh thu `BANK_TRANSFER` | `ACCOUNTANT` tạo/đóng/hủy phiếu và chỉ nhập `BANK_TRANSFER` (`CASH` trả `403`) | Đồng bộ SSOT |
+| RBAC `TREASURER` | Cho `TREASURER` hủy phiếu và xem đợt `CLOSED` | `TREASURER` chỉ thấy đợt `ACTIVE`, bị chặn hủy phiếu (`403`) | `AC-41.5` |
+| Trạng thái `DRAFT → ACTIVE` | Giữ trạng thái `DRAFT` không tồn tại trên DB | Đã gỡ `DRAFT`; chỉ dùng `ACTIVE` \| `CLOSED` | `database/01_schema.sql` |
+| `GET /donations/{id}/receipt` | Chưa đặc tả xuất PDF phiếu thu cho nhân sự | Bổ sung `GET /donations/{id}/receipt` (tăng `print_count`, `BẢN SAO`) | `AC-41.2` |
+| `GET /portal/donations` & `/receipt` | Chưa đặc tả lịch sử và tải PDF phiếu chính chủ | Bổ sung 2 endpoint Portal riêng hộ (`403` + log nếu khác hộ) | `AC-41.3`, `AC-41.6` |
+| `Idempotency-Key` | Chưa yêu cầu khóa chống gửi trùng | Bổ sung `Idempotency-Key` và `409 IDEMPOTENCY_KEY_REUSED` | Đồng bộ SSOT |
+| Kiểm tra `ACTIVE` & `end_date` | Thiếu ràng buộc `HOUSEHOLD_INACTIVE` và hết hạn `end_date` | Chặn hộ `INACTIVE` và đợt đã quá `end_date` | `AC-40.2` |
+| Nội dung code-first & thuật ngữ cũ | Chứa chi tiết code-first và thuật ngữ cũ | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |

@@ -192,6 +192,21 @@ erDiagram
 - **`apartment_occupancies`**: lịch sử cư trú với `EXCLUDE USING gist (... daterange(start_date, end_date, '[)'))` và `ux_occupancy_household_current`.
 - **Các bảng liên đới đóng khi kết thúc hộ**: `residents`, `users`, `vehicles`, `utility_subscriptions`, `fee_exemptions`, `profile_change_requests`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-01` / `AC-01.1` | `Apartment`, `Household`, `ApartmentOccupancy`, `Resident`, `User`, `ApartmentsRouter.create_apartment`, `HouseholdsRouter.create_household` | Tách biệt căn hộ/hộ, tạo `POST /api/v1/apartments` kèm `address` và `POST /api/v1/households` tự sinh tài khoản `RESIDENT` (`must_change_password = True`), trả `HouseholdCreated` |
+| `US-01` / `AC-01.2` | `ApartmentsRouter.create_apartment`, `ApartmentsRouter.update_apartment`, `Apartment` | Bắt `IntegrityError` trả `409 DUPLICATE_APARTMENT_CODE`; chặn vô hiệu hóa căn hộ đang có occupancy mở (`409 APARTMENT_OCCUPIED`) |
+| `US-01` / `AC-01.3` | `ApartmentCreate`, `HouseholdCreate`, `HouseholdsRouter.create_household` | Kiểm tra trường bắt buộc (`address`, `permanent_address`, `cccd`/`no_cccd_reason`), trạng thái `ACTIVE`, occupancy trống (`409 APARTMENT_OCCUPIED`) và trùng `cccd` (`409 DUPLICATE_CCCD`) |
+| `US-02` / `AC-02.1` | `HouseholdsRouter.update_household`, `HouseholdUpdate`, `AuditLog` | `PATCH /api/v1/households/{id}` cập nhật `contact_phone`, `contact_email`, `note` và ghi `AuditLog (UPDATE_HOUSEHOLD)` |
+| `US-02` / `AC-02.2` | `HouseholdsRouter.change_household_head`, `HouseholdChangeHead`, `Resident`, `User`, `AuditLog` | `PUT /api/v1/households/{id}/head` kiểm tra hộ `ACTIVE` và `>= 2` nhân khẩu hợp lệ (`409 INVALID_HEAD_CANDIDATE`), bỏ chặn nợ, áp dụng `member_relationship_updates`, cập nhật đại diện `User` và ghi `AuditLog (CHANGE_HEAD)` |
+| `US-02` / `AC-02.3` | `HouseholdsRouter.transfer_household`, `close_household_dependencies`, `HouseholdTransferRequest`, `AuditLog` | `POST /api/v1/households/{id}/transfer` đóng đồng bộ hộ cũ (`residents`, `users`, `vehicles`, `utility_subscriptions`, `temporary_residences`/`temporary_absences`, `fee_exemptions` `REVOKED`, `profile_change_requests` `REJECTED`) và tạo hộ mới trong 1 transaction ACID |
+| `US-02` / `AC-02.4` | `HouseholdsRouter.transfer_household`, `get_household_mandatory_debt`, `get_household_credit_balance` | Chặn chuyển nhượng `409 DEBT_NOT_SETTLED` nếu công nợ phí bắt buộc `> 0` hoặc `credit_balance > 0` |
+| `US-03` / `AC-03.1` | `HouseholdsRouter.deactivate_household`, `close_household_dependencies`, `HouseholdDeactivate`, `AuditLog` | `POST /api/v1/households/{id}/deactivate` chuyển `INACTIVE`, đóng occupancy và các thực thể liên đới, chặn `409 ALREADY_INACTIVE`, ghi `AuditLog (DEACTIVATE_HOUSEHOLD)` |
+| `US-03` / `AC-03.2` | `HouseholdsRouter.deactivate_household`, `get_household_mandatory_debt`, `get_household_credit_balance` | Trả `409 DEBT_CONFIRMATION_REQUIRED` kèm công nợ và `credit_balance` trong `details` khi thiếu cờ xác nhận |
+| `US-03` / `AC-03.3` | `HouseholdsRouter.deactivate_household`, `HouseholdDeactivate` | Cho phép chuyển `INACTIVE` khi `confirm_with_debt = true` / `confirm_with_balance = true` và giữ nguyên lịch sử công nợ |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -200,10 +215,22 @@ erDiagram
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Thiết kế ban đầu cho căn hộ và hộ gia đình theo quyền `ADMIN`, `apartments` chưa có `address`, `PUT /head` kiểm tra `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` có sẵn, `deactivate` chặn cứng nợ. | Áp dụng GIST `[)` cho chuyển nhượng cùng ngày, chuẩn hóa truy vấn `Role` không gán cứng ID và kiểm tra công nợ đúng trạng thái `invoices`. | Khởi tạo phiên bản |
+| RBAC mặc định | Thiết kế ban đầu gán quyền thao tác cho `ADMIN` | Khởi tạo theo mô hình quyền `ADMIN` | `CR-DB-01` |
+| Ràng buộc GIST | Chưa có ràng buộc chống chồng lấn cùng ngày | Dùng khoảng nửa mở `[)` cho chuyển nhượng cùng ngày | `US-02` |
+| Truy vấn `Role` | Gán cứng ID vai trò trong logic | Chuẩn hóa truy vấn `Role` theo mã vai trò | `CR-BE-01` |
+| Tính công nợ | Kiểm tra chưa sát trạng thái `invoices` | Chuẩn hóa kiểm tra công nợ theo trạng thái `invoices` | `CR-BE-01` |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Thiết kế theo `ADMIN`, thiếu `apartments.address`, `change_household_head` còn chặn nợ, `transfer` 2 bước, `deactivate` dùng `DEBT_NOT_SETTLED` và chưa đóng `utility_subscriptions`. | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền ghi cho **`BQT`** (`ACCOUNTANT` chỉ xem), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu` (`T-03`, `T-05`), bổ sung `address`, bỏ `DEBT_NOT_SETTLED` ở `PUT /head` (kiểm `effective_date`, hạ/nâng `is_head` đúng `ux_residents_one_head`, hỗ trợ `member_relationship_updates`), `close_household_dependencies` với `actor_id` (chốt `FeeExemption` `REVOKED` hợp `CHECK`, `ProfileChangeRequest` `REJECTED` đủ `reviewed_by`, đóng `utility_subscriptions`), bổ sung mô tả `list`/`get`/`update_household`/`get_household_credit`, chuyển `transfer_household` sang nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate_household` dùng `confirm_with_debt` / `confirm_with_balance` (`DEBT_CONFIRMATION_REQUIRED`) và mở `GET /credit` cho `BQT`. | `CR-DB-01`, `CR-BE-01` |
+| RBAC | Phân quyền thao tác ghi cho `ADMIN` | `BQT` ghi; `ACCOUNTANT` chỉ xem `/apartments*`, `/households*` | `CR-DB-01`, `CR-BE-01` |
+| `GET /credit` | Chưa mở quyền xem cho `BQT` | Mở `GET /api/v1/households/{id}/credit` cho `BQT`, `ACCOUNTANT`, `TREASURER` | `CR-BE-01` |
+| Thuật ngữ | Chưa đồng bộ tên gọi thực thể cư trú | Chuẩn hóa `Hộ`, `Nhân khẩu` theo SSOT | `T-03`, `T-05` |
+| `apartments.address` | `Apartment` thiếu trường `address` | Bổ sung cột `address` (`Text`, `NOT NULL`) | `CR-DB-01`, `CR-BE-01` |
+| `change_household_head` | Chặn `DEBT_NOT_SETTLED` khi đổi chủ hộ | Bỏ `DEBT_NOT_SETTLED`; kiểm `effective_date` và áp `member_relationship_updates` | `CR-BE-01` |
+| `ux_residents_one_head` | Chưa nêu thứ tự hạ/nâng `is_head` | Hạ `old_head.is_head = False` + `flush()` trước khi nâng `new_head` | `CR-DB-01`, `CR-BE-01` |
+| `close_household_dependencies` | Chưa có `actor_id`, chưa đóng `utility_subscriptions` | Thêm `actor_id`; đóng `utility_subscriptions`, `FeeExemption` (`REVOKED`), `ProfileChangeRequest` (`REJECTED`) | `CR-DB-01`, `CR-BE-01` |
+| `transfer_household` | Nhận `new_household_id` có sẵn (2 bước) | Chuyển sang nguyên tử 1 bước tạo hộ mới, trả `HouseholdCreated` | `CR-BE-01` |
+| `deactivate_household` | Chặn cứng bằng `DEBT_NOT_SETTLED` | Dùng `DEBT_CONFIRMATION_REQUIRED` kèm `confirm_with_debt` và `confirm_with_balance` | `CR-BE-01` |
+| Tài liệu handler | Thiếu mô tả `list`/`get`/`update_household`/`get_household_credit` | Bổ sung mô tả đầy đủ các handler trên `HouseholdsRouter` | `CR-BE-01` |

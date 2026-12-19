@@ -245,6 +245,21 @@ erDiagram
 - **`utility_readings`**: Gắn `billing_month`, cột sinh `consumption`, hỗ trợ `unit_price` hoặc `tier_breakdown`, khóa duy nhất `(household_id, fee_type_id, billing_month)`.
 - **`utility_subscriptions` & `utility_bills`**: Lưu gói cước Internet cố định và hóa đơn thu hộ độc lập với kỳ thu bắt buộc (`invoices`). Truyền `created_by` khi tạo gói nếu có tài khoản thao tác. PostgreSQL tự cập nhật `updated_at` trên cả hai bảng. Khi lập hóa đơn, trigger chụp `package_name` từ gói hoặc `consumption` và `tier_breakdown` từ chỉ số. Khi trả `UtilityBill`, đọc ba trường này trực tiếp từ hóa đơn để giữ thông tin tại thời điểm lập.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-36.1` | `VehiclesRouter.create_vehicle`, `list_vehicles`, `Vehicle` | `BQT` đăng ký `MOTORBIKE`/`CAR` cho Hộ `ACTIVE`, kiểm tra trùng biển số (`DUPLICATE_PLATE`) |
+| `AC-36.2` | `VehiclesRouter.unregister_vehicle`, `Vehicle`, `AuditLog` | Chuyển `status = 'INACTIVE'`, kiểm tra `unregistered_date >= registered_date`, chặn lặp (`ALREADY_INACTIVE`) |
+| `AC-36.3` | `Vehicle.plate_number`, `VehiclesRouter.create_vehicle`, `CHECK` ràng buộc | Cho phép để trống `plate_number` khi `vehicle_type == 'BICYCLE'` |
+| `AC-36.4` | `Vehicle` (`ux_vehicles_plate_active`), `VehiclesRouter.create_vehicle`, `update_vehicle` | Từ chối `409 DUPLICATE_PLATE` khi biển số chuẩn hóa trùng xe `ACTIVE` |
+| `AC-37.1` | `Vehicle` (`status = 'ACTIVE'`), `VehiclesRouter.list_vehicles` | Cung cấp danh sách xe `ACTIVE` theo `vehicle_type` cho động cơ kỳ thu `PER_VEHICLE` |
+| `AC-37.2` | `Vehicle` (`vehicle_type`, `status`) | Dữ liệu đầu vào tách biệt theo loại xe để động cơ kỳ thu nhân đơn giá (`1` xe máy + `1` ô tô) |
+| `AC-38.1` | `UtilitiesRouter.create_utility_reading`, `update_utility_reading`, `UtilityReading` | Kiểm tra `METERED` (`INVALID_FEE_TYPE_METHOD`), biểu giá (`TARIFF_NOT_CONFIGURED`), trùng tháng (`DUPLICATE_READING`), chặn sửa khi đã thu (`UTILITY_BILL_ALREADY_PAID`) |
+| `AC-38.2` | `UtilitiesRouter.create_utility_reading`, `update_utility_reading` | Từ chối `400 VALIDATION_ERROR` khi `current_index < previous_index` |
+| `AC-38.3` | `UtilityReading` (`unit_price`, `tier_breakdown`), `UtilitiesRouter` | Tính thành tiền đồng giá hoặc bậc thang từ `FeeRate.tier_rates`, snapshot `tier_breakdown` |
+| `AC-38.4` | `UtilitiesRouter.create_subscription`, `deactivate_subscription`, `generate_utility_bills`, `list_utility_bills`, `get_utility_bill` | Quản lý gói cước cố định và sinh hóa đơn thu hộ riêng (`UtilityBill`), tách khỏi `billing_periods`/`invoices` (`AC-39.1`, `D-14`) |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -253,25 +268,33 @@ erDiagram
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Chưa có thiết kế Backend cho quản lý xe và chỉ số tiện ích. | Thiết kế mô hình `Vehicle`, schema `vehicles` và `VehiclesRouter` (`routers/vehicles.py`) cho nghiệp vụ đăng ký, cập nhật và hủy đăng ký phương tiện. | Khởi tạo phiên bản |
-| Bề mặt API | — | Thiết kế phần tổng hợp tính phí gửi xe và mô hình/endpoint `UtilityReading` (`UtilityReadingsEndpoints` trong `routers/billing.py`) phục vụ ghi nhận và chỉnh sửa chỉ số công tơ điện nước. | Khởi tạo phiên bản |
+| `Vehicle` & `VehiclesRouter` | Chưa có thiết kế Backend phương tiện | Thiết kế `Vehicle`, schema và `routers/vehicles.py` | Khởi tạo phiên bản |
+| `UtilityReading` & phí gửi xe | Chưa có thiết kế chỉ số điện nước và phí xe | Thiết kế `UtilityReadingsEndpoints` trong `routers/billing.py` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua kiểm thử tích hợp phát hiện lỗi chuẩn hóa biển số mới bỏ khoảng trắng dẫn tới trùng biến thể biển số khác dấu `'-'`/`. '` (`BUG_BE_US_36_PLATE_NORM_02`), sai thuộc tính `UtilityReading.apartment_code` trỏ tới `self.apartment`, thiếu kiểm tra `METERED`/`PER_INDEX` khi tạo reading và chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán (`BUG_BE_US_38_UTILITY_GUARD_03`), kèm thiếu `sanitize_ip_address`. | Bổ sung `_canonical_plate` và `_sql_canonical_plate` chuẩn hóa bỏ `' '`, `'-'`, `'.'`, đồng thời chuẩn hóa `sanitize_ip_address` khi ghi `AuditLog`. | `BUG_BE_US_36_PLATE_NORM_02`, `BUG_BE_US_38_UTILITY_GUARD_03` |
-| Xuất báo cáo | — | Sửa thuộc tính `UtilityReading.apartment_code` truy xuất qua `household.occupancies`, cập nhật `billing_period_id` nullable trên ORM, bổ sung kiểm tra `METERED`/`PER_INDEX` khi tạo và chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật chỉ số. | Đồng bộ theo phiên bản |
+| `_canonical_plate` / `_sql_canonical_plate` | Chỉ bỏ khoảng trắng, sót `'-'` và `'.'` | Chuẩn hóa bỏ `' '`, `'-'`, `'.'` khi kiểm tra trùng và tìm kiếm | `BUG_BE_US_36_PLATE_NORM_02` |
+| `UtilityReading.apartment_code` | Trỏ nhầm `self.apartment` | Truy xuất qua `household.occupancies` | `BUG_BE_US_38_UTILITY_GUARD_03` |
+| `billing_period_id` & kiểm tra `METERED` | Thiếu kiểm tra `METERED`/`PER_INDEX` | Cập nhật `billing_period_id` nullable và kiểm tra phương thức | `BUG_BE_US_38_UTILITY_GUARD_03` |
+| Chặn sửa chỉ số đã thu | Chưa chặn sửa khi đã thanh toán | Chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật chỉ số | `BUG_BE_US_38_UTILITY_GUARD_03` |
+| Ghi nhận IP `AuditLog` | Truyền IP thô chưa chuẩn hóa | Chuẩn hóa gọi `sanitize_ip_address` | Đồng bộ theo phiên bản |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Hợp đồng OpenAPI | Hợp đồng OpenAPI `GET /vehicles` chưa khai báo bộ lọc `plate_number` và `vehicle_type`. | Bổ sung các tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml` khớp với thiết kế `VehiclesRouter`. | Đồng bộ theo phiên bản |
-| Phạm vi kiểm thử | — | Rà soát cập nhật tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), lược đồ CSDL (`vehicles`, `utility_readings`) và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
+| Tham số lọc `GET /vehicles` | Thiếu `plate_number` và `vehicle_type` | Bổ sung vào `docs/openapi.yaml` khớp `VehiclesRouter` | `docs/openapi.yaml` |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu `VEHICLES_UTILITIES.md` (`v1.3`), CSDL và kiểm thử | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Thiết kế Backend `v1.2` gán quyền phương tiện/chỉ số cho `ADMIN`, bắt buộc biển số cho mọi loại xe, gắn `utility_readings` với `billing_period_id` trong `routers/billing.py`, chặn sửa chỉ số bằng `PERIOD_CLOSED`/`PERIOD_HAS_PAYMENTS`, thiếu `tier_breakdown`, thiếu toàn bộ `utility_subscriptions` và `utility_bills`, còn tham chiếu `docs/API_CONTRACT.md` và hàm helper nội bộ. | Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền **`BQT`** quản lý xe (`ACCOUNTANT` chỉ xem) và **`ACCOUNTANT`** quản lý tiện ích (`BQT` chỉ xem, `TREASURER` xem `utility_bills`), cho phép `BICYCLE` không biển số, tách cụm thu hộ ra `routers/utilities.py` theo `billing_month` hỗ trợ bậc thang `tier_breakdown`, bổ sung `UtilitySubscription` và `UtilityBill` (`409 UTILITY_BILL_ALREADY_PAID`, `TARIFF_NOT_CONFIGURED`, `INVALID_FEE_TYPE_METHOD`, `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`), và gỡ `API_CONTRACT.md`. | `CR-DB-01`, `CR-BE-01` |
+| RBAC phương tiện & tiện ích | Gán quyền cả hai cụm cho `ADMIN` | `BQT` quản lý xe (`ACCOUNTANT` xem); `ACCOUNTANT` quản lý tiện ích (`BQT` xem, `TREASURER` xem `utility_bills`) | `CR-BE-01` |
+| `BICYCLE.plate_number` | Bắt buộc biển số mọi loại xe | Cho phép `plate_number` null với `BICYCLE` | `CR-DB-01`, `CR-BE-01` |
+| Tách `routers/utilities.py` | Gắn `utility_readings` với `billing_period_id` trong `billing.py` | Tách sang `routers/utilities.py` theo `billing_month` | `CR-DB-01`, `CR-BE-01` |
+| `UtilityReading.tier_breakdown` | Thiếu biểu giá bậc thang | Bổ sung `tier_breakdown` (`JSONB`) và mã lỗi `TARIFF_NOT_CONFIGURED`/`INVALID_FEE_TYPE_METHOD` | `CR-DB-01`, `CR-BE-01` |
+| `UtilitySubscription` & `UtilityBill` | Thiếu toàn bộ gói cước và hóa đơn thu hộ | Bổ sung hai model, endpoint và mã lỗi `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`, `UTILITY_BILL_ALREADY_PAID` | `CR-DB-01`, `CR-BE-01` |
+| `API_CONTRACT.md` & `classDiagram` | Còn `docs/API_CONTRACT.md` và helper nội bộ | Đã gỡ khỏi tài liệu | `CR-BE-01` |

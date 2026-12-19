@@ -199,6 +199,28 @@ erDiagram
 - **`payments`** & **`payment_allocations`**: Lưu chứng từ thu và bảng chi tiết phân bổ trên từng `invoice_item_id`; bảo toàn vĩnh viễn khi hủy (`status = 'CANCELLED'`).
 - **`household_credit_ledger`**: Gắn khóa `payment_id` cho bút toán `OVERPAYMENT` / `REVERSAL`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-18` / `AC-18.1` | `CashierRouter.cashier_search` (`GET /api/v1/cashier/search`) | Trả tối đa `20` hộ khớp mã/chủ hộ, ưu tiên `ACTIVE` |
+| `US-18` / `AC-18.2` | `CashierRouter.cashier_search`, `CreditAllocationService.compute_item_credit_breakdowns` | Kèm `total_debt`, `credit_balance`, `unpaid_items`, `unpaid_utility_bills` |
+| `US-19` / `AC-19.1` | `CashierRouter.create_payment` (`POST /api/v1/payments`), `Payment` | Chuyển `PAID`, lưu `paid_at`, `method`, `collected_by` |
+| `US-19` / `AC-19.2` | `CashierRouter.create_payment`, `PaymentAllocation` | Chế độ `MANUAL` kiểm tra nợ từng khoản và tổng phân bổ |
+| `US-19` / `AC-19.3` | `PaymentCreate`, `CashierRouter.create_payment` | Chặn `amount <= 0` với `400 VALIDATION_ERROR` |
+| `US-19` / `AC-19.4` | `CashierRouter.cashier_search`, `CashierRouter.create_payment` | Một lệnh tìm hộ và một giao dịch thu tiền ACID |
+| `US-19` / `AC-19.5` | `PaymentCreate.confirm_overpayment`, `CashierRouter.create_payment`, `household_credit_ledger` | Chặn `409 OVERPAYMENT_CONFIRMATION_REQUIRED` khi chưa xác nhận; ghi `OVERPAYMENT` |
+| `US-19` / `AC-19.6` | `CashierRouter.create_payment`, `CreditAllocationService.compute_item_credit_breakdowns` | Phân bổ `AUTO` FIFO theo kỳ cũ trước |
+| `US-19` / `AC-19.7` | `CashierRouter.create_payment` | `ACCOUNTANT` ghi `BANK_TRANSFER` kèm `note` bắt buộc |
+| `US-19` / `AC-19.8` | `CashierRouter.create_payment` | `ACCOUNTANT` gửi `CASH` trả `403 FORBIDDEN` |
+| `US-20` / `AC-20.1` | `DocumentCounter.generate_next_document_no`, `ReceiptPdfService.render_payment_receipt_pdf` | Sinh mã `BL00000001`, xuất PDF `DOC-02` kèm tiền bằng chữ |
+| `US-20` / `AC-20.2` | `CashierRouter.get_payment_receipt`, `get_portal_payment_receipt`, `ReceiptPdfService` | Khóa dòng tăng `print_count`, đóng dấu `BẢN SAO` từ lần 2, chặn `409 PAYMENT_CANCELLED` |
+| `US-21` / `AC-21.1` | `DebtReportService.build_debt_report`, `export_debt_report_xlsx`, `export_debt_report_pdf` | Lọc kỳ/khoản/trạng thái, xuất JSON/XLSX/PDF |
+| `US-21` / `AC-21.2` | `DebtReportService.build_debt_report` | Tính `due_date`, `days_overdue`, `is_overdue`, trạng thái `OVERDUE` |
+| `US-22` / `AC-22.1` | `CashierRouter.cancel_payment` (`POST /api/v1/payments/{id}/cancel`) | Giữ chứng từ, chặn `CREDIT_ALREADY_APPLIED`, ghi `REVERSAL` và `AuditLog (CANCEL_RECEIPT)` |
+| `US-22` / `AC-22.2` | `CashierRouter` (`require_roles("ACCOUNTANT")`) | Chặn `TREASURER`, `BQT`, `ADMIN` bằng `403 FORBIDDEN` |
+| `US-22` / `AC-22.3` | `PaymentCancel`, `CashierRouter.cancel_payment` | Bắt buộc `cancel_reason`, trống trả `400 VALIDATION_ERROR` |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -207,34 +229,44 @@ erDiagram
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Chưa có thiết kế Backend cho hệ thống quầy thu ngân, sinh số biên lai PDF và báo cáo công nợ. | Thiết lập thiết kế Backend ban đầu cho cụm Thu ngân, Biên lai Điện tử và Công nợ với `models/payment.py`, `routers/cashier.py`, `routers/reports.py`, `services/debt_report.py` và `services/receipt_pdf.py`. | Khởi tạo phiên bản |
-| Xuất báo cáo | — | Định nghĩa cấu trúc dữ liệu trên `document_counters`, `payments`, `payment_allocations` và `household_credit_ledger`, cùng các luồng nghiệp vụ thu tiền, kết xuất PDF biểu mẫu `DOC-02` và báo cáo nợ đa định dạng. | `DOC-02` |
+| Kiến trúc Backend thu ngân | Chưa có thiết kế BE thu ngân và công nợ | Gồm `models/payment.py`, `routers/cashier.py`, `routers/reports.py`, `debt_report.py`, `receipt_pdf.py` | Khởi tạo phiên bản |
+| Dữ liệu & biểu mẫu `DOC-02` | Chưa định nghĩa bảng giao dịch và luồng xuất PDF/báo cáo | Định nghĩa `document_counters`, `payments`, `payment_allocations`, `household_credit_ledger` và PDF `DOC-02` | `DOC-02` |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Idempotency | Qua rà soát thiết kế giao dịch và kiểm thử tích hợp Backend, phát hiện 4 nhóm khiếm khuyết (`BUG_BE_US_19_CREDIT_FIFO_01`..`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`): bỏ sót `Invoice.credit_applied` trong công nợ từng dòng, dùng `with_for_update()` trên truy vấn có outer join, thiếu chốt bảo vệ âm sổ dư có khi hủy biên lai và tái kiểm tra idempotency sau khóa dòng, chưa chuẩn hóa múi giờ lọc ngày, kết thúc giao dịch `print_count` trước khi dựng PDF và đặt sai cột nhãn `SPAN` trong ReportLab. | Bổ sung `services/credit_allocation.py` (`compute_item_credit_breakdowns`) làm nguồn tính toán chung công nợ sau khấu trừ `credit_applied` cho quầy thu, thanh toán và báo cáo nợ. | `BUG_BE_US_19_CREDIT_FIFO_01`, `BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04` |
-| Idempotency | — | Chuẩn hóa cơ chế `Idempotency-Key` (`8..100` ký tự) với kiểm tra kép trước và sau khi khóa dòng `.with_for_update(of=InvoiceItem)`, tách luồng gạch nợ `AUTO`/`MANUAL` và tránh lỗi khóa outer join trên PostgreSQL. | Đồng bộ theo phiên bản |
-| Thay đổi #3 | — | Bổ sung kiểm tra `CREDIT_ALREADY_APPLIED` khi hủy biên lai và áp dụng `_VN_TZ` (`+07:00`) trong `list_payments` để lọc ngày chính xác. | Đồng bộ theo phiên bản |
-| Thay đổi #4 | — | Giữ khóa dòng `FOR UPDATE` xuyên suốt lúc dựng PDF (`render_payment_receipt_pdf(..., print_count_override=...)`), mở `expose_headers` trên `main.py` và đặt nhãn tổng cộng tại cột `0` của vùng `SPAN` trên biểu mẫu ReportLab. | Đồng bộ theo phiên bản |
+| `services/credit_allocation.py` | Bỏ sót `Invoice.credit_applied` trong công nợ từng dòng | Bổ sung `compute_item_credit_breakdowns` dùng chung cho quầy thu, thanh toán và báo cáo nợ | `BUG_BE_US_19_CREDIT_FIFO_01` |
+| `Idempotency-Key` | Thiếu tái kiểm tra idempotency sau khi khóa dòng | Kiểm tra kép trước/sau `.with_for_update(of=InvoiceItem)` với khóa `8..100` ký tự | `BUG_BE_US_19_CREDIT_FIFO_01` |
+| Khóa dòng `with_for_update` | Dùng `with_for_update()` trên truy vấn có outer join | Tách khóa `.with_for_update(of=InvoiceItem)` tránh lỗi outer join PostgreSQL | `BUG_BE_US_19_CREDIT_FIFO_01` |
+| `CREDIT_ALREADY_APPLIED` | Thiếu chốt bảo vệ âm sổ dư có khi hủy biên lai | Bổ sung kiểm tra `CREDIT_ALREADY_APPLIED` trước khi hoàn tác credit | `BUG_BE_US_19_CREDIT_FIFO_01` |
+| Múi giờ `_VN_TZ` (`+07:00`) | Chưa chuẩn hóa múi giờ lọc ngày trong `list_payments` | Áp dụng `_VN_TZ` (`+07:00`) cho bộ lọc ngày giao dịch | Đồng bộ phiên bản |
+| Khóa dòng khi dựng PDF | Kết thúc giao dịch `print_count` trước khi dựng PDF | Giữ `FOR UPDATE` qua `render_payment_receipt_pdf(..., print_count_override=...)` | `BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04` |
+| `expose_headers` & `SPAN` | Chưa mở header đếm in; đặt sai cột nhãn `SPAN` ReportLab | Mở `expose_headers` trên `main.py` và đặt nhãn tổng cộng tại cột `0` vùng `SPAN` | `BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Qua rà soát mã nguồn và tài liệu mô hình, phát hiện docstring hàm `generate_next_document_no` ghi sai tiền tố ví dụ `'QD00000001'` thay cho `'QT00000001'`. | Hiệu chỉnh docstring hàm `generate_next_document_no` trong `models/payment.py` sang tiền tố ví dụ `'QT00000001'` để thống nhất với cấu hình bộ sinh mã `DONATION` của `DocumentCounter`. | Đồng bộ theo phiên bản |
+| Docstring `generate_next_document_no` | Ghi sai tiền tố ví dụ `'QD00000001'` | Sửa thành `'QT00000001'` khớp cấu hình bộ đếm `DONATION` | Đồng bộ phiên bản |
 
 ### v1.3
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Thiết kế Backend cần được rà soát về giao dịch ACID, khóa dòng PostgreSQL và hợp đồng API trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Backend cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
-| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `CASHIER_RECEIPTS_DEBTS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`). | Đồng bộ theo phiên bản |
+| Rà soát giao dịch ACID & khóa dòng | Chưa chốt tài liệu cho giai đoạn nghiệm thu cuối kỳ | Chốt thiết kế Backend cho nghiệm thu cuối Sprint 3 | Nghiệm thu cuối Sprint 3 |
+| Đối chiếu `openapi.yaml` & kiểm thử | Chưa xác nhận đồng bộ cuối kỳ với hợp đồng và bộ test | Xác nhận khớp `CASHIER_RECEIPTS_DEBTS.md`, `docs/openapi.yaml`, `database/01_schema.sql`, bộ test tích hợp | Đồng bộ phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Phân quyền cụm chưa chặn `ADMIN`, chưa giới hạn kênh `BANK_TRANSFER` cho `ACCOUNTANT`, chưa tách quyền `BQT` trên `/reports/debt` và `/households/{id}/credit`, thiếu kiểm tra `confirm_overpayment`, `PAYMENT_CANCELLED`, bộ lọc `fee_type_id`/`overdue_only`/`status` trên `DebtReportService`, trả `404` cho IDOR Portal và dẫn dead link `API_CONTRACT.md`. | Bổ sung phân quyền SoD chuẩn từng router (`ADMIN` $\rightarrow$ `403`, `ACCOUNTANT` chỉ `BANK_TRANSFER` và giữ quyền `cancel_payment`, `BQT` xem Số dư có & `/reports/debt`), xử lý `409 OVERPAYMENT_CONFIRMATION_REQUIRED`, `409 PAYMENT_CANCELLED`, `403 FORBIDDEN` + `AuditLog` cho IDOR Portal (`AC-33.2`). | `AC-33.2` |
-| Tham chiếu tài liệu | — | Cập nhật `DebtReportService` hỗ trợ lọc `fee_type_id`, `overdue_only`, `status` và tính `due_date`, `days_overdue`, `is_overdue`, gắn thông tin thu hộ tách biệt trong `cashier_search`, gỡ dead link `API_CONTRACT.md`. | Đồng bộ theo phiên bản |
+| RBAC `ADMIN` | Chưa chặn `ADMIN` trên các router cụm thu ngân | Chặn `ADMIN` (`403 FORBIDDEN`) trên toàn cụm | Đồng bộ SSOT |
+| Kênh thu & hủy `ACCOUNTANT` | Chưa giới hạn `ACCOUNTANT` chỉ nhập `BANK_TRANSFER` | Ràng buộc `ACCOUNTANT` chỉ thu `BANK_TRANSFER` và giữ quyền `cancel_payment` | Đồng bộ SSOT |
+| Quyền `BQT` | Chưa tách quyền `BQT` trên `/reports/debt`, `/households/{id}/credit` | Bổ sung `require_roles("BQT", ...)` trên 2 endpoint tra cứu | Đồng bộ SSOT |
+| `confirm_overpayment` | Thiếu xử lý xác nhận nộp thừa | Bổ sung `409 OVERPAYMENT_CONFIRMATION_REQUIRED` | Đồng bộ SSOT |
+| `PAYMENT_CANCELLED` | Chưa chặn xuất PDF biên lai đã hủy | Trả `409 PAYMENT_CANCELLED` khi biên lai ở trạng thái `CANCELLED` | Đồng bộ SSOT |
+| IDOR Portal | Trả `404` khi cư dân tải biên lai hộ khác | Trả `403 FORBIDDEN` kèm `AuditLog (ACCESS_DENIED)` | `AC-33.2` |
+| `DebtReportService` | Thiếu lọc `fee_type_id`, `overdue_only`, `status` | Bổ sung 3 bộ lọc và tính `due_date`, `days_overdue`, `is_overdue` | Đồng bộ SSOT |
+| `cashier_search` | Chưa đính kèm thông tin thu hộ tách biệt | Đính kèm `total_utility_debt`, `unpaid_utility_bills` tách biệt | Đồng bộ SSOT |
+| Liên kết `API_CONTRACT.md` | Còn dead link `API_CONTRACT.md` | Đã gỡ dead link `API_CONTRACT.md` | Đồng bộ SSOT |

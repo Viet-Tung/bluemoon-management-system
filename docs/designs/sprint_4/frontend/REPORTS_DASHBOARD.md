@@ -63,6 +63,21 @@ flowchart LR
 - Báo cáo công nợ: `GET /api/v1/reports/debt?format=json|xlsx|pdf...` (`BQT`, `ACCOUNTANT`).
 - Thống kê cơ cấu nhân khẩu: `GET /api/v1/reports/demographics?format=json|xlsx|pdf` (`BQT` — không gọi API này khi phiên thuộc `ACCOUNTANT`).
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-24 / AC-24.1` | `ReportsPage` (Tab Báo cáo thu phí & Thống kê kỳ), `api/index.ts` (`getRevenueReport`), `types/index.ts` (`RevenueReport`, `RevenueRow`) | Lọc `from..to`, `group_by`; hiển thị 3 thẻ tổng thu tách biệt (`Phí quản lý dịch vụ`, `Thu hộ tiện ích`, `Quỹ tự nguyện`). |
+| `US-25 / AC-25.1` | `ReportsPage` (Tab Báo cáo thu phí & Thống kê kỳ), `api/index.ts` (`getRevenueReport`) | Lọc `billing_period_id`; hiển thị số hộ nộp đủ, nộp một phần, chưa nộp và tỷ lệ hoàn thành %. |
+| `US-26 / AC-26.1` | `ReportsPage` (3 tab báo cáo), `utils/format.ts` (`triggerBlobDownload`) | Tải tệp `.xlsx`/`.pdf` (`<= 3` giây theo `NFR-005`) cho báo cáo thu phí, công nợ và nhân khẩu. |
+| `US-27 / AC-27.1` | `ReportsPage` (Tab Thống kê nhân khẩu), `Sidebar.tsx`, `api/index.ts` (`getDemographicsReport`), `types/index.ts` (`DemographicsReport`) | Chỉ hiển thị và gọi API khi vai trò là `BQT`; phân bổ giới tính và 4 nhóm tuổi (`0-5`, `6-17`, `18-59`, `60+`). |
+| `US-43 / AC-43.1` | `DashboardPage` (`/dashboard`), `api/index.ts` (`getDashboard`), `types/index.ts` (`Dashboard`) | Bộ lọc `billing_period_id`, 4 thẻ KPI tài chính và biểu đồ `monthly_revenue` (`<= 2` giây). |
+| `US-43 / AC-43.2` | `DashboardPage` (Khu vực Cư trú & Điều hành) | Chỉ hiển thị với `BQT`: `Tổng số hộ`, `Tổng nhân khẩu`, `Đề nghị chỉnh sửa chờ duyệt` và bảng cảnh báo cư trú. |
+| `US-43 / AC-43.3` | `DashboardPage`, `App.tsx` (`RoleRoute(['BQT', 'ACCOUNTANT'])`) | Ẩn khối Cư trú & Điều hành khi phiên hiện tại thuộc `ACCOUNTANT`. |
+| `US-17 / AC-17.1` (tham chiếu) | `ReportsPage` (Tab Báo cáo thu phí & Thống kê kỳ) | Hiển thị tỷ lệ hoàn thành thu % khớp quy ước `AC-17.1`. |
+| `US-09 / AC-09.1` (tham chiếu) | `DashboardPage` (bảng cảnh báo tạm trú/tạm vắng) | Hiển thị tạm trú/tạm vắng sắp hết hạn `<= 15` ngày cho `BQT`. |
+| `US-09 / AC-09.2` (tham chiếu) | `DashboardPage` (bảng cảnh báo tạm trú/tạm vắng) | Hiển thị nhãn đỏ `is_overdue = true` kèm số ngày quá hạn `days_overdue` cho `BQT`. |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -71,4 +86,8 @@ flowchart LR
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Sơ đồ / Kiến trúc | Tài liệu Thiết kế Frontend cụm Báo cáo Điều hành ở dạng khung trống chưa điền nội dung cho Sprint 4. | Thiết lập kiến trúc thành phần, sơ đồ chuyển màn hình, bố cục tách quyền `BQT` vs `ACCOUNTANT` và tích hợp API cho `US-24`, `US-25`, `US-26`, `US-27` và `US-43` đồng bộ với [REPORTS_DASHBOARD.md](../../../specs/sprint_4/REPORTS_DASHBOARD.md) và [openapi.yaml](../../../openapi.yaml). | `US-24`, `US-25`, `US-26`, `US-27`, `US-43` |
+| Kiến trúc thành phần FE | Chưa có | Phân rã `App.tsx`, `Sidebar.tsx`, `DashboardPage.tsx`, `ReportsPage.tsx`, `api/index.ts`, `types/index.ts`, `utils/format.ts`. | `US-24`, `US-25`, `US-26`, `US-27`, `US-43` |
+| Phân quyền giao diện | Chưa có | Khóa `/dashboard`, `/reports` cho `BQT`/`ACCOUNTANT`; điều hướng `ADMIN` về quản trị; chỉ hiện tab nhân khẩu cho `BQT`. | `D-11`, `AC-27.1`, `AC-43.3` |
+| `DashboardPage` (`/dashboard`) | Chưa có | Thiết kế chọn `billing_period_id`, 4 thẻ KPI, biểu đồ `monthly_revenue` và khối cư trú/cảnh báo riêng `BQT`. | `AC-43.1`, `AC-43.2`, `AC-43.3`, `AC-09.1`, `AC-09.2` |
+| `ReportsPage` (`/reports`) | Chưa có | Thiết kế 3 tab Tổng thu (3 luồng) & tiến độ kỳ, Công nợ và Thống kê nhân khẩu kèm Xuất Excel/PDF. | `AC-24.1`, `AC-25.1`, `AC-26.1`, `AC-27.1` |
+| Tích hợp API & trạng thái | Chưa có | Thiết kế state lọc/xuất tệp và gọi `getDashboard`, `getRevenueReport`, `getDebtReport`, `getDemographicsReport`. | [openapi.yaml](../../../openapi.yaml), `NFR-005` |

@@ -151,32 +151,44 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Chưa có phân hệ quản lý phương tiện (`US-36`), tính phí gửi xe (`US-37`) và nhập chỉ số điện nước (`US-38`). | Thiết lập mô hình và router `Vehicle` (`/api/v1/vehicles*`) hỗ trợ đăng ký, cập nhật và hủy đăng ký phương tiện không xóa cứng. | `US-36`, `US-37`, `US-38` |
-| Thay đổi #2 | — | Khởi tạo phần tổng hợp phí gửi xe theo loại phương tiện trong động cơ tính phí và thiết lập mô hình/router `UtilityReading` (`/api/v1/utility-readings*`) cho phép nhập và sửa chỉ số công tơ điện nước kèm cột `consumption`. | Khởi tạo phiên bản |
+| `Vehicle` & `/api/v1/vehicles*` | Chưa có | Thiết lập model và router đăng ký, cập nhật, hủy xe không xóa cứng | `US-36` |
+| Phí gửi xe kỳ thu | Chưa có | Khởi tạo phần tổng hợp phí gửi xe theo loại phương tiện trong kỳ thu | `US-37` |
+| `UtilityReading` & `/utility-readings*` | Chưa có | Thiết lập model/router nhập và sửa chỉ số công tơ kèm cột `consumption` | `US-38` |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua kiểm thử tích hợp phát hiện các lỗi: chuẩn hóa biển số mới bỏ dấu cách chưa bỏ `'-'` và `'.'` gây trùng biến thể biển số (`BUG_BE_US_36_PLATE_NORM_02`), thuộc tính `UtilityReading.apartment_code` tham chiếu nhầm `self.apartment` không tồn tại, thiếu kiểm tra `calc_method` thuộc `METERED`/`PER_INDEX` khi tạo reading, chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán (`BUG_BE_US_38_UTILITY_GUARD_03`), và IP `AuditLog` chưa qua `sanitize_ip_address`. | Bổ sung `_canonical_plate` và `_sql_canonical_plate` chuẩn hóa biển số bỏ `' '`, `'-'`, `'.'` trong kiểm tra trùng và tìm kiếm, đồng thời áp dụng `sanitize_ip_address` khi ghi `AuditLog`. | `BUG_BE_US_36_PLATE_NORM_02`, `BUG_BE_US_38_UTILITY_GUARD_03` |
-| Xuất báo cáo | — | Sửa `UtilityReading.apartment_code` truy xuất qua `household.occupancies`, bổ sung kiểm tra `calc_method in ("METERED", "PER_INDEX")` khi tạo và chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật chỉ số. | Đồng bộ theo phiên bản |
+| `_canonical_plate` / `_sql_canonical_plate` | Chỉ bỏ khoảng trắng, sót `'-'` và `'.'` | Chuẩn hóa bỏ `' '`, `'-'`, `'.'` khi kiểm tra trùng và tìm kiếm | `BUG_BE_US_36_PLATE_NORM_02` |
+| `UtilityReading.apartment_code` | Trỏ nhầm `self.apartment` không tồn tại | Truy xuất qua `household.occupancies` | `BUG_BE_US_38_UTILITY_GUARD_03` |
+| Kiểm tra `calc_method` | Chưa kiểm tra phương thức khoản thu khi tạo reading | Kiểm tra `calc_method in ("METERED", "PER_INDEX")` | `BUG_BE_US_38_UTILITY_GUARD_03` |
+| Chặn sửa chỉ số đã thu | Chưa chặn sửa khi hóa đơn đã có thanh toán | Chặn trả `409 PERIOD_HAS_PAYMENTS` khi cập nhật | `BUG_BE_US_38_UTILITY_GUARD_03` |
+| Ghi nhận IP `AuditLog` | Truyền IP thô chưa chuẩn hóa | Áp dụng `sanitize_ip_address` khi ghi `AuditLog` | Đồng bộ theo phiên bản |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Hợp đồng OpenAPI | Chưa có giao diện Frontend cho quản lý phương tiện và nhập chỉ số công tơ; tài liệu `docs/openapi.yaml` chưa khai báo tham số lọc `plate_number` và `vehicle_type` trên `GET /api/v1/vehicles`. | Cập nhật màn hình `VehiclesPage.tsx` (`/vehicles`) và tab `utilities` trong `BillingPage.tsx` (`/billing`) kết nối đầy đủ API Sprint 2. | Đồng bộ theo phiên bản |
-| Hợp đồng OpenAPI | — | Bổ sung tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
+| `VehiclesPage.tsx` & tab `utilities` | Chưa có giao diện kết nối API Sprint 2 | Xây dựng `/vehicles` và tab `utilities` trong `/billing` | Đồng bộ theo phiên bản |
+| Tham số lọc `GET /api/v1/vehicles` | `docs/openapi.yaml` thiếu `plate_number`, `vehicle_type` | Bổ sung `plate_number` và `vehicle_type` vào `docs/openapi.yaml` | `docs/openapi.yaml` |
 
 ### v1.3
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Khi hủy đăng ký hộ gia đình, các phương tiện đang gắn với hộ có thể làm kẹt biển số `ACTIVE` nếu không đóng phương tiện liên đới. | Đồng bộ quy trình ngừng quản lý hộ (`deactivate_household`) tự động chuyển các `Vehicle` đang `ACTIVE` của hộ sang `INACTIVE` để giải phóng ràng buộc biển số. | Đồng bộ theo phiên bản |
-| Hợp đồng OpenAPI | — | Cập nhật rà soát đặc tả cuối Sprint, đối chiếu đồng bộ với `docs/openapi.yaml`, lược đồ CSDL (`vehicles`, `utility_readings`) và toàn bộ `113` ca kiểm thử tích hợp. | Đồng bộ theo phiên bản |
+| `deactivate_household` | Hủy Hộ có thể làm kẹt biển số xe `ACTIVE` | Tự động chuyển `Vehicle` `ACTIVE` của Hộ sang `INACTIVE` | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu `docs/openapi.yaml`, `vehicles`, `utility_readings` và `113` ca test | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Đặc tả `v1.3` gán quyền phương tiện/tiện ích cho `ADMIN`, bắt buộc biển số cả xe đạp, gắn `utility_readings` vào `billing_period_id` và tính gộp tiền điện/nước vào kỳ thu bắt buộc (`invoices`), thiếu biểu giá bậc thang (`tier_breakdown`), thiếu cụm gói cước Internet (`utility_subscriptions`) và hóa đơn thu hộ riêng (`utility_bills`), còn `API_CONTRACT.md`, từ cấm `hộ gia đình` và số ca test/commit hash. | Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): phân quyền **`BQT`** quản lý xe (`ACCOUNTANT` chỉ xem) và **`ACCOUNTANT`** quản lý tiện ích (`BQT` chỉ xem, chặn `ADMIN`), cho phép đăng ký `BICYCLE` không biển số (`AC-36.3`), chuyển `utility_readings` sang `billing_month` hỗ trợ bậc thang `tier_breakdown` (`AC-38.3`, chặn sửa bằng `UTILITY_BILL_ALREADY_PAID`), bổ sung `/utility-subscriptions` (`AC-38.4`) và `/utility-bills*` tách biệt ngoài kỳ thu phí quản lý (`D-14`), chuẩn hóa thuật ngữ `Hộ` và văn phong Spec-First. | `CR-DB-01`, `CR-BE-01`, `CR-FE-01`, `AC-36.3`, `AC-38.3` |
+| RBAC phương tiện & tiện ích | Gán quyền cả hai phân hệ cho `ADMIN` | **`BQT`** quản lý xe (`ACCOUNTANT` xem); **`ACCOUNTANT`** quản lý tiện ích (`BQT` xem); chặn `ADMIN` | `CR-BE-01`, `CR-FE-01` |
+| `BICYCLE.plate_number` | Bắt buộc biển số cả xe đạp | Cho phép để trống biển số đối với `BICYCLE` | `AC-36.3`, `CR-DB-01` |
+| `utility_readings.billing_month` | Gắn `billing_period_id` và tính gộp vào `invoices` | Chuyển sang `billing_month`, tách khỏi kỳ thu phí quản lý | `CR-DB-01`, `D-14` |
+| `tier_breakdown` | Thiếu hỗ trợ biểu giá bậc thang | Bổ sung snapshot bậc thang `tier_breakdown` (`JSONB`) | `AC-38.3`, `D-15` |
+| `UTILITY_BILL_ALREADY_PAID` | Dùng mã lỗi `PERIOD_HAS_PAYMENTS` | Đổi mã chặn sửa chỉ số đã thu tiền sang `UTILITY_BILL_ALREADY_PAID` | `AC-38.1`, `CR-BE-01` |
+| `/utility-subscriptions` | Thiếu cụm gói cước Internet cố định | Bổ sung đặc tả và API `utility_subscriptions` | `AC-38.4`, `CR-DB-01` |
+| `/utility-bills*` | Thiếu hóa đơn thu hộ riêng biệt | Bổ sung `utility_bills` tách ngoài `billing_periods`/`invoices` | `AC-38.4`, `D-14` |
+| `API_CONTRACT.md` | Còn tham chiếu `API_CONTRACT.md` | Đã gỡ tham chiếu | `CR-BE-01`, `CR-FE-01` |
+| Thuật ngữ & văn phong | Còn `hộ gia đình`, số ca test và commit hash | Chuẩn hóa `Hộ` và văn phong Spec-First | `CR-BE-01`, `CR-FE-01` |

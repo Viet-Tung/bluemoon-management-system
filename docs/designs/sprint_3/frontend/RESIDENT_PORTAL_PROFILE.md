@@ -57,6 +57,18 @@ flowchart LR
 - Cư dân (`/portal`, `RESIDENT`): `GET /api/v1/portal/household`, `POST /api/v1/portal/change-requests/evidence`, `GET /api/v1/portal/change-requests`, `POST /api/v1/portal/change-requests`, `GET /api/v1/portal/donation-campaigns`, `GET /api/v1/portal/donations`.
 - Quản trị xét duyệt (`BQT`): `GET /api/v1/change-requests`, `PUT /api/v1/change-requests/{id}/approve`, `PUT /api/v1/change-requests/{id}/reject`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-33` / `AC-33.1` | `PortalPage.tsx` (tab Hồ sơ hộ), `getPortalHousehold`, `PortalHousehold` | Hiển thị hộ, nhân khẩu, tạm trú, tạm vắng, biến động, phương tiện |
+| `US-33` / `AC-33.2` | `PortalPage.tsx` (quản lý trạng thái lỗi), `App.tsx` (`/portal`) | Hiển thị lỗi khi truy cập trái phép tài nguyên hộ khác |
+| `US-34` / `AC-34.1` | `PortalPage.tsx` (tab Đề nghị chỉnh sửa), `UploadEvidence`, `Create` | Tải tệp minh chứng và gửi đề nghị mới |
+| `US-34` / `AC-34.2` | `ChangeRequestsReviewPage.tsx` (modal xử lý), `approve` | `BQT` duyệt và phản ánh trạng thái `APPROVED` trên Portal |
+| `US-34` / `AC-34.3` | `ChangeRequestsReviewPage.tsx` (modal xử lý), `reject` | Bắt buộc nhập `reject_reason`; hiển thị lý do khi `REJECTED` |
+| `US-34` / `AC-34.4` | `PortalPage.tsx` (modal gửi đề nghị) | Khóa không cho sửa `area_m2`, `apartment_code`, `household_code` |
+| `US-34` / `AC-34.5` | `ChangeRequestsReviewPage.tsx` (modal xử lý) | Hiển thị cảnh báo rõ khi gặp `409 DUPLICATE_CCCD` lúc duyệt |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -65,25 +77,27 @@ flowchart LR
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Chưa có thiết kế giao diện chính thức cho Portal Cư dân và màn hình Xét duyệt hồ sơ; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API. | Thiết lập thiết kế Frontend ban đầu cho cụm Cổng Cư dân và Hồ sơ gồm màn hình `PortalPage.tsx` (3 tab `household`, `requests`, `campaigns` cho `RESIDENT`), màn hình xét duyệt `ChangeRequestsReviewPage.tsx` (cho `ADMIN`), các hàm chuẩn hóa hiển thị tại `utils/format.ts` và cấu hình phân quyền route trong `App.tsx`. | Khởi tạo phiên bản |
+| `PortalPage.tsx` & `ChangeRequestsReviewPage.tsx` | Chỉ có bản phác thảo cục bộ chưa nối API | Khởi tạo Portal 3 tab (`household`, `requests`, `campaigns`), màn xét duyệt (`ADMIN`), `utils/format.ts`, `App.tsx` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện lỗi kiểm tra `CCCD` theo tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, rớt tệp minh chứng đang gõ dở trong `evidenceInput`, thiếu màu badge 4 trạng thái cư trú và thiếu tên loại xe tiếng Việt (`BUG_FE_US_34_PORTAL_EVIDENCE_02`). | Bổ sung điều kiện kiểm tra `(dobChanged \|\| cccdChanged)` trước khi áp dụng quy tắc `CCCD >= 14` tuổi để không chặn nhầm các yêu cầu chỉnh sửa trường thông tin khác. | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
-| Thay đổi #2 | — | Tự động gộp `pendingEvidence` (`evidenceInput.trim()`) vào `finalEvidenceFiles` lúc gửi biểu mẫu để không mất minh chứng đang nhập dở, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`. | Đồng bộ theo phiên bản |
+| Kiểm tra `CCCD >= 14` tuổi | Bắt buộc kiểm `CCCD` ngay cả khi không sửa ngày sinh/CCCD | Chỉ áp dụng khi `(dobChanged \|\| cccdChanged)` | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| `pendingEvidence` (`evidenceInput`) | Rớt minh chứng đang gõ dở khi gửi form | Tự gộp `evidenceInput.trim()` vào `finalEvidenceFiles` | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| Badge & nhãn xe tiếng Việt | Thiếu màu badge 4 trạng thái và nhãn `vehicle_type` | Bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS` | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Thiết kế Frontend cần được rà soát đối chiếu đầy đủ quản lý trạng thái, phân quyền `RESIDENT`/`ADMIN` và ranh giới phạm vi Sprint 3 trước khi nghiệm thu. | chốt phiên bản tài liệu Thiết kế Frontend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
-| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa `PortalPage.tsx` và `ChangeRequestsReviewPage.tsx` với đặc tả `RESIDENT_PORTAL_PROFILE.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
+| Chốt thiết kế cuối Sprint 3 | Chưa xác nhận đồng bộ cuối kỳ | Chốt tài liệu khớp `RESIDENT_PORTAL_PROFILE.md`, thiết kế BE và `docs/openapi.yaml` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Tuyến xét duyệt gắn cho `RoleRoute(['ADMIN'])`, tab hồ sơ chưa hiển thị tạm trú/tạm vắng/biến động cư trú, chưa có upload tệp minh chứng và liệt kê tên biến state React cùng số dòng code-first, dùng cụm `hộ gia đình`/`thành viên`. | Cập nhật `RoleRoute(['BQT'])` cho màn hình xét duyệt, mở rộng giao diện Portal hiển thị đầy đủ tạm trú/tạm vắng/biến động cư trú (`AC-33.1`), bổ sung upload tệp minh chứng (`POST /portal/change-requests/evidence`) và khóa trường tính phí (`AC-34.4`). | `AC-33.1`, `AC-34.4` |
-| Nghiệp vụ hộ / cư dân | — | Chuẩn hóa thuật ngữ SSOT (`hộ`, `nhân khẩu`) và gỡ bỏ tên biến state/số dòng code-first. | Đồng bộ theo phiên bản |
+| `RoleRoute(['BQT'])` | Gắn tuyến xét duyệt cho `RoleRoute(['ADMIN'])` | Chuyển tuyến `/change-requests` sang `RoleRoute(['BQT'])` | Đồng bộ SSOT |
+| Tab Hồ sơ hộ (`PortalPage.tsx`) | Chưa hiển thị tạm trú, tạm vắng, biến động cư trú | Hiển thị đủ tạm trú, tạm vắng, lịch sử biến động | `AC-33.1` |
+| Upload minh chứng & khóa trường phí | Chưa tích hợp upload tệp minh chứng | Bổ sung `POST /portal/change-requests/evidence` và khóa trường tính phí | `AC-34.4` |
+| Biến state & thuật ngữ cũ | Liệt kê biến state React, số dòng, `hộ gia đình`/`thành viên` | Đã gỡ biến state/số dòng code-first và chuẩn hóa `hộ`/`nhân khẩu` | Đồng bộ SSOT |

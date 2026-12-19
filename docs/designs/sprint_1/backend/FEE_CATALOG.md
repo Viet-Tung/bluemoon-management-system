@@ -144,6 +144,19 @@ erDiagram
 - **`fee_types`**: danh mục khoản thu (`code` `UNIQUE` ở CSDL, `name` duy nhất theo `AC-12.2` ở tầng ứng dụng, `is_mandatory`, `is_pass_through`, `provider_id` nullable, `status` `ACTIVE`/`INACTIVE`).
 - **`service_providers`**: nhà cung cấp dịch vụ thu hộ liên kết với `fee_types.provider_id`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-12` / `AC-12.1` | `FeeType` (`is_mandatory`), `FeeTypesRouter` (`list_fee_types`, `create_fee_type`, `get_fee_type`, `update_fee_type`) | Phân biệt khoản bắt buộc và tự nguyện qua `is_mandatory`; phân quyền `ACCOUNTANT` ghi, `BQT` chỉ xem |
+| `US-12` / `AC-12.2` | `FeeTypesRouter.create_fee_type`, `FeeType`, `ServiceProvider`, `FeeTypeCreate` | Kiểm tra trùng `code` (`409 DUPLICATE_FEE_CODE`), trùng `name` (`409 DUPLICATE_FEE_NAME`), `vehicle_type` khi `PER_VEHICLE`, `provider_id` đang `is_active = True` và ghi `AuditLog (CREATE_FEE_TYPE)` |
+| `US-12` / `AC-12.3` | `FeeType` (`is_mandatory`, `is_pass_through`), `FeeTypesRouter.create_fee_type` | Chặn tổ hợp vô lý (`is_mandatory = False` đi kèm `is_pass_through = True`/`METERED`) để tách khỏi kỳ thu bắt buộc |
+| `US-13` / `AC-13.1` | `FeeTypesRouter.update_fee_type`, `FeeTypeUpdate` | Cho phép cập nhật 8 trường của khoản thu `ACTIVE` (chặn `INACTIVE` trả `409 ALREADY_INACTIVE`) và ghi `AuditLog (UPDATE_FEE_TYPE)` |
+| `US-13` / `AC-13.2` | `FeeTypesRouter.update_fee_type`, `FeeTypesRouter` | Chặn đổi `code`/`calc_method` khi đã phát sinh trên `invoice_items` hoặc `utility_bills` (`409 FEE_TYPE_IN_USE`); không tồn tại endpoint xóa cứng |
+| `US-13` / `AC-13.3` | `FeeTypesRouter.deactivate_fee_type` | `POST /api/v1/fee-types/{id}/deactivate` chuyển `status = "INACTIVE"`, trả `409 ALREADY_INACTIVE` nếu đã ngừng và ghi `AuditLog (DEACTIVATE_FEE)` |
+| `US-13` / `AC-13.4` | `FeeTypesRouter.deactivate_fee_type`, `FeeType` | Ngừng áp dụng không dùng `DELETE FROM`, giữ bản ghi trạng thái `INACTIVE` để loại khỏi kỳ thu mới |
+| `US-13` / `AC-13.5` | `FeeType`, `FeeTypesRouter.get_current_unit_price`, `FeeRate` | Bảo toàn dữ liệu chứng từ đã lập và chỉ hiển thị `current_unit_price` từ `fee_rates` |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -152,10 +165,21 @@ erDiagram
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Thiết kế ban đầu cho phép cả `ADMIN` và `ACCOUNTANT` ghi, thiếu `is_mandatory`, thiếu kiểm tra trùng `name` và `FEE_TYPE_IN_USE`, `deactivate` cho phép gọi lặp không báo `ALREADY_INACTIVE`, và router còn alias ngoài `/api/v1`. | Cập nhật `{id:int}`, kiểm tra `provider.is_active == True`, gỡ `provider_id: null` qua `model_fields_set` và property `current_unit_price`. | Khởi tạo phiên bản |
+| RBAC mặc định | Cho phép cả `ADMIN` và `ACCOUNTANT` ghi | Khởi tạo quyền ghi cho `ADMIN` và `ACCOUNTANT` | `CR-BE-01` |
+| Path param `{id:int}` | Chưa ép kiểu nguyên cho path param | Cập nhật `{id:int}` trên router `fee_types.py` | `CR-BE-01` |
+| `provider_id` | Chưa hỗ trợ kiểm tra active và gỡ liên kết | Kiểm tra `provider.is_active == True` và gỡ `provider_id: null` qua `model_fields_set` | `US-12` |
+| `current_unit_price` | Chưa có thuộc tính đọc đơn giá hiện hành | Bổ sung property `current_unit_price` | `CR-BE-01` |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Thiết kế chưa tách quyền `BQT` (chỉ xem) khỏi `ACCOUNTANT` (ghi), thiếu `is_mandatory`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE` và còn tham chiếu `docs/API_CONTRACT.md` / alias router. | Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền chuẩn SoD (`ACCOUNTANT` ghi / `BQT` chỉ xem), bổ sung cột `is_mandatory`, sửa kiểu trả về `Optional~int~` cho `current_unit_price`, làm rõ kiểm tra duy nhất `name` ở tầng ứng dụng (`409 DUPLICATE_FEE_NAME` chuẩn hóa + loại trừ chính bản ghi khi `PATCH`), đồng bộ đủ 8 trường trên `FeeTypeUpdate` và chỉ chặn `409 FEE_TYPE_IN_USE` khi `code`/`calc_method` thực sự đổi khác trên khoản đã phát sinh hóa đơn bắt buộc/thu hộ, bổ sung `404 NOT_FOUND` cho `deactivate_fee_type` (`409 ALREADY_INACTIVE`), bỏ alias ẩn khỏi `main.py` và bỏ tham chiếu `API_CONTRACT.md`. | `CR-DB-01`, `CR-BE-01` |
+| RBAC | Chưa tách quyền `BQT` khỏi `ACCOUNTANT` | `ACCOUNTANT` ghi; `BQT` chỉ xem đúng SoD | `CR-BE-01` |
+| `fee_types.is_mandatory` | Thiếu cột `is_mandatory` trên `FeeType` | Bổ sung `is_mandatory` (`Boolean`, default `True`) | `CR-DB-01`, `CR-BE-01` |
+| `current_unit_price` | Kiểu trả về trên sơ đồ chưa đúng | Sửa kiểu trả về `Optional~int~` cho `current_unit_price` | `CR-BE-01` |
+| `DUPLICATE_FEE_NAME` | Thiếu kiểm tra trùng `name` | Kiểm tra duy nhất `name` chuẩn hóa ở ứng dụng, loại trừ chính `id` khi `PATCH` | `CR-BE-01`, `AC-12.2` |
+| `FeeTypeUpdate` | Thiếu một số trường trên Pydantic schema | Đồng bộ đủ 8 trường trên `FeeTypeUpdate` | `CR-BE-01` |
+| `FEE_TYPE_IN_USE` | Thiếu chặn đổi `code`/`calc_method` khi đã dùng | Chặn `409 FEE_TYPE_IN_USE` khi `code`/`calc_method` đổi khác trên khoản đã có chứng từ | `CR-BE-01`, `AC-13.2` |
+| `deactivate_fee_type` | Gọi lặp không báo lỗi; thiếu ghi chú `404` | Bổ sung `404 NOT_FOUND` và `409 ALREADY_INACTIVE` khi đã `INACTIVE` | `CR-BE-01`, `AC-13.3` |
+| Alias router | `main.py` còn alias ngoài `/api/v1` | Đã gỡ alias ẩn; chỉ mount `/api/v1/fee-types` | `CR-BE-01` |
+| `API_CONTRACT.md` | Tham chiếu `docs/API_CONTRACT.md` | Đã gỡ; dùng `docs/openapi.yaml` | `CR-BE-01` |

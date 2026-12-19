@@ -88,26 +88,26 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Chưa có đặc tả cho API truy xuất biến động cư trú `US-11` và giao diện xem/in hồ sơ biến động phục vụ đối chiếu báo cáo Công an. | Thiết lập đặc tả ban đầu cho cụm Báo cáo Công an (`US-11`), quy định endpoint `GET /api/v1/residents/{resident_id}/events` (`list_residency_events`) truy vấn lịch sử `residency_events` sắp giảm dần theo `effective_date DESC, id DESC` cho `ADMIN` và `ACCOUNTANT`. | `US-11` |
-| Xuất báo cáo | — | Thiết kế khối biểu mẫu in `eventsPrintSheet` kết xuất qua `createPortal` (`.print-portal-root`) trên `ResidentsPage.tsx`, kết hợp dữ liệu tra cứu tạm trú/tạm vắng tại `TemporaryStaysPage.tsx`. | Khởi tạo phiên bản |
+| `GET /residents/{resident_id}/events` | Chưa có đặc tả API truy xuất biến động cư trú | Khởi tạo endpoint `list_residency_events` sắp `effective_date DESC, id DESC` | `US-11` |
+| `eventsPrintSheet` (`ResidentsPage.tsx`) | Chưa có khối in hồ sơ biến động đối chiếu Công an | Bổ sung in qua `createPortal` (`.print-portal-root`) kết hợp `TemporaryStaysPage.tsx` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua kiểm thử tích hợp giao diện `ResidentsPage.tsx`, phát hiện nút mở modal biến động vẫn hiển thị ở các dòng nhân khẩu đã xóa mềm dù API từ chối bằng `404 NOT_FOUND` (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`). | Bổ sung quy tắc ẩn nút `Lịch sử & ghi nhận biến động cư trú` khi `r.is_deleted = true` (`!r.is_deleted`) trên `ResidentsPage.tsx` nhằm đồng bộ với điều kiện lọc nhân khẩu hiện hữu của Backend và ngăn thao tác phát sinh lỗi `404`. | `BUG_FE_US_07_RESIDENT_EVENTS_BTN_03` |
+| Nút biến động (`is_deleted = true`) | Hiển thị nút mở modal biến động ở dòng đã xóa mềm (gây `404`) | Ẩn nút khi `r.is_deleted = true` (`!r.is_deleted`) trên `ResidentsPage.tsx` | `BUG_FE_US_07_RESIDENT_EVENTS_BTN_03` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Cần xác định rõ mức độ đáp ứng thực tế của `US-11` trong Sprint 3 giữa `list_residency_events` kèm in phiếu trình duyệt với hạng mục xuất tệp tổng hợp toàn khu `DOC-03` trước khi nghiệm thu. | chốt phiên bản tài liệu Đặc tả cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3. | `US-11`, `DOC-03` |
-| Xuất báo cáo | — | Giữ nguyên ghi chú phạm vi cụ thể: triển khai Sprint 3 đáp ứng `US-11` thông qua `list_residency_events` (`GET /api/v1/residents/{resident_id}/events`), các API danh sách `temporary_stays.py` và cơ chế in trình duyệt `eventsPrintSheet` trên `ResidentsPage.tsx`; chưa có endpoint máy chủ xuất tệp Excel/PDF tổng hợp `DOC-03` trong `docs/openapi.yaml` hay `routers/reports.py`. | `US-11`, `DOC-03` |
-| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa đặc tả, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`. | Đồng bộ theo phiên bản |
+| Phạm vi `US-11` & `DOC-03` | Chưa chốt ranh giới `list_residency_events` với tệp gộp `DOC-03` | Ghi nhận Sprint 3 mới có `list_residency_events` và `eventsPrintSheet`; chưa có API `DOC-03` | `US-11`, `DOC-03` |
+| Đối chiếu `openapi.yaml` & kiểm thử | Chưa xác nhận đồng bộ cuối kỳ | Xác nhận khớp `docs/openapi.yaml`, `database/01_schema.sql`, `test_us07_11_residency_stays.py` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Giao `ADMIN` và `ACCOUNTANT` xem `GET /residents/{id}/events`, khẳng định chưa có endpoint tổng hợp kỳ và xuất Excel/PDF mẫu `DOC-03` trên server, đồng thời gắn mốc git/tên file test/phiên bản thư viện. | Bổ sung đặc tả đầy đủ endpoint chuẩn `GET /api/v1/reports/residency` (`from`, `to`, `format=json\|xlsx\|pdf`, trả `ResidencyReport` và tệp Excel/PDF mẫu `DOC-03`) đáp ứng `AC-11.1` và `AC-11.2`. | `DOC-03`, `AC-11.1`, `AC-11.2` |
-| Phân quyền (RBAC) | — | Khóa chặt phân quyền chỉ **`BQT`** cho cả `/reports/residency` lẫn `/residents/{id}/events` và `/households/{id}/events` (chặn `ADMIN` và `ACCOUNTANT` bằng `403 FORBIDDEN` theo `NFR-011` và `Ma trận R7`), gỡ chi tiết code-first/thuật ngữ cũ. | `NFR-011` |
+| `GET /api/v1/reports/residency` | Chưa có endpoint tổng hợp kỳ và xuất Excel/PDF `DOC-03` | Bổ sung đặc tả `from`, `to`, `format=json\|xlsx\|pdf` trả `ResidencyReport` và `DOC-03` | `DOC-03`, `AC-11.1`, `AC-11.2` |
+| RBAC `BQT` | Giao `ADMIN` và `ACCOUNTANT` xem `GET /residents/{id}/events` | Khóa chỉ `BQT` cho `/reports/residency`, `/residents/{id}/events`, `/households/{id}/events` | `NFR-011` |
+| Nội dung code-first & thuật ngữ cũ | Gắn mốc git, tên file test, phiên bản thư viện và thuật ngữ cũ | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |

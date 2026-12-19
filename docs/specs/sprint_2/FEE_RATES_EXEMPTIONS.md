@@ -145,32 +145,41 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Bề mặt API | Chưa có chức năng quản lý lịch sử đơn giá theo ngày hiệu lực (`US-14`) và chính sách miễn giảm phí (`US-15`, `US-16`). | Thiết lập mô hình `FeeRate` và các endpoint `GET/POST /api/v1/fee-types/{id}/rates` quản lý lịch sử đơn giá theo khoảng hiệu lực (`effective_from`, `effective_to`), tự động khép đơn giá đang mở khi phát hành giá mới. | `US-14`, `US-15`, `US-16` |
-| Miễn giảm | — | Thiết lập mô hình `FeeExemption` và router `fee_exemptions.py` (`GET/POST /api/v1/fee-exemptions`, `POST /api/v1/fee-exemptions/{id}/revoke`) phục vụ tạo, tra cứu và thu hồi chính sách miễn giảm phí. | Khởi tạo phiên bản |
+| `FeeRate` | Chưa có | Thiết lập model `FeeRate` và `GET/POST /api/v1/fee-types/{id}/rates`, tự khép giá cũ | `US-14` |
+| `FeeExemption` | Chưa có | Thiết lập model `FeeExemption` và `fee_exemptions.py` (`GET/POST`, `/revoke`) | `US-15`, `US-16` |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Qua rà soát tích hợp phát hiện `fee_types.py` và `fee_exemptions.py` còn truyền trực tiếp `request.client.host` chưa qua `sanitize_ip_address` khi ghi `AuditLog`, đồng thời mô hình `FeeType` chưa khai báo khóa ngoại `ServiceProvider` hay kiểm tra `provider_id` tồn tại (`BUG_BE_US_12_PROVIDER_FK_01`, `BUG_BE_US_04_IMPORT_IP_INET_02`). | Bổ sung `sanitize_ip_address` cho các thao tác ghi `AuditLog` trong `fee_types.py` và `fee_exemptions.py`. | `BUG_BE_US_12_PROVIDER_FK_01`, `BUG_BE_US_04_IMPORT_IP_INET_02` |
-| Thay đổi #2 | — | Khai báo `ServiceProvider` với khóa ngoại `FeeType.provider_id`, bổ sung kiểm tra tồn tại nhà cung cấp khi tạo/sửa khoản thu và bắt `IntegrityError` $\rightarrow$ `409 DUPLICATE_FEE_CODE`. | Đồng bộ theo phiên bản |
+| Ghi nhận IP `AuditLog` | `fee_types.py` và `fee_exemptions.py` truyền `request.client.host` thô | Bọc `sanitize_ip_address` khi ghi `AuditLog` | `BUG_BE_US_04_IMPORT_IP_INET_02` |
+| `ServiceProvider` / `FeeType.provider_id` | Chưa khai báo FK nhà cung cấp và chưa kiểm tra `provider_id` | Khai báo `ServiceProvider`, FK `FeeType.provider_id`, kiểm tra tồn tại khi tạo/sửa | `BUG_BE_US_12_PROVIDER_FK_01` |
+| Mã lỗi trùng khoản thu | Chưa bắt `IntegrityError` | Bắt `IntegrityError` trả `409 DUPLICATE_FEE_CODE` | `BUG_BE_US_12_PROVIDER_FK_01` |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Chưa có giao diện Frontend cho `US-14`, `US-15`, `US-16` kết nối API thực tế; trước đó mới có giao diện phác thảo cục bộ ban đầu sử dụng dữ liệu tĩnh. | Xây dựng modal lịch sử đơn giá trên `FeeCatalogPage.tsx` và màn hình `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`) thay thế giao diện phác thảo cục bộ ban đầu. | `US-14`, `US-15`, `US-16` |
-| Thay đổi #2 | — | Kết nối đầy đủ các phương thức `ApiClient.getFeeRates`, `createFeeRate`, `getFeeExemptions`, `createFeeExemption` và `revokeFeeExemption`. | Đồng bộ theo phiên bản |
+| Modal đơn giá & `FeeExemptionsPage.tsx` | Giao diện phác thảo cục bộ dùng dữ liệu tĩnh | Xây dựng modal lịch sử đơn giá trên `FeeCatalogPage.tsx` và `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`) | `US-14`, `US-15`, `US-16` |
+| Tích hợp `ApiClient` | Chưa kết nối API thực tế | Kết nối `getFeeRates`, `createFeeRate`, `getFeeExemptions`, `createFeeExemption`, `revokeFeeExemption` | `US-14`, `US-15`, `US-16` |
 
 ### v1.3
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | `FeeCatalogPage.tsx` chưa gắn liên kết nhà cung cấp thu hộ và khi chỉnh sửa khoản thu chưa hỗ trợ gỡ `provider_id: null`. | Trong giai đoạn Sprint 3, bổ sung chọn `activeProviders` trên `FeeCatalogPage`, đặt lại state form tạo mới sau khi lưu, cho phép gửi `provider_id: null` và kiểm tra `provider.is_active` ở Backend. | Đồng bộ theo phiên bản |
-| Hợp đồng OpenAPI | — | Cập nhật rà soát đặc tả cuối Sprint, đồng bộ với `docs/openapi.yaml`, lược đồ CSDL (`fee_rates`, `fee_exemptions`) và bộ kiểm thử tích hợp (`test_us14_fee_rates.py`, `test_us15_fee_exemptions.py`). | Đồng bộ theo phiên bản |
+| `provider_id` trên `FeeCatalogPage.tsx` | Chưa chọn nhà cung cấp và chưa hỗ trợ gỡ `provider_id: null` | Thêm `activeProviders`, reset form sau lưu, cho phép `provider_id: null`, kiểm tra `provider.is_active` | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu `docs/openapi.yaml`, `fee_rates`, `fee_exemptions`, `test_us14_fee_rates.py`, `test_us15_fee_exemptions.py` | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Tham chiếu tài liệu | Đặc tả `v1.3` gán nhầm lập/thu hồi miễn giảm sang `US-15` và bỏ sót nghiệp vụ cấu hình chu kỳ thu/hạn nộp/đánh dấu quá hạn `OVERDUE` (`US-15`), bỏ sót biểu giá bậc thang `tier_rates` (`US-14`/`US-38`), gán nhầm quyền cho `ADMIN`, dùng quy trình 1 bước tự duyệt khi tạo (`ACTIVE` ngay thay vì `PENDING -> BQT approve`), thiếu `ExemptionRevoke.reason` bắt buộc, thiếu lọc `billing_period_id` và còn tham chiếu `API_CONTRACT.md`, phiên bản thư viện/test case cụ thể. | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): sắp xếp đúng phạm vi **`US-14`** (5 phương thức tính + đơn giá đồng giá/bậc thang `tier_rates`), **`US-15`** (chu kỳ/hạn nộp + đánh dấu `OVERDUE` kèm `days_overdue`) và **`US-16`** (quy trình 2 bước SoD: `ACCOUNTANT` tạo `PENDING` với `decision_no` bắt buộc $\rightarrow$ `BQT` gọi `/approve` sang `ACTIVE` hoặc `/revoke` kèm `reason` sang `REVOKED`), chặn `ADMIN` (`403`), bổ sung `EXEMPTION_OVERLAP` cho cả `PENDING`/`ACTIVE`, chuẩn hóa thuật ngữ `Hộ`/`Kỳ thu`/`Đã nộp đủ`/`Quá hạn` và gỡ dấu vết code-first khỏi thân bài. | `US-15`, `US-14`, `US-38`, `CR-DB-01`, `CR-BE-01` |
+| Phạm vi `US-14` | Thiếu cấu hình biểu giá bậc thang `tier_rates` | Bổ sung đủ 5 phương thức tính, hỗ trợ `unit_price` đồng giá và `tier_rates` bậc thang | `US-14`, `US-38`, `D-15` |
+| Phạm vi `US-15` | Gán nhầm miễn giảm sang `US-15`, bỏ sót chu kỳ/hạn nộp/`OVERDUE` | Đưa chu kỳ thu, hạn nộp và đánh dấu `OVERDUE` kèm `days_overdue` về `US-15` | `US-15`, `CR-BE-01` |
+| Quy trình SoD `US-16` | Tạo 1 bước thành `ACTIVE` ngay, thiếu `/approve` | Đổi sang 2 bước: `ACCOUNTANT` tạo `PENDING` (`decision_no` bắt buộc) → `BQT` gọi `/approve` | `US-16`, `CR-DB-01`, `CR-BE-01` |
+| `ExemptionRevoke.reason` | Thu hồi không bắt buộc `reason` | Bắt buộc nhập `reason` khi `BQT` gọi `/revoke` sang `REVOKED` | `AC-16.4`, `CR-BE-01` |
+| RBAC `ADMIN` | Gán nhầm quyền ghi cho `ADMIN` | Chặn `ADMIN` trả `403 FORBIDDEN` trên toàn cụm | `CR-BE-01`, `CR-FE-01` |
+| `EXEMPTION_OVERLAP` | Chỉ nêu kiểm tra trùng trên bản ghi `ACTIVE` | Mở rộng kiểm tra chồng lấn cho cả `PENDING` và `ACTIVE` | `AC-16.5`, `CR-BE-01` |
+| Bộ lọc `billing_period_id` | Thiếu tham số lọc theo kỳ thu | Bổ sung query `billing_period_id` trên `GET /api/v1/fee-exemptions` | `CR-BE-01`, `docs/openapi.yaml` |
+| `API_CONTRACT.md` | Còn tham chiếu `API_CONTRACT.md` | Đã gỡ tham chiếu | `CR-BE-01`, `CR-FE-01` |
+| Thuật ngữ & văn phong | Còn phiên bản thư viện, tên file test và từ cũ | Chuẩn hóa `Hộ`/`Kỳ thu`/`Đã nộp đủ`/`Quá hạn`, gỡ dấu vết code-first | `CR-BE-01`, `CR-FE-01` |

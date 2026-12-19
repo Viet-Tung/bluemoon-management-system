@@ -55,6 +55,24 @@ flowchart LR
 - Đơn giá (`US-14`): `ApiClient.getFeeType(id)`, `getFeeRates(id)`, `createFeeRate(id, { unit_price, tier_rates, effective_from })` $\rightarrow$ `/api/v1/fee-types/{id}/rates`.
 - Miễn giảm (`US-16`): `ApiClient.getFeeExemptions({ page, page_size: 20, household_id, fee_type_id, status, billing_period_id })`, `createFeeExemption(...)`, `approveExemption(id)` $\rightarrow$ `POST /api/v1/fee-exemptions/{id}/approve`, `revokeExemption(id, { reason })` $\rightarrow$ `POST /api/v1/fee-exemptions/{id}/revoke`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-14.1` | `FeeCatalogPage` (Modal lịch sử đơn giá), `createFeeRate`, `FeeTierRate` | `ACCOUNTANT` nhập `unit_price` hoặc `tier_rates` kèm `effective_from` (`BQT` chỉ xem) |
+| `AC-14.2` | `FeeCatalogPage` (bảng lịch sử đơn giá), `getFeeRates` | Hiển thị rõ mốc giá `Đang mở hiệu lực` và `Đã khép kỳ` theo ngày hiệu lực |
+| `AC-14.3` | `FeeCatalogPage` (form thiết lập đơn giá mới), `createFeeRate` | Hiển thị thông báo lỗi từ server khi trùng/chồng lấn ngày (`409 RATE_OVERLAP`) |
+| `AC-14.4` | `FeeCatalogPage`, `ApiClient.createFeeRate` | Giao dịch phát hành đơn giá mới kích hoạt `AuditLog (CREATE_FEE_RATE)` ở backend |
+| `AC-14.5` | `FeeCatalogPage`, `getFeeType`, `getFeeRates` | Quản lý đơn giá hiệu lực cho khoản thu `PER_HOUSEHOLD` |
+| `AC-14.6` | `FeeCatalogPage`, `getFeeType`, `getFeeRates` | Quản lý đơn giá hiệu lực cho khoản thu `PER_PERSON` |
+| `AC-15.1` | `FeeCatalogPage` (`/fee-catalog`) | Quản lý chu kỳ và hạn nộp thuộc cấu hình khoản thu (kết hợp `BillingPage` cho `due_date`) |
+| `AC-15.2` | `FeeCatalogPage` / `FeeExemptionsPage` (`RoleRoute(['BQT', 'ACCOUNTANT'])`) | Phối hợp hiển thị trạng thái quá hạn `OVERDUE` trên màn hình Kỳ thu/Giấy báo và Báo cáo công nợ |
+| `AC-16.1` | `FeeExemptionsPage` (bảng danh sách `PAGE_SIZE = 20`), `getFeeExemptions` | Hiển thị `discount_type`, mức giảm, `decision_no`, lý do và badge trạng thái `ACTIVE` |
+| `AC-16.2` | `FeeExemptionsPage` (Modal lập đề xuất), `createFeeExemption` | Chỉ `ACCOUNTANT` thấy nút lập đề xuất `PENDING`, bắt buộc nhập `decision_no` và `reason` |
+| `AC-16.3` | `FeeExemptionsPage` (nút `Phê duyệt`), `approveExemption` | Chỉ `BQT` thấy nút Phê duyệt trên dòng `PENDING` để chuyển sang `ACTIVE` |
+| `AC-16.4` | `FeeExemptionsPage` (Modal Thu hồi), `revokeExemption` | Chỉ `BQT` thấy nút Thu hồi trên dòng `ACTIVE`, bắt buộc nhập lý do (`ExemptionRevoke.reason`) |
+| `AC-16.5` | `FeeExemptionsPage`, `createFeeExemption`, `approveExemption` | Phản hồi lỗi `409 EXEMPTION_OVERLAP` khi trùng khoảng hiệu lực với `PENDING`/`ACTIVE` |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -63,23 +81,29 @@ flowchart LR
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Giao diện phác thảo cục bộ ban đầu (`FeeCatalogPage.tsx`) mới sử dụng dữ liệu tĩnh cục bộ, chưa có modal lịch sử đơn giá và chưa có màn hình `FeeExemptionsPage.tsx`. | Triển khai modal lịch sử đơn giá trong `FeeCatalogPage.tsx` và xây dựng màn hình `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`), thay thế giao diện phác thảo cục bộ ban đầu. | Khởi tạo phiên bản |
-| Bề mặt API | — | Kết nối trực tiếp các endpoint `/api/v1/fee-types/{id}/rates` và `/api/v1/fee-exemptions` thông qua `ApiClient`. | Khởi tạo phiên bản |
+| Modal đơn giá & `FeeExemptionsPage.tsx` | Bản phác thảo `FeeCatalogPage.tsx` dùng dữ liệu tĩnh | Xây dựng modal lịch sử đơn giá và màn hình `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`) | Khởi tạo phiên bản |
+| Kết nối `ApiClient` | Chưa gọi API thực tế | Kết nối `/api/v1/fee-types/{id}/rates` và `/api/v1/fee-exemptions` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Màn hình `FeeCatalogPage.tsx` chưa chọn nhà cung cấp thu hộ và khi đóng form tạo mới không đặt lại đầy đủ các trường chọn mặc định. | Trong giai đoạn Sprint 3, bổ sung danh sách `activeProviders` cho khoản thu hộ, đặt lại đầy đủ các trường form tạo mới khi đóng và cho phép gửi `provider_id: null` khi chỉnh sửa, giữ ổn định phần modal lịch sử đơn giá và `FeeExemptionsPage.tsx`. | Đồng bộ theo phiên bản |
+| `activeProviders` & `provider_id` | Chưa chọn nhà cung cấp và chưa reset form đầy đủ | Thêm `activeProviders`, reset form khi đóng và cho phép gửi `provider_id: null` | Đồng bộ theo phiên bản |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Hợp đồng OpenAPI | Chưa rà soát cập nhật phiên bản thiết kế Frontend cuối Sprint đồng bộ với đặc tả và hợp đồng API. | Cập nhật rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `FeeCatalogPage.tsx` và `FeeExemptionsPage.tsx` khớp với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml`, CSDL và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đồng bộ cuối Sprint | Đối chiếu `FEE_RATES_EXEMPTIONS.md` (`v1.3`), thiết kế BE, `docs/openapi.yaml` và kiểm thử | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Thiết kế Frontend `v1.2` gán `RoleRoute(['ADMIN', 'ACCOUNTANT'])`, thiếu hỗ trợ nhập biểu giá bậc thang `tier_rates`, gộp thao tác tạo và thu hồi miễn giảm không phân tách `ACCOUNTANT` vs `BQT`, thiếu trạng thái `PENDING`/`EXPIRED`, thiếu nút Phê duyệt (`/approve`) và modal nhập lý do Thu hồi (`reason`), còn chứa tên biến state nội bộ và thuật ngữ `hộ gia đình`. | Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` & `ACCOUNTANT`), tách quyền tạo/duyệt/thu hồi SoD (`ACCOUNTANT` lập đề xuất `PENDING`, `BQT` Phê duyệt / Thu hồi kèm lý do), hỗ trợ `FeeTierRate[]` trong Modal đơn giá (`BQT` chỉ xem), bổ sung lọc `billing_period_id`, chuẩn hóa thuật ngữ `Hộ` và gỡ biến state nội bộ khỏi tài liệu thiết kế. | `CR-FE-01` |
+| RBAC `RoleRoute` | `RoleRoute(['ADMIN', 'ACCOUNTANT'])` | Đổi sang `RoleRoute(['BQT', 'ACCOUNTANT'])` | `CR-FE-01` |
+| Phân tách nút SoD | Gộp thao tác tạo/thu hồi không tách vai trò | `ACCOUNTANT` lập đề xuất `PENDING`; `BQT` Phê duyệt / Thu hồi | `CR-FE-01` |
+| `FeeTierRate[]` | Thiếu chế độ nhập biểu giá bậc thang | Hỗ trợ chuyển đổi `unit_price` và `tier_rates` (`BQT` chỉ xem) | `CR-FE-01` |
+| Trạng thái `PENDING` / `EXPIRED` | Thiếu trong bộ lọc và badge | Bổ sung đủ `PENDING`, `ACTIVE`, `EXPIRED`, `REVOKED` | `CR-FE-01` |
+| Nút Phê duyệt & Modal Thu hồi | Thiếu `/approve` và lý do thu hồi bắt buộc | Bổ sung nút Phê duyệt và Modal nhập `reason` bắt buộc | `CR-FE-01` |
+| Lọc `billing_period_id` | Chưa có lọc theo kỳ thu | Bổ sung tham số lọc `billing_period_id` | `CR-FE-01` |
+| Thuật ngữ & biến nội bộ | Còn biến state nội bộ và `hộ gia đình` | Chuẩn hóa `Hộ` và gỡ tên biến state nội bộ | `CR-FE-01` |

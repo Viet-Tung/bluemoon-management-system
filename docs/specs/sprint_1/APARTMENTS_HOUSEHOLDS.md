@@ -163,10 +163,27 @@ Tuân thủ đầy đủ đặc tả tại [docs/openapi.yaml](../../openapi.yam
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Hợp đồng OpenAPI | Đặc tả ban đầu cho `US-01`, `US-02`, `US-03` theo vai trò `ADMIN`, `apartments` thiếu `address`, `PUT /head` chặn `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` của hộ tạo sẵn, `deactivate` chặn cứng công nợ bằng `DEBT_NOT_SETTLED`, còn note lệch OpenAPI và chi tiết biến UI/lỗi cũ. | Thiết lập tách biệt căn hộ-hộ, GIST khoảng nửa mở `[)` cho chuyển nhượng cùng ngày và cập nhật luồng căn hộ/hộ trên giao diện. | `US-01`, `US-02`, `US-03` |
+| Mô hình dữ liệu | Chưa có đặc tả cụm Căn hộ & Hộ (`US-01`, `US-02`, `US-03`) | Tách biệt `apartments` và `households` qua `apartment_occupancies` | `US-01`, `US-02`, `US-03` |
+| Ràng buộc GIST | Chưa có ràng buộc khoảng thời gian cư trú | Dùng khoảng nửa mở `[)` hỗ trợ chuyển nhượng cùng ngày | `US-02` |
+| Quyền mặc định | Gán thao tác căn hộ/hộ cho `ADMIN` | Khởi tạo đặc tả ban đầu theo quyền `ADMIN` | `US-01`, `US-02`, `US-03` |
+| `apartments.address` | Chưa có trường địa chỉ bắt buộc | Khởi tạo chưa kèm `address` | `US-01` |
+| `PUT /head` | Chặn `DEBT_NOT_SETTLED` khi đổi chủ hộ | Khởi tạo hành vi chặn nợ khi đổi chủ hộ | `US-02` |
+| `POST /transfer` | Nhận `new_household_id` của hộ tạo sẵn | Khởi tạo luồng chuyển nhượng 2 bước | `US-02` |
+| `POST /deactivate` | Chặn cứng công nợ bằng `DEBT_NOT_SETTLED` | Khởi tạo hành vi chặn cứng công nợ | `US-03` |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Đặc tả cũ gán quyền cho `ADMIN`, thiếu `address` trên căn hộ, chặn nợ khi đổi chủ hộ, tách chuyển nhượng thành 2 bước và chưa phản ánh đóng `utility_subscriptions` hay cảnh báo `confirm_with_balance` khi ngừng hộ. | Cập nhật đồng bộ 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): chuyển thẩm quyền ghi về **`BQT`** (`ACCOUNTANT` chỉ xem đúng phạm vi `NFR-011`, chặn `ADMIN`/`TREASURER`/`RESIDENT`), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), sắp xếp đúng nhãn `AC-01.1..01.2` và đưa Chuyển nhượng 1 bước về `US-02`/`UC-02` (`US-03` chỉ còn Ngừng quản lý hộ), bổ sung `apartments.address`, bỏ `DEBT_NOT_SETTLED` tại `PUT /head` (thêm `member_relationship_updates`, nhắc rà soát quan hệ, cập nhật đại diện `RESIDENT`), chuyển `POST /transfer` sang giao dịch nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate` dùng `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`), bổ sung đóng `utility_subscriptions` + `fee_exemptions (REVOKED)` + `profile_change_requests (REJECTED)` khi `transfer`/`deactivate`, mở `GET /credit` cho `BQT`, và ghi nhận 3 biên nghiệp vụ hoãn sau Sprint 4 (`v1.1`). | `CR-DB-01`, `CR-BE-01`, `CR-FE-01`, `NFR-011`, `AC-01.1..01.2` |
+| RBAC ghi dữ liệu | Gán quyền ghi cho `ADMIN` | Chuyển thẩm quyền ghi sang `BQT`; chặn `ADMIN`, `TREASURER`, `RESIDENT` | `CR-DB-01`, `CR-BE-01`, `CR-FE-01` |
+| RBAC `ACCOUNTANT` | Chưa quy định rõ giới hạn PII | Chỉ xem phục vụ tính phí, ẩn CCCD/dữ liệu cá nhân | `NFR-011` |
+| `GET /credit` | Chưa mở quyền xem cho `BQT` | Mở quyền `GET /households/{id}/credit` cho `BQT`, `ACCOUNTANT`, `TREASURER` | `CR-BE-01` |
+| Thuật ngữ | Dùng chưa thống nhất giữa các bản nháp | Đồng bộ `Hộ`, `Nhân khẩu`, `Mã căn hộ` | `T-01..T-05` |
+| Đánh số AC & US | Nhãn `AC-01.1..01.2` và chuyển nhượng đặt lệch nhóm | Sắp lại nhãn AC; đưa chuyển nhượng 1 bước về `US-02`/`UC-02`, `US-03` chỉ còn ngừng hộ | `AC-01.1..01.2`, `CR-BE-01` |
+| `apartments.address` | Thiếu cột `address` trên căn hộ | Bổ sung `address` bắt buộc trên `apartments` và form tạo/sửa | `CR-DB-01`, `CR-FE-01` |
+| `PUT /head` (nợ) | Chặn `DEBT_NOT_SETTLED` khi đổi chủ hộ | Bỏ chặn `DEBT_NOT_SETTLED`; giữ nguyên công nợ & Số dư có | `CR-BE-01` |
+| `PUT /head` (quan hệ) | Chưa có cập nhật quan hệ nhân khẩu còn lại | Thêm `member_relationship_updates`, nhắc rà soát quan hệ, cập nhật đại diện `RESIDENT` | `CR-BE-01`, `CR-FE-01` |
+| `POST /transfer` | Chuyển nhượng 2 bước qua `new_household_id` | Giao dịch nguyên tử 1 bước tạo hộ mới, trả `HouseholdCreated` | `CR-BE-01`, `CR-FE-01` |
+| `POST /deactivate` | Chặn cứng bằng `DEBT_NOT_SETTLED` | Dùng `DEBT_CONFIRMATION_REQUIRED` kèm `confirm_with_debt` và `confirm_with_balance` | `CR-BE-01`, `CR-FE-01` |
+| Đóng thực thể liên đới | Chưa đóng `utility_subscriptions`, miễn giảm, đề nghị | Đóng `utility_subscriptions`, `fee_exemptions` (`REVOKED`), `profile_change_requests` (`REJECTED`) | `CR-DB-01`, `CR-BE-01` |
+| Nợ kỹ thuật | Chưa tách biên nghiệp vụ hoãn sau Sprint 4 | Ghi nhận 3 biên hoãn sang `v1.1` tại `docs/TECHNICAL_DEBT.md` | `TD-01`, `TD-02`, `TD-04` |

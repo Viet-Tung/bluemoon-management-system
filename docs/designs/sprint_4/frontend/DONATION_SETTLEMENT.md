@@ -50,6 +50,13 @@ flowchart LR
 - Báo cáo tổng hợp JSON (`ACCOUNTANT`, `BQT`): `GET /api/v1/reports/donation-settlements?format=json&campaign_id=...&from=...&to=...`.
 - Xuất biểu mẫu Phường (`ACCOUNTANT`, `BQT`): `GET /api/v1/reports/donation-settlements?format=xlsx|pdf&campaign_id=...&from=...&to=...` tải trực tiếp tệp nhị phân về máy người dùng.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-42 / AC-42.1` | `DonationSettlementsPage` (`pages/reports/DonationSettlementsPage.tsx`), `api/index.ts` (`getDonationSettlements`), `types/index.ts` (`DonationSettlementRow`, `DonationSettlementReport`), `App.tsx` (`RoleRoute(['ACCOUNTANT', 'BQT'])`) | Lọc `campaign_id`, `from..to` (kiểm tra `from <= to`); hiển thị `grand_total_collected`, `contributing_households`, `valid_voucher_count`, `total_collected` và nút `Xuất Excel`/`Xuất PDF` mẫu Phường. |
+| `US-26 / AC-26.1` (tham chiếu) | `DonationSettlementsPage`, `utils/format.ts` (`triggerBlobDownload`) | Tải trực tiếp tệp nhị phân `.xlsx`/`.pdf` theo cùng bộ lọc với bảng tổng hợp. |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -58,4 +65,7 @@ flowchart LR
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Sơ đồ / Kiến trúc | Tài liệu Thiết kế Frontend cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung cho Sprint 4. | Thiết lập kiến trúc thành phần, sơ đồ chuyển màn hình, bố cục giao diện và tích hợp API cho `US-42` đồng bộ với [DONATION_SETTLEMENT.md](../../../specs/sprint_4/DONATION_SETTLEMENT.md) và [openapi.yaml](../../../openapi.yaml). | `US-42` |
+| Kiến trúc thành phần FE | Chưa có | Phân rã `App.tsx`, `utils/format.ts`, `types/index.ts`, `api/index.ts`, `pages/reports/DonationSettlementsPage.tsx`. | `US-42` |
+| Phân quyền tuyến | Chưa có | Khóa route bằng `RoleRoute(['ACCOUNTANT', 'BQT'])`; ẩn menu với `ADMIN`, `TREASURER`, `RESIDENT`. | `US-42`, `Ma trận R16/R17` |
+| Bố cục & sơ đồ chuyển màn | Chưa có | Thiết kế bộ lọc `campaign_id`/`from..to`, thẻ `grand_total_collected`, bảng chi tiết đợt và nút Xuất Excel/PDF. | `AC-42.1` |
+| Trạng thái & tích hợp API | Chưa có | Thiết kế state tải/xuất tệp và gọi `GET /api/v1/reports/donation-settlements` (`json`/`xlsx`/`pdf`). | `AC-42.1`, [openapi.yaml](../../../openapi.yaml) |

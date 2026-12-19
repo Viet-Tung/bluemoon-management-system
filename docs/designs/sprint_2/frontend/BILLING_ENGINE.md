@@ -57,6 +57,17 @@ flowchart LR
 - Giấy báo phí & xuất hàng loạt (`BQT`, `ACCOUNTANT`): `GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`, `GET /api/v1/invoices/{id}/notice` (PDF đơn lẻ), `GET /api/v1/billing-periods/{id}/notices` (PDF/Excel hàng loạt tối đa `1.000` hộ theo `AC-47.1`).
 - Tổng hợp công nợ quá hạn: `GET /api/v1/reports/debt`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-17.1` | `BillingPage` (tab `Kỳ thu phí`), `generateBillingInvoices`, modal kết quả tính phí | `ACCOUNTANT` chạy tính phí bắt buộc và phí xe `ACTIVE` (tách thu hộ/tự nguyện), hiển thị miễn giảm, nợ cũ và khấu trừ Số dư có |
+| `AC-17.2` | `BillingPage` (modal Tạo kỳ thu mới), `createBillingPeriod` | Nhập `period_month`, `name`, `cycle`, `due_date`; hiển thị thông báo khi backend trả `409 DUPLICATE_PERIOD` |
+| `AC-17.3` | `BillingPage` (thao tác `Tính phí tự động`), `generateBillingInvoices` | Hiển thị trạng thái xử lý và modal kết quả sau khi động cơ backend hoàn tất (`<= 10s` cho `1.000` Hộ) |
+| `AC-17.4` | `BillingPage` (tab `Giấy báo phí`, modal chi tiết), `getInvoice` | Hiển thị `Khấu trừ Số dư có`, `Tổng cộng phải thu = 0` và trạng thái `PAID` khi Số dư có đủ bù trừ |
+| `AC-17.5` | `BillingPage` (nút `Chốt kỳ thu`), `closeBillingPeriod` | Ẩn/khóa thao tác tính lại trên kỳ `CLOSED`; giới hạn nút thao tác ghi chỉ cho `ACCOUNTANT` (`BQT` chỉ đọc) |
+| `AC-47.1` | `BillingPage` (tab `Giấy báo phí`), `getInvoices`, `getInvoice`, `getInvoiceNoticePdf`, `exportBillingPeriodNotices`, `.print-portal-root` | Lọc `UNPAID`/`PARTIAL`/`OVERDUE`/`PAID`, hiển thị `days_overdue`, `exemption_reason`, `credit_applied`; in qua `createPortal`, tải PDF đơn lẻ và xuất PDF/Excel hàng loạt tối đa `1.000` Hộ |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -65,18 +76,22 @@ flowchart LR
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Thay đổi #1 | Giao diện phác thảo cục bộ ban đầu (`BillingPeriodsPage.tsx`) mới sử dụng bộ đếm `setTimeout` mô phỏng quy trình tính phí và chưa kết nối API thực tế. | Bổ sung lớp `.print-portal-root` cùng quy tắc `@media print` trong `index.css` để cô lập trang in khỏi overlay giao diện. | Khởi tạo phiên bản |
-| Thay đổi #2 | — | Triển khai màn hình `BillingPage.tsx` (`1.660` dòng) thay thế giao diện phác thảo cục bộ ban đầu, hợp nhất 3 tab kỳ thu (`periods`), chỉ số công tơ (`utilities`) và giấy báo nộp phí (`invoices`) kèm in phiếu `invoicePrintSheet` qua `createPortal`. | Khởi tạo phiên bản |
+| `.print-portal-root` | Chưa có lớp CSS cô lập bản in | Thêm `.print-portal-root` và `@media print` trong `index.css` | Khởi tạo phiên bản |
+| `BillingPage.tsx` | Bản phác thảo `BillingPeriodsPage.tsx` dùng `setTimeout` | Xây dựng 3 tab (`periods`, `utilities`, `invoices`) kèm in `invoicePrintSheet` qua `createPortal` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Chưa có tài liệu đối chiếu giữa cơ chế in qua `.print-portal-root` tại Frontend với hợp đồng OpenAPI `/invoices`. | Cập nhật rà soát tài liệu thiết kế Frontend cuối Sprint, đối chiếu đồng bộ kiến trúc thành phần và làm rõ phạm vi hiện hành (in phiếu theo từng hóa đơn được chọn qua trình duyệt, không tách endpoint xuất PDF hàng loạt trên server) khớp với đặc tả `BILLING_ENGINE.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
+| Đối chiếu cơ chế in | Chưa đối chiếu `.print-portal-root` với OpenAPI `/invoices` | Xác nhận in từng hóa đơn qua trình duyệt khớp `BILLING_ENGINE.md` (`v1.3`) và `docs/openapi.yaml` | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Tuyến `/billing` cho phép `['ADMIN', 'ACCOUNTANT']`, gộp cả tab chỉ số điện/nước (`utilities`) vào `BillingPage.tsx`, chưa có trường `cycle`/`due_date` khi tạo kỳ thu, chưa hiển thị trạng thái `OVERDUE`/`days_overdue`, `credit_applied`/`exemption_reason`, và ghi nhận không hỗ trợ xuất giấy báo PDF/Excel trên server. | Điều chỉnh RBAC tuyến `/billing` sang `['BQT', 'ACCOUNTANT']` (`BQT` chế độ chỉ đọc; `ACCOUNTANT` thao tác tạo/tính/chốt kỳ; chặn `ADMIN` theo SSOT), tách tab điện/nước sang tuyến `/utilities`. | Đồng bộ theo phiên bản |
-| Xuất báo cáo | — | Cập nhật mô tả giao diện tạo kỳ (`cycle`, `due_date`), hiển thị trạng thái quá hạn (`OVERDUE`, `days_overdue`), chi tiết `credit_applied`/`exemption_reason`, chuẩn hóa thuật ngữ SSOT và bổ sung tích hợp API xuất giấy báo PDF đơn lẻ (`GET /invoices/{id}/notice`) và xuất hàng loạt tối đa `1.000` hộ (`GET /billing-periods/{id}/notices`, `AC-47.1`). | `AC-47.1` |
+| RBAC tuyến `/billing` | Cho phép `['ADMIN', 'ACCOUNTANT']` | Chuyển sang `['BQT', 'ACCOUNTANT']` (`BQT` chỉ đọc; chặn `ADMIN`) | Đồng bộ theo phiên bản |
+| Tách tab điện/nước | Gộp tab `utilities` trong `BillingPage.tsx` | Tách sang tuyến `/utilities` theo `billing_month` | Đồng bộ theo phiên bản |
+| Trường tạo kỳ thu | Thiếu chọn `cycle` và `due_date` | Bổ sung nhập `cycle` (`FeeCycle`) và `due_date` trên modal tạo kỳ | Đồng bộ theo phiên bản |
+| Hiển thị quá hạn & khấu trừ | Thiếu `OVERDUE`, `days_overdue`, `credit_applied`, `exemption_reason` | Hiển thị đủ các trường trong bảng và modal/mẫu in giấy báo | Đồng bộ theo phiên bản |
+| `GET /invoices/{id}/notice` | Ghi nhận không xuất PDF phía server | Bổ sung `getInvoiceNoticePdf` tải PDF đơn lẻ từ server | `AC-47.1` |
+| `GET /billing-periods/{id}/notices` | Không hỗ trợ xuất hàng loạt phía server | Bổ sung `exportBillingPeriodNotices` (PDF/Excel tối đa `1.000` Hộ) | `AC-47.1` |

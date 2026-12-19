@@ -155,4 +155,12 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Hợp đồng OpenAPI | Tài liệu Đặc tả cụm Báo cáo Điều hành ở dạng khung trống chưa điền nội dung đặc tả cho Sprint 4. | Khởi tạo đặc tả cho `US-24`, `US-25`, `US-26`, `US-27` và `US-43` đồng bộ với [openapi.yaml](../../openapi.yaml), [Nhóm_18_Epic_User_story.md](../../Nhóm_18_Epic_User_story.md), [Plan.pdf](../../Plan.pdf) và [01_schema.sql](../../../database/01_schema.sql). | `US-24`, `US-25`, `US-26`, `US-27`, `US-43` |
+| `US-24` (`GET /reports/revenue`) | Chưa có | Đặc tả báo cáo tổng thu tách 3 luồng `MANDATORY_FEE`, `UTILITY_PASS_THROUGH`, `VOLUNTARY_DONATION` (chỉ `VALID`). | `US-24`, `AC-24.1`, `D-02`, `D-14` |
+| `US-25` (Tiến độ thu kỳ) | Chưa có | Bổ sung `paid/partial/unpaid_households_count`, `total_debt`, `collection_rate_pct` theo `billing_period_id`. | `US-25`, `AC-25.1`, `AC-17.1` |
+| `US-26` (Xuất `.xlsx`/`.pdf`) | Chưa có | Đặc tả xuất Excel/PDF tiếng Việt có dấu cho `/reports/revenue`, `/reports/debt`, `/reports/demographics`. | `US-26`, `AC-26.1`, `NFR-005` |
+| `US-27` (`GET /reports/demographics`) | Chưa có | Đặc tả thống kê nhân khẩu thường trú theo giới tính và 4 nhóm tuổi (`0-5`, `6-17`, `18-59`, `60+`) chỉ cho `BQT`. | `US-27`, `AC-27.1` |
+| `US-43` (`GET /dashboard`) | Chưa có | Đặc tả KPI tài chính, `monthly_revenue` và cảnh báo tạm trú/tạm vắng (`<= 2` giây). | `US-43`, `AC-43.1`, `AC-43.2`, `NFR-005` |
+| PII masking & RBAC | Chưa có | Gán `null` các trường cư trú trên `/dashboard` cho `ACCOUNTANT`; chặn `ADMIN`, `TREASURER`, `RESIDENT` (`403`). | `AC-43.3`, `NFR-011`, `D-11` |
+| Use Case & sơ đồ hoạt động | Chưa có | Bổ sung `UC-24/25/26`, `UC-27`, `UC-43`, ngoại lệ HTTP và sơ đồ luồng xử lý. | `US-24`, `US-25`, `US-26`, `US-27`, `US-43` |
+| Dữ liệu & hợp đồng API | Chưa có | Liệt kê bảng nguồn PostgreSQL 15+ và 4 endpoint báo cáo/điều hành. | [01_schema.sql](../../../database/01_schema.sql), [openapi.yaml](../../openapi.yaml), [Plan.pdf](../../Plan.pdf) |
+| Giao diện & DoD | Chưa có | Đặc tả màn hình `/dashboard`, `/reports` và kiểm thử ngưỡng `NFR-005` trên 1.000 hộ / 5.000 nhân khẩu. | `NFR-005`, `US-24`, `US-27`, `US-43` |

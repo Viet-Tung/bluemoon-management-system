@@ -152,6 +152,13 @@ erDiagram
 #### Danh sách bảng
 - **`audit_logs`**: Khóa chính `id`, khóa ngoại `user_id -> users.id`, lưu snapshot JSONB `old_value`/`new_value`, địa chỉ `ip_address INET`, khóa sửa/xóa/truncate bằng trigger `trg_audit_logs_immutable` và `trg_audit_logs_no_truncate`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-32.1` | `GET /api/v1/audit-logs`, `AuditLogsRouter.list_audit_logs`, `AuditLogSchema`, `AuditLogPage` | Trả `created_at`, `user_id`, `username`, `user_full_name` (qua `outerjoin(User)`), `action`, `entity_type`, `entity_id`, `old_value`, `new_value`, `reason`, `ip_address`, `user_agent`; lọc theo `from`/`to` (UTC), `user_id`, `action`, `entity_type` |
+| `AC-32.2` | `AuditLogsRouter` (`require_roles("ADMIN")`), bảng `audit_logs` (`trg_audit_logs_immutable`, `trg_audit_logs_no_truncate`) | Chỉ cung cấp endpoint `GET` (không có `POST`/`PUT`/`PATCH`/`DELETE`), trigger PostgreSQL chặn `UPDATE`/`DELETE`/`TRUNCATE` |
+
 ## Danh sách chỉnh sửa
 
 > Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
@@ -160,29 +167,33 @@ erDiagram
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phân quyền (RBAC) | Chưa có thiết kế router và schema cho endpoint truy xuất nhật ký thao tác `US-32`. | Thiết kế và thiết lập `AuditLogsRouter` (`routers/audit_logs.py`), `AuditLogResponse` và `AuditLogPage` (`schemas/audit_log.py`) cho endpoint `GET /api/v1/audit-logs` phân quyền `ADMIN`. | `US-32` |
+| `AuditLogsRouter` | Chưa có thiết kế router | Thiết lập `routers/audit_logs.py` cho `GET /api/v1/audit-logs` phân quyền `ADMIN` | `US-32` |
+| Schema `AuditLog` | Chưa có schema phản hồi | Thiết lập `AuditLogResponse` và `AuditLogPage` trong `schemas/audit_log.py` | `US-32` |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua rà soát lược đồ ORM, cột `AuditLog.ip_address` khai báo `String(50)` chưa khớp kiểu `INET` của PostgreSQL và schema `AuditLogResponse` chưa chuyển đối tượng `INET` sang chuỗi JSON. | Cập nhật cột `AuditLog.ip_address` sang `INET().with_variant(String(50), "sqlite")` trong `models/user.py` để đồng bộ PostgreSQL và SQLite kiểm thử. | Đồng bộ theo phiên bản |
-| Nhật ký kiểm toán | — | Bổ sung `@field_validator("ip_address", mode="before")` (`coerce_ip_to_str`) trong `schemas/audit_log.py` để chuẩn hóa giá trị IP thành chuỗi. | Đồng bộ theo phiên bản |
+| `AuditLog.ip_address` | Khai báo `String(50)` chưa khớp kiểu `INET` | Đổi sang `INET().with_variant(String(50), "sqlite")` trong `models/user.py` | Đồng bộ theo phiên bản |
+| `coerce_ip_to_str` | Chưa chuyển đổi đối tượng `INET` sang chuỗi JSON | Thêm `@field_validator("ip_address", mode="before")` trong `schemas/audit_log.py` | Đồng bộ theo phiên bản |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nhật ký kiểm toán | Bộ lọc ngày `from`/`to` sử dụng `datetime.combine` dạng naive không gắn múi giờ, gây lệch chuẩn UTC khi truy vấn cột `timestamptz`. | Bổ sung `tzinfo=timezone.utc` cho `start_dt` và `end_dt` trong `audit_logs.py` nhằm bảo đảm truy vấn khoảng thời gian đúng chuẩn UTC. | Đồng bộ theo phiên bản |
+| Bộ lọc `from` / `to` | `datetime.combine` dạng naive thiếu múi giờ | Gắn `tzinfo=timezone.utc` cho `start_dt` và `end_dt` trong `audit_logs.py` | Đồng bộ theo phiên bản |
 
 ### v1.3
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nhật ký kiểm toán | Chưa rà soát cập nhật sơ đồ lớp, sơ đồ trình tự và đối chiếu đồng bộ danh sách gợi ý trường lọc với bản thiết kế Frontend Sprint 2. | Hoàn tất rà soát tài liệu thiết kế Backend cuối Sprint, bảo đảm đồng bộ với đặc tả `AUDIT_LOG.md` (`v1.3`), hợp đồng API `docs/openapi.yaml`, bảng `audit_logs` trong CSDL và kết quả kiểm thử tích hợp. | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đồng bộ sơ đồ lớp và trình tự | Đối chiếu với `AUDIT_LOG.md` (`v1.3`), `docs/openapi.yaml`, bảng `audit_logs` và kiểm thử | Đồng bộ theo phiên bản |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Tham chiếu tài liệu | Thiết kế Backend `v1.3` còn tham chiếu `docs/API_CONTRACT.md`, schema `AuditLogResponse` và `AuditLogPage` thiếu trường `username`, `user_full_name` và `total_pages`, và chưa nêu phép nối `outerjoin(User)` trong truy vấn `list_audit_logs`. | Đồng bộ chuẩn 4 SSOT (`CR-BE-01`): bổ sung `username`, `user_full_name` (qua `outerjoin(User)` giữ cả sự kiện hệ thống `user_id IS NULL`) và `total_pages` trên `PageMeta`, gỡ tham chiếu `docs/API_CONTRACT.md` và chuẩn hóa đường dẫn gắn router chỉ dùng `/api/v1`. | `CR-BE-01` |
+| `AuditLog.username` / `user_full_name` | Thiếu trên `AuditLogResponse` và truy vấn | Bổ sung hai trường qua `outerjoin(User)` (giữ sự kiện `user_id IS NULL`) | `CR-BE-01` |
+| `PageMeta.total_pages` | Thiếu trên `AuditLogPage` | Bổ sung `total_pages` trong `AuditLogPage` | `CR-BE-01` |
+| Tiền tố router | Chưa chuẩn hóa đường dẫn gắn router | Chỉ dùng tiền tố `/api/v1` | `CR-BE-01` |
+| `docs/API_CONTRACT.md` | Còn tham chiếu trong tài liệu | Đã gỡ tham chiếu | `CR-BE-01` |

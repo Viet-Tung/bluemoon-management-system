@@ -119,34 +119,39 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Nghiệp vụ hộ / cư dân | Chưa có đặc tả chính thức cho cổng thông tin cư dân và luồng phê duyệt yêu cầu chỉnh sửa thông tin; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API. | Thiết lập đặc tả ban đầu cho cụm Cổng Cư dân và Hồ sơ (`US-33`, `US-34`), quy định cơ chế xác định hộ duy nhất từ JWT token (`_require_resident_household`) nhằm ngăn ngừa lỗ hổng IDOR. | `US-33`, `US-34` |
-| Thay đổi #2 | — | Định nghĩa các thành phần Backend `models/portal.py`, `schemas/portal.py`, `routers/portal.py` cùng hai màn hình `PortalPage.tsx` (dành cho `RESIDENT`) và `ChangeRequestsReviewPage.tsx` (dành cho `ADMIN`). | Khởi tạo phiên bản |
+| Cụm `US-33`, `US-34` | Chưa có đặc tả chính thức cho Cổng cư dân và duyệt hồ sơ | Khởi tạo đặc tả kèm `_require_resident_household` chống IDOR từ JWT token | `US-33`, `US-34` |
+| Thành phần triển khai | Chỉ có giao diện phác thảo cục bộ chưa nối API | Định nghĩa `models/portal.py`, `schemas/portal.py`, `routers/portal.py`, `PortalPage.tsx`, `ChangeRequestsReviewPage.tsx` | Khởi tạo phiên bản |
 
 ### v1.1
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Xuất báo cáo | Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các ràng buộc hộ hoạt động (`INACTIVE`), trạng thái nhân khẩu cư trú (`DA_CHUYEN_DI`/`DA_QUA_DOI`) và thiếu cơ chế khóa đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời luồng xuất biên lai cho cư dân chưa giữ khóa dòng xuyên suốt lúc dựng PDF. | Bổ sung hàm chuẩn hóa `_is_head_relationship` để ngăn cư dân tự gán hoặc gỡ nhãn quan hệ `'CHỦ HỘ'` trái luồng nghiệp vụ Đổi chủ hộ. | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
-| Nghiệp vụ hộ / cư dân | — | Bổ sung kiểm tra hộ `ACTIVE` và nhân khẩu thuộc trạng thái `THUONG_TRU`/`TAM_VANG` ở cả bước tạo lẫn duyệt đề nghị, kết hợp khóa dòng `.with_for_update()` để tránh phê duyệt/từ chối trùng lặp. | Đồng bộ theo phiên bản |
-| Thay đổi #3 | — | Quy định giữ khóa dòng `FOR UPDATE` xuyên suốt quá trình dựng PDF trong `get_portal_payment_receipt` nhằm bảo toàn chính xác số lần in và watermark `BẢN SAO`. | Đồng bộ theo phiên bản |
+| `_is_head_relationship` | Thiếu khóa đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` | Chặn tự gán/gỡ quan hệ `'CHỦ HỘ'` trái luồng Đổi chủ hộ | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
+| Kiểm tra hộ & nhân khẩu | Thiếu ràng buộc hộ `ACTIVE` và trạng thái `THUONG_TRU`/`TAM_VANG` | Kiểm tra ở cả bước tạo/duyệt kèm `.with_for_update()` | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
+| Khóa dòng `get_portal_payment_receipt` | Chưa giữ khóa dòng xuyên suốt lúc dựng PDF | Giữ `FOR UPDATE` suốt quá trình dựng PDF bảo toàn `print_count` và `BẢN SAO` | Đồng bộ phiên bản |
 
 ### v1.2
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Phạm vi kiểm thử | Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện hệ thống bắt buộc kiểm tra `CCCD` theo điều kiện tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, bỏ sót chuỗi minh chứng chưa bấm thêm trong `evidenceInput`, hiển thị thiếu badge 4 trạng thái cư trú và thiếu nhãn Việt hóa cho `vehicle_type` (`BUG_FE_US_34_PORTAL_EVIDENCE_02`). | Điều chỉnh logic kiểm chuẩn trên biểu mẫu chỉ bắt buộc `CCCD` tuổi `>= 14` khi `(dobChanged \|\| cccdChanged)` nhằm cho phép cập nhật bình thường các trường thông tin khác. | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
-| Thay đổi #2 | — | Tự động gộp `evidenceInput.trim()` vào danh sách minh chứng lúc gửi đề nghị để không làm thất thoát tệp đang nhập, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`. | Đồng bộ theo phiên bản |
+| Kiểm tra `CCCD >= 14` trên form | Bắt buộc kiểm `CCCD` ngay cả khi không sửa ngày sinh/CCCD | Chỉ bắt buộc khi `(dobChanged \|\| cccdChanged)` | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| Minh chứng `evidenceInput` | Bỏ sót chuỗi minh chứng đang gõ chưa bấm thêm | Tự gộp `evidenceInput.trim()` vào danh sách khi gửi | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| Badge & nhãn tiếng Việt | Thiếu badge 4 trạng thái cư trú và nhãn `vehicle_type` | Bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS` | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
 
 ### v1.3
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Bề mặt API | Đặc tả cần được rà soát thống nhất giữa Backend, Frontend và ranh giới phạm vi Sprint 3 (`US-33`/`US-34` tách bạch với `US-35` Sprint 4) trước khi nghiệm thu. | chốt phiên bản tài liệu Đặc tả cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` (cùng các endpoint liên thông `US-20`, `US-40`) tách biệt khỏi `US-35` thuộc Sprint 4. | `US-33`, `US-34`, `US-35`, `US-20`, `US-40` |
-| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc chống IDOR/whitelist và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`. | Đồng bộ theo phiên bản |
+| Ranh giới `US-35` (Sprint 4) | Chưa chốt tách bạch với các endpoint liên thông và `US-35` | Chốt phạm vi `US-33`/`US-34` (kèm `US-20`, `US-40`); giữ `US-35` ở Sprint 4 | `US-33`, `US-34`, `US-35`, `US-20`, `US-40` |
+| Đối chiếu `openapi.yaml` & kiểm thử | Chưa xác nhận đồng bộ cuối kỳ | Xác nhận khớp `docs/openapi.yaml`, `database/01_schema.sql`, `test_us33_34_resident_portal.py` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
-| Bề mặt API | Giao thẩm quyền xét duyệt `/change-requests*` cho `ADMIN`, mô tả `PortalHousehold` chỉ gồm `household`, `residents` và `vehicles`, chưa nêu endpoint `POST /portal/change-requests/evidence`, trả `404` cho truy cập chéo hộ và có thông tin code-first cùng thuật ngữ cũ. | Chuyển thẩm quyền `/change-requests*` sang riêng **`BQT`** (`403 FORBIDDEN` cho `ADMIN`), mở rộng `PortalHousehold` gồm đủ `temporary_stays`, `temporary_absences`, `residency_events` (`AC-33.1`). | `AC-33.1` |
-| Nghiệp vụ hộ / cư dân | — | Bổ sung `POST /portal/change-requests/evidence` (`AC-34.1`), quy định trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` khi truy cập chéo hộ (`AC-33.2`), cấm sửa trường tính phí (`AC-34.4`), kiểm tra `DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`) và dọn nội dung code-first/thuật ngữ cũ. | `AC-34.1`, `AC-33.2`, `AC-34.4`, `AC-34.5` |
+| RBAC `/change-requests*` | Giao thẩm quyền xét duyệt cho `ADMIN` | Chuyển riêng sang `BQT` (`403 FORBIDDEN` cho `ADMIN`) | Đồng bộ SSOT |
+| `PortalHousehold` | Chỉ gồm `household`, `residents`, `vehicles` | Mở rộng thêm `temporary_stays`, `temporary_absences`, `residency_events` | `AC-33.1` |
+| `POST /portal/change-requests/evidence` | Chưa nêu endpoint tải tệp minh chứng | Bổ sung endpoint upload `multipart/form-data` | `AC-34.1` |
+| Truy cập chéo hộ (IDOR) | Trả `404` khi cư dân truy cập tài nguyên hộ khác | Trả `403 FORBIDDEN` kèm `AuditLog (ACCESS_DENIED)` | `AC-33.2` |
+| Trường tính phí & `DUPLICATE_CCCD` | Chưa nhấn mạnh khóa trường tính phí và thời điểm check CCCD | Cấm sửa `area_m2`/mã căn; kiểm `409 DUPLICATE_CCCD` ở bước `BQT` duyệt | `AC-34.4`, `AC-34.5` |
+| Nội dung code-first & thuật ngữ cũ | Còn chi tiết code-first và thuật ngữ cũ | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
