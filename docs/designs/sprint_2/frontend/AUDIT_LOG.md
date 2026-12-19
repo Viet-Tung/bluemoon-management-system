@@ -49,37 +49,44 @@ flowchart LR
 ### Tích hợp API
 - `ApiClient.getAuditLogs({ page, page_size: PAGE_SIZE, action, entity_type, user_id, from, to })` $\rightarrow$ `GET /api/v1/audit-logs`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-32.1` | `AuditLogsPage` (`/admin/audit-logs`), `ApiClient.getAuditLogs`, `Modal` | Lọc 5 tiêu chí (`action`, `entity_type`, `user_id`, `from`, `to`) debounce `300ms`; hiển thị `username`/`user_full_name`, bảng `PAGE_SIZE = 20` và Modal đối chiếu JSON `old_value`/`new_value`, `reason`, `ip_address`, `user_agent` |
+| `AC-32.2` | `AuditLogsPage`, `RoleRoute(['ADMIN'])`, `Sidebar` | Giao diện chỉ đọc (không có nút tạo/sửa/xóa), ẩn khỏi các vai trò khác `ADMIN` và điều hướng fallback theo vai trò |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Giao diện phác thảo cục bộ ban đầu chỉ đọc danh sách đơn giản từ `ApiClient.getAuditLogs()`, chưa có bộ lọc ngày/đối tượng/người thực hiện và thiếu modal đối chiếu `old_value`/`new_value`.
-
-#### Nội dung mới
-- Thiết kế và triển khai màn hình `AuditLogsPage.tsx` (`/admin/audit-logs`) kết nối API phân trang `PAGE_SIZE = 20`, 5 bộ lọc máy chủ (`action`, `entity_type`, `user_id`, `from`, `to`), thanh tìm nhanh cục bộ và Modal xem chi tiết JSON `old_value`/`new_value`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `AuditLogsPage.tsx` | Bản phác thảo cục bộ thiếu bộ lọc và modal chi tiết | Xây dựng `/admin/audit-logs` phân trang `PAGE_SIZE = 20`, 5 bộ lọc máy chủ và tìm nhanh | Khởi tạo phiên bản |
+| Modal JSON chi tiết | Chưa có hộp thoại đối chiếu | Thêm Modal hiển thị `old_value`/`new_value` định dạng JSON | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử giao diện (`BUG_FE_US_32_AUDIT_DEBOUNCE_04`), phát hiện các ô lọc văn bản gọi API ngay khi gõ không qua debounce `300ms`, danh sách gợi ý `<datalist>` chứa mã hành động chưa khớp hoàn toàn Backend (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`), và `DashboardPage.tsx` còn hiển thị trạng thái sao lưu bằng tiếng Anh.
-
-#### Nội dung mới
-- Bổ sung cặp state trễ `debouncedAction`, `debouncedEntityType`, `debouncedUserId` (`300ms`, tự động đặt `page = 1`) giúp tránh gửi yêu cầu liên tục khi người dùng đang gõ.
-- Chuẩn hóa hằng số gợi ý `AUDIT_ACTION_OPTIONS` và `AUDIT_ENTITY_OPTIONS` đồng bộ với Backend, đồng thời Việt hóa bảng nhãn `BACKUP_STATUS_META` trên `DashboardPage.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Debounce bộ lọc văn bản | Gọi API trực tiếp khi gõ | Thêm `debouncedAction`, `debouncedEntityType`, `debouncedUserId` (`300ms`, reset `page = 1`) | `BUG_FE_US_32_AUDIT_DEBOUNCE_04` |
+| `AUDIT_ACTION_OPTIONS` / `AUDIT_ENTITY_OPTIONS` | `<datalist>` chứa mã cũ (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`) | Chuẩn hóa hằng số gợi ý đồng bộ với Backend | `BUG_FE_US_32_AUDIT_DEBOUNCE_04` |
+| `BACKUP_STATUS_META` | `DashboardPage.tsx` hiển thị trạng thái sao lưu tiếng Anh | Việt hóa bảng nhãn trạng thái sao lưu | `BUG_FE_US_32_AUDIT_DEBOUNCE_04` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Chưa rà soát đối chiếu trạng thái ổn định cuối Sprint của tài liệu thiết kế giao diện sau giai đoạn tích hợp Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `AuditLogsPage.tsx` và luồng tích hợp `ApiClient.getAuditLogs` đồng bộ hoàn toàn với đặc tả `AUDIT_LOG.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Đối chiếu cuối Sprint | Chưa rà soát đồng bộ sau Sprint 3 | Đối chiếu `AUDIT_LOG.md` (`v1.3`), thiết kế BE, `docs/openapi.yaml` và kiểm thử | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Frontend `v1.2` còn điều hướng fallback khi không đủ quyền về `/dashboard`, giả định `ADMIN` truy cập `DashboardPage.tsx`, gợi ý hành động/thực thể chưa bao phủ đầy đủ phân hệ thu hộ/miễn giảm/khôi phục và mô tả còn chứa tên biến state nội bộ.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): sửa fallback `RoleRoute` đúng **5 vai trò**, tách `ADMIN` khỏi `DashboardPage` theo `Ma trận R21/R23`, bổ sung hiển thị `username`/`user_full_name` từ `AuditLog`, mở rộng gợi ý lọc đủ 5 vai trò/tiện ích/sao lưu và chuẩn hóa văn phong Design-Before-Code sạch khỏi biến state nội bộ.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Fallback `RoleRoute` | Điều hướng fallback mặc định về `/dashboard` | Phân luồng fallback theo đủ 5 vai trò | `CR-FE-01` |
+| Phân tách `ADMIN` khỏi `DashboardPage` | Giả định `ADMIN` truy cập `DashboardPage.tsx` | Tách `ADMIN` chỉ dùng `/admin/*` theo `Ma trận R21/R23` | `CR-FE-01` |
+| `AuditLog.username` / `user_full_name` | Chưa hiển thị trên bảng nhật ký | Bổ sung hiển thị `username`/`user_full_name` từ `AuditLog` | `CR-FE-01` |
+| Gợi ý hành động & thực thể | Chưa bao phủ thu hộ/miễn giảm/khôi phục | Mở rộng gợi ý lọc cho cả 5 vai trò và nghiệp vụ mới | `CR-FE-01` |
+| Văn phong thiết kế | Còn tên biến state nội bộ | Chuẩn hóa Design-Before-Code, gỡ tên biến state nội bộ | `CR-FE-01` |

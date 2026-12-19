@@ -496,17 +496,22 @@ def create_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("TREASURER", "ACCOUNTANT")),
 ) -> DonationSchema:
-    normalized_idem_key: Optional[str] = None
-    if idempotency_key is not None:
-        cleaned_key = idempotency_key.strip()
-        if not cleaned_key or len(cleaned_key) < 8 or len(cleaned_key) > 100:
-            raise AppAPIException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code="VALIDATION_ERROR",
-                message="Header Idempotency-Key phải có độ dài từ 8 đến 100 ký tự.",
-                details=[{"field": "Idempotency-Key", "message": "Độ dài hợp lệ từ 8 đến 100 ký tự."}],
-            )
-        normalized_idem_key = cleaned_key
+    if idempotency_key is None or not idempotency_key.strip():
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Header Idempotency-Key là bắt buộc khi ghi nhận đóng góp tự nguyện.",
+            details=[{"field": "Idempotency-Key", "message": "Vui lòng truyền header Idempotency-Key (8-100 ký tự)."}],
+        )
+    cleaned_key = idempotency_key.strip()
+    if len(cleaned_key) < 8 or len(cleaned_key) > 100:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="VALIDATION_ERROR",
+            message="Header Idempotency-Key phải có độ dài từ 8 đến 100 ký tự.",
+            details=[{"field": "Idempotency-Key", "message": "Độ dài hợp lệ từ 8 đến 100 ký tự."}],
+        )
+    normalized_idem_key = cleaned_key
 
     if current_user.role.code == "ACCOUNTANT" and payload.method != PaymentMethod.BANK_TRANSFER:
         raise AppAPIException(

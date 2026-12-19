@@ -1,7 +1,7 @@
 # Đặc tả cụm Cổng Cư dân Hồ sơ
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -111,50 +111,64 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 ### Tiêu chuẩn hoàn thành
 - Đạt 100% `AC-33.1..33.2`, `AC-34.1..34.5` và `Ma trận R13/R14` qua unit tests và integration tests PostgreSQL 15+ (chống IDOR `403` + log `ACCESS_DENIED`, kiểm tra `409 DUPLICATE_CCCD` ở bước `BQT` duyệt, khóa chỉnh `area_m2` và chặn `ADMIN`).
 
+### Sơ đồ trạng thái nghiệp vụ (`profile_change_requests`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: POST /portal/change-requests (RESIDENT)
+    PENDING --> APPROVED: PUT /change-requests/{id}/approve (BQT, áp dụng thay đổi & ghi AuditLog)
+    PENDING --> REJECTED: PUT /change-requests/{id}/reject (BQT, kèm lý do)
+    APPROVED --> [*]
+    REJECTED --> [*]
+```
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có đặc tả chính thức cho cổng thông tin cư dân và luồng phê duyệt yêu cầu chỉnh sửa thông tin; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
-
-#### Nội dung mới
-- Thiết lập đặc tả ban đầu cho cụm Cổng Cư dân và Hồ sơ (`US-33`, `US-34`), quy định cơ chế xác định hộ duy nhất từ JWT token (`_require_resident_household`) nhằm ngăn ngừa lỗ hổng IDOR.
-- Định nghĩa các thành phần Backend `models/portal.py`, `schemas/portal.py`, `routers/portal.py` cùng hai màn hình `PortalPage.tsx` (dành cho `RESIDENT`) và `ChangeRequestsReviewPage.tsx` (dành cho `ADMIN`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Cụm `US-33`, `US-34` | Chưa có đặc tả chính thức cho Cổng cư dân và duyệt hồ sơ | Khởi tạo đặc tả kèm `_require_resident_household` chống IDOR từ JWT token | `US-33`, `US-34` |
+| Thành phần triển khai | Chỉ có giao diện phác thảo cục bộ chưa nối API | Định nghĩa `models/portal.py`, `schemas/portal.py`, `routers/portal.py`, `PortalPage.tsx`, `ChangeRequestsReviewPage.tsx` | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các ràng buộc hộ hoạt động (`INACTIVE`), trạng thái nhân khẩu cư trú (`DA_CHUYEN_DI`/`DA_QUA_DOI`) và thiếu cơ chế khóa đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời luồng xuất biên lai cho cư dân chưa giữ khóa dòng xuyên suốt lúc dựng PDF.
-
-#### Nội dung mới
-- Bổ sung hàm chuẩn hóa `_is_head_relationship` để ngăn cư dân tự gán hoặc gỡ nhãn quan hệ `'CHỦ HỘ'` trái luồng nghiệp vụ Đổi chủ hộ.
-- Bổ sung kiểm tra hộ `ACTIVE` và nhân khẩu thuộc trạng thái `THUONG_TRU`/`TAM_VANG` ở cả bước tạo lẫn duyệt đề nghị, kết hợp khóa dòng `.with_for_update()` để tránh phê duyệt/từ chối trùng lặp.
-- Quy định giữ khóa dòng `FOR UPDATE` xuyên suốt quá trình dựng PDF trong `get_portal_payment_receipt` nhằm bảo toàn chính xác số lần in và watermark `BẢN SAO`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `_is_head_relationship` | Thiếu khóa đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` | Chặn tự gán/gỡ quan hệ `'CHỦ HỘ'` trái luồng Đổi chủ hộ | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
+| Kiểm tra hộ & nhân khẩu | Thiếu ràng buộc hộ `ACTIVE` và trạng thái `THUONG_TRU`/`TAM_VANG` | Kiểm tra ở cả bước tạo/duyệt kèm `.with_for_update()` | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
+| Khóa dòng `get_portal_payment_receipt` | Chưa giữ khóa dòng xuyên suốt lúc dựng PDF | Giữ `FOR UPDATE` suốt quá trình dựng PDF bảo toàn `print_count` và `BẢN SAO` | Đồng bộ phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện hệ thống bắt buộc kiểm tra `CCCD` theo điều kiện tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, bỏ sót chuỗi minh chứng chưa bấm thêm trong `evidenceInput`, hiển thị thiếu badge 4 trạng thái cư trú và thiếu nhãn Việt hóa cho `vehicle_type` (`BUG_FE_US_34_PORTAL_EVIDENCE_02`).
-
-#### Nội dung mới
-- Điều chỉnh logic kiểm chuẩn trên biểu mẫu chỉ bắt buộc `CCCD` tuổi `>= 14` khi `(dobChanged || cccdChanged)` nhằm cho phép cập nhật bình thường các trường thông tin khác.
-- Tự động gộp `evidenceInput.trim()` vào danh sách minh chứng lúc gửi đề nghị để không làm thất thoát tệp đang nhập, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Kiểm tra `CCCD >= 14` trên form | Bắt buộc kiểm `CCCD` ngay cả khi không sửa ngày sinh/CCCD | Chỉ bắt buộc khi `(dobChanged \|\| cccdChanged)` | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| Minh chứng `evidenceInput` | Bỏ sót chuỗi minh chứng đang gõ chưa bấm thêm | Tự gộp `evidenceInput.trim()` vào danh sách khi gửi | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| Badge & nhãn tiếng Việt | Thiếu badge 4 trạng thái cư trú và nhãn `vehicle_type` | Bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS` | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
 
 ### v1.3
 
-#### Nội dung cũ
-- Đặc tả cần được rà soát thống nhất giữa Backend, Frontend và ranh giới phạm vi Sprint 3 (`US-33`/`US-34` tách bạch với `US-35` Sprint 4) trước khi nghiệm thu.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` (cùng các endpoint liên thông `US-20`, `US-40`) tách biệt khỏi `US-35` thuộc Sprint 4.
-- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc chống IDOR/whitelist và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Ranh giới `US-35` (Sprint 4) | Chưa chốt tách bạch với các endpoint liên thông và `US-35` | Chốt phạm vi `US-33`/`US-34` (kèm `US-20`, `US-40`); giữ `US-35` ở Sprint 4 | `US-33`, `US-34`, `US-35`, `US-20`, `US-40` |
+| Đối chiếu `openapi.yaml` & kiểm thử | Chưa xác nhận đồng bộ cuối kỳ | Xác nhận khớp `docs/openapi.yaml`, `database/01_schema.sql`, `test_us33_34_resident_portal.py` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
-#### Nội dung cũ
-- Giao thẩm quyền xét duyệt `/change-requests*` cho `ADMIN`, mô tả `PortalHousehold` chỉ gồm `household`, `residents` và `vehicles`, chưa nêu endpoint `POST /portal/change-requests/evidence`, trả `404` cho truy cập chéo hộ và có thông tin code-first cùng thuật ngữ cũ.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC `/change-requests*` | Giao thẩm quyền xét duyệt cho `ADMIN` | Chuyển riêng sang `BQT` (`403 FORBIDDEN` cho `ADMIN`) | Đồng bộ SSOT |
+| `PortalHousehold` | Chỉ gồm `household`, `residents`, `vehicles` | Mở rộng thêm `temporary_stays`, `temporary_absences`, `residency_events` | `AC-33.1` |
+| `POST /portal/change-requests/evidence` | Chưa nêu endpoint tải tệp minh chứng | Bổ sung endpoint upload `multipart/form-data` | `AC-34.1` |
+| Truy cập chéo hộ (IDOR) | Trả `404` khi cư dân truy cập tài nguyên hộ khác | Trả `403 FORBIDDEN` kèm `AuditLog (ACCESS_DENIED)` | `AC-33.2` |
+| Trường tính phí & `DUPLICATE_CCCD` | Chưa nhấn mạnh khóa trường tính phí và thời điểm check CCCD | Cấm sửa `area_m2`/mã căn; kiểm `409 DUPLICATE_CCCD` ở bước `BQT` duyệt | `AC-34.4`, `AC-34.5` |
+| Nội dung code-first & thuật ngữ cũ | Còn chi tiết code-first và thuật ngữ cũ | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
 
-#### Nội dung mới
-- Chuyển thẩm quyền `/change-requests*` sang riêng **`BQT`** (`403 FORBIDDEN` cho `ADMIN`), mở rộng `PortalHousehold` gồm đủ `temporary_stays`, `temporary_absences`, `residency_events` (`AC-33.1`).
-- Bổ sung `POST /portal/change-requests/evidence` (`AC-34.1`), quy định trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` khi truy cập chéo hộ (`AC-33.2`), cấm sửa trường tính phí (`AC-34.4`), kiểm tra `DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`) và dọn nội dung code-first/thuật ngữ cũ.
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`profile_change_requests`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `PENDING → APPROVED / REJECTED` | `01_schema.sql`, `US-34` |

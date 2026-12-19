@@ -55,30 +55,45 @@ flowchart LR
 - Chỉ số điện/nước: `ApiClient.getUtilityReadings({ page, page_size: 20, billing_month, provider_id, fee_type_id, household_id })`, `createUtilityReading`, `updateUtilityReading`.
 - Gói cước & Hóa đơn thu hộ: `ApiClient.getUtilitySubscriptions`, `createUtilitySubscription`, `deactivateUtilitySubscription`, `getUtilityBills`, `generateUtilityBills`, `getUtilityBill`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-36.1` | `VehiclesPage` (Modal `Đăng ký phương tiện`), `ApiClient.createVehicle`, `getVehicles` | Chỉ `BQT` thấy nút đăng ký; lọc theo biển số, Hộ, loại xe, trạng thái |
+| `AC-36.2` | `VehiclesPage` (Modal `Hủy đăng ký gửi xe`), `ApiClient.unregisterVehicle` | Chuyển `INACTIVE` không xóa cứng; chỉ hiển thị nút hủy cho `BQT` |
+| `AC-36.3` | `VehiclesPage` (modal tạo/sửa phương tiện) | Trường `plate_number` không bắt buộc khi chọn `vehicle_type = BICYCLE` |
+| `AC-36.4` | `VehiclesPage`, `createVehicle`, `updateVehicle` | Hiển thị thông báo khi backend trả `409 DUPLICATE_PLATE` |
+| `AC-37.1` | `VehiclesPage` (`getVehicles`, trạng thái `ACTIVE`) | Hiển thị danh sách xe `ACTIVE` theo loại xe phục vụ đối chiếu `ACCOUNTANT` trước khi chạy kỳ thu |
+| `AC-37.2` | `VehiclesPage` (lọc `household_id`, `vehicle_type`, `status`) | Đối chiếu số lượng xe máy/ô tô `ACTIVE` của từng Hộ |
+| `AC-38.1` | `UtilitiesPage` (`/utilities`, tab chỉ số), `getUtilityReadings`, `createUtilityReading`, `updateUtilityReading` | Nhập/sửa theo `billing_month`; cảnh báo `TARIFF_NOT_CONFIGURED`, `DUPLICATE_READING`, `UTILITY_BILL_ALREADY_PAID` |
+| `AC-38.2` | `UtilitiesPage` (modal nhập chỉ số cũ/mới) | Kiểm tra `current >= previous` ở form và hiển thị lỗi `400 VALIDATION_ERROR` |
+| `AC-38.3` | `UtilitiesPage`, `UtilityReading` (`tier_breakdown`) | Hiển thị đơn giá đồng giá hoặc bảng chi tiết bậc thang `tier_breakdown` |
+| `AC-38.4` | `UtilitiesPage`, `getUtilitySubscriptions`, `createUtilitySubscription`, `deactivateUtilitySubscription`, `getUtilityBills`, `generateUtilityBills`, `getUtilityBill` | Quản lý gói cước cố định và hóa đơn thu hộ riêng theo `billing_month`, tách khỏi `BillingPage` (`AC-39.1`, `D-14`) |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có giao diện Frontend quản lý phương tiện và chỉ số công tơ điện nước.
-
-#### Nội dung mới
-- Thiết kế và hoàn thiện màn hình `VehiclesPage.tsx` (`/vehicles`) hỗ trợ tra cứu, đăng ký, cập nhật và hủy đăng ký phương tiện theo phân quyền `ADMIN`/`ACCOUNTANT`.
-- Triển khai tab `utilities` trong `BillingPage.tsx` (`/billing`) phục vụ lọc, nhập mới và chỉnh sửa chỉ số công tơ điện nước (`UtilityReading`) kết nối đầy đủ tới API Sprint 2.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `VehiclesPage.tsx` | Chưa có giao diện quản lý phương tiện | Xây dựng `/vehicles` tra cứu, đăng ký, cập nhật, hủy xe (`ADMIN`/`ACCOUNTANT`) | Khởi tạo phiên bản |
+| Tab `utilities` trong `BillingPage.tsx` | Chưa có giao diện nhập chỉ số điện nước | Triển khai tab `utilities` kết nối API chỉ số Sprint 2 | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Thanh tìm kiếm Omnibox trên `Header.tsx` khi điều hướng sang `/vehicles?q=...` còn giữ tiền tố `Biển số ` khiến ô lọc `plateSearch` trên `/vehicles` không tự khớp biển số xe.
-
-#### Nội dung mới
-- Chuẩn hóa cơ chế bóc tách tiền tố nhãn từ Omnibox (`extractSearchKeyword`), bảo đảm luồng tìm kiếm chuyển thẳng sang `/vehicles?q=...` điền đúng biển số vào `plateSearch`.
-- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), thiết kế Backend (`v1.2`), `docs/openapi.yaml` và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `extractSearchKeyword` (`?q=`) | Omnibox giữ tiền tố `Biển số ` khi sang `/vehicles?q=...` | Bóc tiền tố nhãn để điền đúng biển số vào `plateSearch` | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu `VEHICLES_UTILITIES.md` (`v1.3`), thiết kế BE (`v1.2`), `docs/openapi.yaml` và test | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Frontend `v1.1` gán quyền phương tiện/kỳ thu cho `ADMIN`, yêu cầu biển số mọi xe, gắn tab chỉ số điện nước vào `billing_period_id`, thiếu gói cước Internet (`/utility-subscriptions`) và hóa đơn thu hộ riêng (`/utility-bills`), đồng thời chứa tên biến state nội bộ, số dòng code và thuật ngữ `hộ gia đình`.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` ghi phương tiện, `ACCOUNTANT` ghi chỉ số/gói cước/hóa đơn thu hộ), hỗ trợ `BICYCLE` không bắt buộc biển số (`AC-36.3`), chuyển luồng chỉ số sang `billing_month` kèm hiển thị `tier_breakdown`, bổ sung giao diện quản lý gói cước cố định và hóa đơn thu hộ riêng (`AC-38.4`), chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC `RoleRoute` | Gán quyền phương tiện/kỳ thu cho `ADMIN` | Đổi `RoleRoute(['BQT', 'ACCOUNTANT'])`: `BQT` ghi xe, `ACCOUNTANT` ghi thu hộ | `CR-FE-01` |
+| `BICYCLE.plate_number` | Bắt buộc biển số mọi loại xe | Cho phép để trống biển số khi chọn `BICYCLE` | `AC-36.3`, `CR-FE-01` |
+| Tách `/utilities` theo `billing_month` | Gắn tab chỉ số vào `billing_period_id` | Tách sang `UtilitiesPage.tsx` theo `billing_month`, hiển thị `tier_breakdown` | `CR-FE-01` |
+| Gói cước & hóa đơn thu hộ | Thiếu `/utility-subscriptions` và `/utility-bills` | Bổ sung giao diện gói cước cố định và hóa đơn thu hộ riêng | `AC-38.4`, `CR-FE-01` |
+| Thuật ngữ & văn phong | Còn biến state nội bộ, số dòng code và `hộ gia đình` | Chuẩn hóa `Hộ` và văn phong Design-Before-Code | `CR-FE-01` |

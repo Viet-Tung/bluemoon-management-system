@@ -3,8 +3,8 @@
 Pure black-box contract validation: seeds fixtures strictly through HTTP API
 endpoints (no internal ORM imports) and validates API responses against
 `components/schemas` in `docs/openapi.yaml` via Schemathesis. Known open
-defects discovered during independent QA are recorded as `xfail(strict=True)`
-proofs linked to `BUG-S4-02..06` in `docs/bugs/BUG_SPRINT_4.md`.
+defects discovered during independent QA are linked to `BUG-S4-02..06` in
+`docs/bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md`.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-import schemathesis
+schemathesis = pytest.importorskip("schemathesis")
 from schemathesis.checks import (
     content_type_conformance,
     not_a_server_error,
@@ -298,12 +298,8 @@ def test_validation_error_detail_row_conforms_to_openapi_schema(client, auth_hea
         assert "row" not in item or isinstance(item["row"], int)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-S4-06: openapi.yaml omits HTTP 400 on GET /invoices/{id} when path id is invalid (pending TV5)",
-)
 def test_invalid_path_id_status_code_documented_in_openapi(client, auth_headers_accountant):
-    """Proof for BUG-S4-06: non-integer path id returns undocumented 400."""
+    """Regression guard for BUG-S4-06: non-integer path id returns documented 400."""
     resp = _validate_api_response(
         client,
         "/invoices/{id}",

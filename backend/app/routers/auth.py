@@ -40,7 +40,7 @@ def login(
     Đăng nhập hệ thống:
     - Nếu đúng: reset failed_login_count, cập nhật last_login_at, trả về JWT Token và User profile.
     - Nếu sai mật khẩu >= 5 lần liên tiếp: khóa tài khoản 15 phút, trả về HTTP 423 ACCOUNT_LOCKED (AC-28.2).
-    - Nếu tài khoản is_active = False: trả về HTTP 403 ACCOUNT_DISABLED.
+    - Nếu tài khoản is_active = False: trả về HTTP 403 ADMIN_LOCKED.
     """
     username = req.username.strip().lower()
     # PostgreSQL rejects NUL bytes in text parameters with DataError; treat as invalid credentials.
@@ -79,11 +79,11 @@ def login(
             user.failed_login_count = 0
             db.commit()
 
-    # 2. Kiểm tra tài khoản có bị vô hiệu hóa không
+    # 2. Kiểm tra tài khoản có bị Admin khóa/vô hiệu hóa không (AC-28.4)
     if not user.is_active:
         raise AppAPIException(
             status_code=status.HTTP_403_FORBIDDEN,
-            code="ACCOUNT_DISABLED",
+            code="ADMIN_LOCKED",
             message="Tài khoản đã bị vô hiệu hóa.",
         )
 
@@ -199,7 +199,16 @@ def change_password(
             message="Mật khẩu cũ không chính xác.",
         )
 
-    # 2. Kiểm tra độ mạnh mật khẩu mới theo chính sách hệ thống (AC-29.1)
+    # 2. Từ chối nếu mật khẩu mới trùng mật khẩu cũ (AC-29.3)
+    if req.new_password == req.old_password:
+        raise AppAPIException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="SAME_AS_OLD_PASSWORD",
+            message="Mật khẩu mới phải khác mật khẩu hiện tại.",
+            details=[{"field": "new_password", "message": "Mật khẩu mới không được trùng mật khẩu cũ."}],
+        )
+
+    # 3. Kiểm tra độ mạnh mật khẩu mới theo chính sách hệ thống (AC-29.1)
     is_valid, error_msg = validate_password_strength(req.new_password)
     if not is_valid:
         raise AppAPIException(

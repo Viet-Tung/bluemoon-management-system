@@ -1,7 +1,7 @@
 # Đặc tả cụm Biến động Cư trú
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -161,50 +161,77 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 ### Tiêu chuẩn hoàn thành
 - Đạt 100% `AC-07.1..07.4`, `AC-08.1..08.5`, `AC-09.1..09.2`, `AC-10.1` và `Ma trận R4/R6` qua unit tests và integration tests PostgreSQL 15+ (khóa dòng, kiểm tra trùng thời hạn, phân quyền `BQT` và chặn `ADMIN`/`ACCOUNTANT`).
 
+### Sơ đồ trạng thái nghiệp vụ (`temporary_residences` & `temporary_absences`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: POST /temporary-stays (BQT)
+    ACTIVE --> EXPIRED: quá end_date
+    ACTIVE --> ENDED: POST /temporary-stays/{id}/end (BQT)
+    EXPIRED --> ENDED: POST /temporary-stays/{id}/end (BQT)
+    ENDED --> [*]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: POST /temporary-absences (BQT)
+    ACTIVE --> EXPIRED: quá end_date
+    ACTIVE --> RETURNED: POST /temporary-absences/{id}/return (BQT)
+    EXPIRED --> RETURNED: POST /temporary-absences/{id}/return (BQT)
+    ACTIVE --> ENDED: kết thúc hồ sơ
+    RETURNED --> [*]
+    ENDED --> [*]
+```
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có đặc tả chính thức cho giao diện và API quản lý biến động nhân khẩu, khai báo tạm trú, tạm vắng và cảnh báo hết hạn.
-
-#### Nội dung mới
-- Thiết lập đặc tả ban đầu cho cụm Biến động Cư trú (`US-07`, `US-08`, `US-09`, `US-10`), định nghĩa mô hình dữ liệu `models/residency.py`, các endpoint nghiệp vụ trong `routers/residents.py` và `routers/temporary_stays.py`.
-- Quy định màn hình chuyên trách `TemporaryStaysPage.tsx` và phần mở rộng modal biến động nhân khẩu trên `ResidentsPage.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Cụm `US-07`..`US-10` | Chưa có đặc tả biến động nhân khẩu, tạm trú, tạm vắng, cảnh báo | Khởi tạo đặc tả `US-07`, `US-08`, `US-09`, `US-10` và `models/residency.py` | `US-07`, `US-08`, `US-09`, `US-10` |
+| Giao diện cư trú | Chưa có màn hình quản lý tạm trú và tạm vắng | Xác định `TemporaryStaysPage.tsx` và modal biến động trên `ResidentsPage.tsx` | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát máy trạng thái và kiểm thử tích hợp PostgreSQL, phát hiện thiếu các chốt bảo vệ chuyển trạng thái nhân khẩu/chủ hộ trên `create_residency_event`, thiếu kiểm tra occupancy khác hộ khi đăng ký tạm trú và gọi `.with_for_update()` chung với `joinedload` gây xung đột outer join (`BUG_BE_US_07_RESIDENCY_GUARDS_01`, `BUG_BE_US_08_STAY_LOCK_CONFLICT_02`).
-
-#### Nội dung mới
-- Bổ sung đầy đủ chốt bảo vệ trạng thái hộ (`ACTIVE`), nhân khẩu (`DA_QUA_DOI`, `TRO_VE`), chặn `CHUYEN_DI`/`QUA_DOI` đối với Chủ hộ đang hoạt động và kiểm tra `effective_date >= date_of_birth` trên `routers/residents.py` nhằm ngăn sai lệch dữ liệu cư trú.
-- Bổ sung kiểm tra căn hộ đã có hộ khác cư trú trong `create_temporary_stay` trên `routers/temporary_stays.py` để bảo toàn tính duy nhất của hộ cư trú tại căn hộ.
-- Tách truy vấn khóa dòng `.with_for_update()` khỏi `joinedload` trong `end_temporary_stay` và `return_temporary_absence` để tránh lỗi outer join trên PostgreSQL, đồng thời chuẩn hóa ngày hiệu lực `effective_date = max(date.today(), stay.start_date)`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Chốt trạng thái `create_residency_event` | Thiếu kiểm tra hộ `ACTIVE`, `DA_QUA_DOI`, Chủ hộ và `date_of_birth` | Bổ sung đủ chốt bảo vệ trạng thái trên `routers/residents.py` | `BUG_BE_US_07_RESIDENCY_GUARDS_01` |
+| Kiểm tra hộ khác cư trú | Thiếu kiểm tra occupancy khác hộ trong `create_temporary_stay` | Chặn đăng ký tạm trú vào căn hộ đang có hộ khác ở | `BUG_BE_US_08_STAY_LOCK_CONFLICT_02` |
+| Khóa dòng `.with_for_update()` | Gọi `.with_for_update()` chung `joinedload` gây lỗi outer join | Tách khóa dòng độc lập trong `end_temporary_stay`, `return_temporary_absence` | `BUG_BE_US_08_STAY_LOCK_CONFLICT_02` |
+| Ngày hiệu lực `effective_date` | Chưa chuẩn hóa ngày kết thúc tạm trú so với `start_date` | Chuẩn hóa `effective_date = max(date.today(), stay.start_date)` | `BUG_BE_US_08_STAY_LOCK_CONFLICT_02` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp Frontend trên `ResidentsPage.tsx`, phát hiện nút mở modal biến động cư trú vẫn hiển thị đối với các dòng nhân khẩu đã xóa mềm (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
-
-#### Nội dung mới
-- Bổ sung điều kiện `!r.is_deleted` cho nút mở modal biến động cư trú trên `ResidentsPage.tsx` để ngăn thao tác trên bản ghi nhân khẩu đã xóa mềm.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nút biến động (`is_deleted = true`) | Hiển thị nút mở modal biến động cho nhân khẩu đã xóa mềm | Bổ sung điều kiện `!r.is_deleted` trên `ResidentsPage.tsx` | `BUG_FE_US_07_RESIDENT_EVENTS_BTN_03` |
 
 ### v1.3
 
-#### Nội dung cũ
-- Đặc tả cần được rà soát toàn diện về máy trạng thái, cơ chế khóa dòng PostgreSQL và luồng giao diện trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-07`..`US-10`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc khóa PostgreSQL và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Đối chiếu `openapi.yaml` & kiểm thử | Chưa chốt cuối kỳ về máy trạng thái và khóa PostgreSQL | Chốt tài liệu khớp `docs/openapi.yaml`, `database/01_schema.sql`, `test_us07_11_residency_stays.py` | `US-07`, `US-10` |
 
 ### v2.0
 
-#### Nội dung cũ
-- Giao quyền cụm Biến động Cư trú cho `ADMIN` (và cho `ACCOUNTANT` đọc `/residents/{id}/events`), cho phép gửi `TRO_VE` trực tiếp vào `POST /residents/{id}/events`, bắt buộc `cccd` ở tạm trú, dùng mã lỗi `CANNOT_DELETE_HEAD`/`INVALID_STATE_TRANSITION`/`ACTIVE_ABSENCE_EXISTS`, chưa mô tả `PATCH` gia hạn tạm trú/tạm vắng, `GET /households/{id}/events`, `is_overdue`/`days_overdue` và nhắc thuật ngữ `hộ gia đình`, mốc git/tên file test.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC `BQT` | Giao `ADMIN` (và `ACCOUNTANT` đọc `/residents/{id}/events`) | Chuyển toàn bộ sang `BQT`; chặn `ADMIN`/`ACCOUNTANT` bằng `403` | `NFR-011` |
+| `POST /residents/{id}/events` | Cho phép gửi trực tiếp loại `TRO_VE` | Chỉ nhận 4 loại `CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI` | Đồng bộ SSOT |
+| Mã lỗi chuẩn `snake_case` | Dùng `CANNOT_DELETE_HEAD`, `INVALID_STATE_TRANSITION`, `ACTIVE_ABSENCE_EXISTS` | Đổi sang `HEAD_CANNOT_LEAVE`, `INVALID_RESIDENT_STATUS`, `RESIDENT_NOT_PERMANENT` | Đồng bộ SSOT |
+| Chống trùng thời hạn | Chưa chuẩn hóa mã lỗi chồng lấn khoảng thời gian | Bổ sung `STAY_PERIOD_OVERLAP`, `ABSENCE_PERIOD_OVERLAP` | `AC-08.5` |
+| `no_cccd_reason` | Bắt buộc nhập `cccd` ở mọi hồ sơ tạm trú | Cho phép trống `cccd` kèm `no_cccd_reason` cho trẻ nhỏ | `D-08` |
+| `PATCH` gia hạn tạm trú/tạm vắng | Chưa mô tả endpoint sửa/gia hạn | Bổ sung `PATCH /temporary-stays/{id}` và `PATCH /temporary-absences/{id}` | Đồng bộ SSOT |
+| `GET /households/{id}/events` | Chưa có API xem lịch sử biến động cả hộ | Bổ sung `GET /households/{id}/events` | `AC-10.1` |
+| `is_overdue` / `days_overdue` | Thiếu cờ và số ngày quá hạn trên `ExpiringStay` | Bổ sung `is_overdue`, `days_overdue` | `AC-09.2` |
+| Nội dung code-first & thuật ngữ cũ | Còn `hộ gia đình`, mốc git, tên file test | Đã gỡ chi tiết code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |
 
-#### Nội dung mới
-- Chuyển toàn bộ thẩm quyền cụm sang `BQT` (chặn `ADMIN` và `ACCOUNTANT` bằng `403 FORBIDDEN` theo `Ma trận R4/R6` và `NFR-011`).
-- Chuẩn hóa `POST /residents/{id}/events` chỉ nhận 4 loại `CHUYEN_DEN`, `CHUYEN_DI`, `SINH`, `QUA_DOI` (`TRO_VE` tự sinh khi báo về tạm vắng), mã lỗi `HEAD_CANNOT_LEAVE`, `INVALID_RESIDENT_STATUS`, `RESIDENT_NOT_PERMANENT`, `STAY_PERIOD_OVERLAP`, `ABSENCE_PERIOD_OVERLAP`.
-- Bổ sung `no_cccd_reason` cho tạm trú (`D-08`), `PATCH /temporary-stays/{id}` & `PATCH /temporary-absences/{id}` (gia hạn/sửa đổi), `GET /households/{id}/events` (`AC-10.1`), `is_overdue`/`days_overdue` trên `ExpiringStay` (`AC-09.2`) và loại bỏ thông tin code-first/thuật ngữ cũ.
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`temporary_residences`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `ACTIVE → EXPIRED → ENDED` | `01_schema.sql`, `US-08` |
+| `stateDiagram-v2` (`temporary_absences`) | Chưa có sơ đồ trạng thái tạm vắng | Bổ sung sơ đồ `ACTIVE / EXPIRED → RETURNED / ENDED` | `01_schema.sql`, `US-08` |

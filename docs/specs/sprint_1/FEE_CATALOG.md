@@ -125,14 +125,28 @@ Tuân thủ đầy đủ đặc tả tại [docs/openapi.yaml](../../openapi.yam
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.4
-#### Nội dung cũ
-Đặc tả ban đầu cho phép cả `ADMIN` lẫn `ACCOUNTANT` thao tác ghi, `deactivate` trả `200` khi gọi lặp lại, thiếu `is_mandatory`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE` và trộn cả chi tiết `RatesModal` (Sprint 2 `US-14`) vào Sprint 1.
-#### Nội dung mới
-Thiết lập mô hình `FeeType`, liên kết nhà cung cấp thu hộ `provider_id` có kiểm tra `is_active` và hỗ trợ gửi `provider_id: null` để gỡ liên kết.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình `FeeType` | Chưa có đặc tả danh mục khoản thu | Khởi tạo đặc tả `US-12`, `US-13` (giai đoạn đầu gộp quyền `ADMIN` và `ACCOUNTANT`) | `US-12`, `US-13` |
+| Liên kết `provider_id` | Chưa kiểm tra trạng thái nhà cung cấp | Kiểm tra `is_active = true` và hỗ trợ `provider_id: null` để gỡ liên kết | `US-12`, `D-14` |
+| `POST /deactivate` | Trả `200` khi gọi lặp trên bản ghi đã ngừng | Khởi tạo hành vi idempotent không báo xung đột | `US-13` |
+| Phạm vi `US-14` | Chưa tách phần cấu hình đơn giá | Trộn chi tiết `RatesModal` (`US-14`) vào tài liệu Sprint 1 | `US-14` |
 
 ### v2.0
-#### Nội dung cũ
-Đặc tả gán quyền ghi cho `ADMIN`, thiếu `is_mandatory`, thiếu `DUPLICATE_FEE_NAME`/`FEE_TYPE_IN_USE`/`ALREADY_INACTIVE`, còn tham chiếu `docs/API_CONTRACT.md` và lẫn chi tiết `RatesModal` + biến state nội bộ.
-#### Nội dung mới
-Đồng bộ theo 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): phân tách quyền **`ACCOUNTANT`** thao tác ghi / **`BQT`** chỉ xem, bổ sung `is_mandatory`, quy tắc `D-07`, các mã xung đột `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`, phân biệt rõ phạm vi trường `FeeTypeCreate` vs `FeeTypeUpdate`, nêu rõ cơ chế duy nhất của `code` (CSDL) vs `name` (ứng dụng) và tải `service-providers` non-blocking, làm rõ quy tắc tách thu hộ `D-14`, và tách phần `RatesModal` (`US-14`) cùng `US-15..16` về đúng phạm vi Sprint 2.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC | Cả `ADMIN` và `ACCOUNTANT` đều có quyền ghi | `ACCOUNTANT` thao tác ghi; `BQT` chỉ xem | `CR-BE-01`, `CR-FE-01` |
+| `fee_types.is_mandatory` | Thiếu trường phân loại bắt buộc/tự nguyện | Bổ sung `is_mandatory` phân biệt với quỹ tự nguyện | `CR-DB-01`, `CR-BE-01`, `CR-FE-01` |
+| Quy tắc `D-07` | Chưa ghi quy tắc cơ cấu Phí vệ sinh | Phí vệ sinh thuộc phí dịch vụ trừ khi `BQT` có chủ trương tách | `D-07` |
+| Mã lỗi xung đột | Thiếu `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE` | Bổ sung đủ 3 mã lỗi `409` cho tạo/sửa/ngừng áp dụng | `CR-BE-01`, `CR-FE-01` |
+| Phạm vi schema | Chưa tách rõ trường tạo mới và cập nhật | Phân biệt trường `FeeTypeCreate` và `FeeTypeUpdate` | `CR-BE-01`, `CR-FE-01` |
+| Ràng buộc duy nhất | Chưa nêu rõ nơi kiểm tra `code` vs `name` | `code` `UNIQUE` tầng CSDL; `name` kiểm tra ở tầng ứng dụng | `CR-DB-01`, `CR-BE-01` |
+| `service-providers` | Chưa ghi chế độ nạp danh mục nhà cung cấp | Tải `service-providers` non-blocking (thuộc Sprint 3) | `CR-FE-01`, `US-39` |
+| Tách thu hộ `D-14` | Chưa nêu rõ ranh giới thu hộ tiện ích | `is_pass_through`/`METERED` tách khỏi kỳ thu bắt buộc | `D-14` |
+| Phạm vi Sprint 2 | Lẫn `RatesModal` (`US-14`) và biến state nội bộ | Đã gỡ; tách `US-14`, `US-15..16` về `FEE_RATES_EXEMPTIONS.md` | `US-14`, `US-15..16` |
+| `API_CONTRACT.md` | Tham chiếu `docs/API_CONTRACT.md` | Đã gỡ; tham chiếu `docs/openapi.yaml` | `CR-BE-01` |

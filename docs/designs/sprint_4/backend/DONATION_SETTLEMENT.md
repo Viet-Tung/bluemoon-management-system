@@ -126,12 +126,23 @@ erDiagram
 #### Danh sách bảng
 - **`donation_campaigns`** & **`donations`**: Truy vấn chỉ đọc trên các chỉ mục hiện có, loại bỏ hoàn toàn bản ghi `status = 'CANCELLED'` khi quyết toán (`AC-42.1`).
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-42 / AC-42.1` | `ReportsRouter` (`get_donation_settlement_report`), `DonationSettlementService` (`build_donation_settlements`, `export_settlement_xlsx`, `export_settlement_pdf`), `DonationSettlementReport`, `DonationSettlementRow` | Chỉ tổng hợp `Donation.status == 'VALID'`, tính `contributing_households`, `valid_voucher_count`, `total_collected`, `grand_total_collected`; xuất `.xlsx`/`.pdf` mẫu Phường; `require_roles("ACCOUNTANT", "BQT")`. |
+| `US-26 / AC-26.1` (tham chiếu) | `DonationSettlementService` (`build_donation_settlements`, `export_settlement_xlsx`, `export_settlement_pdf`) | Dùng chung dữ liệu tổng hợp giữa kết xuất JSON và tệp `.xlsx`/`.pdf`. |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Backend cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh thiết kế gói, sơ đồ lớp, sơ đồ trình tự và truy vấn tổng hợp cho `US-42` (`GET /api/v1/reports/donation-settlements`) đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Kiến trúc gói | Chưa có | Bổ sung phân rã `models/donation.py`, `schemas/report.py`, `services/donation_settlement.py`, `routers/reports.py`. | `US-42` |
+| `GET /api/v1/reports/donation-settlements` | Chưa có | Thiết kế `get_donation_settlement_report` với `require_roles("ACCOUNTANT", "BQT")`, kiểm tra `from <= to` và `404`. | `US-42`, [openapi.yaml](../../../openapi.yaml) |
+| Schema báo cáo quyết toán | Chưa có | Thiết kế `DonationSettlementReport`, `DonationSettlementRow`, `ReportFormat` trong `schemas/report.py`. | `AC-42.1`, [openapi.yaml](../../../openapi.yaml) |
+| `DonationSettlementService` | Chưa có | Thiết kế `build_donation_settlements` (chỉ lấy `status = 'VALID'`), `export_settlement_xlsx`, `export_settlement_pdf`. | `AC-42.1` |
+| Sơ đồ lớp, trình tự & ER | Chưa có | Bổ sung `classDiagram`, `sequenceDiagram` và ER `donation_campaigns`, `donations`, `households`. | `US-42`, [01_schema.sql](../../../../database/01_schema.sql) |

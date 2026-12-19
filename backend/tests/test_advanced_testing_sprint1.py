@@ -383,7 +383,7 @@ class TestAcidTransactionIntegrity:
         with TestClient(client.app, raise_server_exceptions=False) as safe_client:
             res = safe_client.post("/api/v1/households", json=payload, headers=bqt_headers)
             assert res.status_code == 500
-            assert res.json()["code"] == "INTERNAL_SERVER_ERROR"
+            assert res.json()["code"] == "INTERNAL_ERROR"
 
         # Kiểm tra CSDL: Bắt buộc không được tồn tại bản ghi hộ mồ côi (Atomicity)
         db_session.rollback()

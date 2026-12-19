@@ -59,12 +59,29 @@ flowchart LR
 - Lịch sử thu phí quản lý (`RESIDENT`): `GET /api/v1/portal/payments`, `GET /api/v1/portal/payments/{id}/receipt`.
 - Thu hộ tiện ích (`RESIDENT`): `GET /api/v1/portal/utility-readings`, `GET /api/v1/portal/utility-bills`, `GET /api/v1/portal/utility-payments`, `GET /api/v1/portal/utility-payments/{id}/receipt`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-35 / AC-35.1` | `PortalPage` (Tab Công nợ & Giấy báo phí, Modal Chi tiết giấy báo phí), `api/index.ts` (`getPortalInvoices/Detail/NoticePdf`), `types/index.ts` (`InvoiceDetail`) | Hiển thị `apartment_area`, từng khoản thu, miễn giảm, nợ cũ, Số dư có và nút `Tải PDF`. |
+| `US-35 / AC-35.2` | `PortalPage` (Tab Công nợ & Giấy báo phí), `types/index.ts` (`PortalInvoicePage`) | Làm mới `total_debt`, `credit_balance` và badge `Đã nộp đủ` trong `<= 2` giây khi mở tab. |
+| `US-35 / AC-35.3` | `PortalPage` (Tab Công nợ & Giấy báo phí), `types/index.ts` (`PortalInvoicePage`) | Hiển thị badge chuẩn `D-09` (`Chưa nộp`, `Nộp một phần`, `Quá hạn`, `Đã nộp đủ`) và số tiền còn thiếu. |
+| `US-35 / AC-35.4` | `PortalPage` (Tab Lịch sử nộp tiền), `api/index.ts` (`getPortalPayments/ReceiptPdf`), `utils/format.ts` (`triggerBlobDownload`) | Khóa nút tải nếu biên lai đã hủy; tải PDF biên lai `DOC-02` (có đánh dấu `BẢN SAO` từ lần 2). |
+| `US-35 / AC-35.5` | `PortalPage` (Tab Tiện ích & Thu hộ), `api/index.ts` (`getPortalUtilityReadings/Bills/Payments/ReceiptPdf`), `types/index.ts` (`UtilityReading`, `UtilityBill`, `UtilityPayment`) | Lọc `billing_month`, `status`; hiển thị bậc thang `tier_breakdown`, gói Internet `package_name` và tải PDF biên lai `TH...`. |
+| `US-33 / AC-33.2` (tham chiếu) | `App.tsx` (`RoleRoute(['RESIDENT'])`), `PortalPage` | Không gửi hoặc nhận `household_id` từ trình duyệt; dữ liệu gắn với token đăng nhập. |
+| `US-44 / AC-44.2` (tham chiếu) | `App.tsx` (`RoleRoute(['RESIDENT'])`), `PortalPage` | Không truyền `household_id` từ phía client, cô lập phiên truy cập tài chính hộ cư dân. |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Frontend cụm Cổng Cư dân Tài chính ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh kiến trúc thành phần, sơ đồ chuyển màn hình, bố cục giao diện 3 tab tài chính/tiện ích và tích hợp 9 API `/portal/*` cho `US-35` đồng bộ với [RESIDENT_PORTAL_FINANCE.md](../../../specs/sprint_4/RESIDENT_PORTAL_FINANCE.md) và [openapi.yaml](../../../openapi.yaml).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Kiến trúc thành phần FE | Chưa có | Phân rã `App.tsx`, `utils/format.ts`, `types/index.ts`, `api/index.ts` và mở rộng `PortalPage.tsx`. | `US-35` |
+| Phân quyền & cô lập hộ | Chưa có | Khóa `/portal` bằng `RoleRoute(['RESIDENT'])`, không truyền `household_id` từ trình duyệt. | `AC-33.2`, `AC-44.2` |
+| Tab Công nợ & Giấy báo phí | Chưa có | Thiết kế thẻ `total_debt`/`credit_balance`, bảng phân trang badge `D-09`, modal công thức và tải PDF. | `AC-35.1`, `AC-35.2`, `AC-35.3` |
+| Tab Lịch sử nộp tiền | Chưa có | Thiết kế bảng biên lai `BL...` kèm nút tải PDF `DOC-02` (vô hiệu hóa khi biên lai đã hủy). | `AC-35.4` |
+| Tab Tiện ích & Thu hộ | Chưa có | Thiết kế bảng chỉ số điện/nước, hóa đơn bậc thang/Internet và tải PDF biên lai `TH...`. | `AC-35.5` |
+| Tích hợp 9 API `/portal/*` | Chưa có | Thiết kế state tải dữ liệu/PDF và kết nối 9 endpoint giấy báo, thu phí và tiện ích thu hộ. | `US-35`, [openapi.yaml](../../../openapi.yaml) |

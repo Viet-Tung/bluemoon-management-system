@@ -58,16 +58,45 @@ flowchart TD
 - `ApiClient.getApartments`, `createApartment`, `updateApartment` $\rightarrow$ `/api/v1/apartments*`.
 - `ApiClient.getHouseholds`, `createHousehold`, `updateHousehold`, `deactivateHousehold`, `transferHousehold`, `changeHead` $\rightarrow$ `/api/v1/households*`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-01` / `AC-01.1` | `ApartmentsPage` (Tab Căn hộ & Tab Hộ), `ApiClient.createApartment`, `ApiClient.createHousehold`, Modal Thêm/Sửa Căn hộ, Modal Khai báo Hộ | Tạo căn hộ kèm `address`; khai báo hộ mới và hiển thị một lần tài khoản `RESIDENT` cấp tự động |
+| `US-01` / `AC-01.2` | Modal Thêm/Sửa Căn hộ, `ApiClient.createApartment`, `ApiClient.updateApartment` | Hiển thị `"Căn hộ đã tồn tại"` khi `409 DUPLICATE_APARTMENT_CODE`; giữ `code` chỉ đọc khi sửa |
+| `US-01` / `AC-01.3` | Modal Thêm/Sửa Căn hộ, Modal Khai báo Hộ | Báo lỗi theo từng trường thiếu (`address`, `permanent_address`, `cccd`/`no_cccd_reason`); hiển thị Mã căn hộ đang giữ khi `409 DUPLICATE_CCCD` |
+| `US-02` / `AC-02.1` | Modal Sửa liên hệ hộ, `ApiClient.updateHousehold` | Cập nhật thông tin liên hệ hộ từ Tab Danh sách Hộ (chỉ `BQT`) |
+| `US-02` / `AC-02.2` | Modal Đổi chủ hộ, `ApiClient.changeHead` | Khóa/cảnh báo khi hộ còn 1 nhân khẩu; hỗ trợ `member_relationship_updates` và nhắc `BQT` rà soát quan hệ còn lại |
+| `US-02` / `AC-02.3` | Modal Chuyển nhượng căn hộ 1 bước, `ApiClient.transferHousehold` | Nhập trực tiếp `HouseholdTransferNewHousehold` và hiển thị tài khoản `RESIDENT` hộ mới sau chuyển nhượng |
+| `US-02` / `AC-02.4` | Modal Chuyển nhượng căn hộ 1 bước, `ApiClient.transferHousehold` | Hiển thị yêu cầu tất toán công nợ và Số dư có khi server trả `409 DEBT_NOT_SETTLED` |
+| `US-03` / `AC-03.1` | Modal Ngừng quản lý hộ, `ApiClient.deactivateHousehold` | Nhập lý do bắt buộc để ngừng quản lý hộ (không có nút xóa cứng); cập nhật trạng thái hộ trên bảng |
+| `US-03` / `AC-03.2` | Modal Ngừng quản lý hộ, `ApiClient.deactivateHousehold` | Hiển thị cảnh báo công nợ và Số dư có từ `details` khi nhận `409 DEBT_CONFIRMATION_REQUIRED` |
+| `US-03` / `AC-03.3` | Modal Ngừng quản lý hộ, `ApiClient.deactivateHousehold` | Gửi cờ xác nhận `confirm_with_debt`, `confirm_with_balance` sau khi `BQT` xác nhận cảnh báo |
+
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Giao diện ban đầu gán quyền `ADMIN` cho thao tác ghi, thiếu trường `address` trên căn hộ, modal chuyển nhượng dùng ID hộ có sẵn (2 bước) và mô tả còn chứa tên biến nội bộ.
-#### Nội dung mới
-Hoàn thiện nhập diện tích thập phân, mở rộng tải bộ lọc tầng cho `ACCOUNTANT` và tích hợp điều hướng tìm kiếm.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC mặc định | Giao diện ban đầu gán quyền `ADMIN` cho thao tác ghi | Khởi tạo quyền ghi cho `ADMIN` | `CR-FE-01` |
+| `apartments.address` | Thiếu trường `address` trên biểu mẫu căn hộ | Chưa có ô nhập địa chỉ bắt buộc | `CR-FE-01` |
+| Modal chuyển nhượng | Dùng ID hộ có sẵn (2 bước) | Khởi tạo luồng chọn hộ đã tạo sẵn | `US-02` |
+| Nhập diện tích | Chưa hỗ trợ số thập phân ổn định | Cập nhật nhập chuỗi hỗ trợ số thập phân | `US-01` |
+| Bộ lọc tầng & tìm kiếm | Chưa nạp bộ lọc cho `ACCOUNTANT` | Mở rộng tải bộ lọc tầng cho `ACCOUNTANT` và tích hợp điều hướng tìm kiếm | `US-01` |
 
 ### v2.0
-#### Nội dung cũ
-Giao diện cũ cấp quyền ghi cho `ADMIN`, thiếu `address`, modal chuyển nhượng chọn hộ có sẵn, modal ngừng hộ chưa xử lý `confirm_with_balance` và modal đổi chủ hộ thiếu `member_relationship_updates`.
-#### Nội dung mới
-Đồng bộ theo 4 SSOT (`CR-FE-01`): chuyển `RoleRoute` và quyền ghi sang **`BQT`** (`ACCOUNTANT` chỉ xem, tuân thủ `NFR-011`), chuẩn hóa thuật ngữ `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), bổ sung `address`, trường bắt buộc của chủ hộ (`D-08`) và thông báo lỗi theo trường/trùng mã căn/trùng CCCD, nâng cấp modal **Chuyển nhượng 1 bước** tạo hộ mới tại chỗ kèm xử lý `DEBT_NOT_SETTLED`, thống nhất tên hàm `transferHousehold`, bổ sung cảnh báo/xác nhận `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`) khi ngừng hộ, thêm cập nhật & nhắc rà soát quan hệ nhân khẩu khi đổi chủ hộ và gỡ biểu thức code/tên biến state nội bộ khỏi tài liệu thiết kế.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC | `RoleRoute` và quyền ghi cấp cho `ADMIN` | Chuyển quyền ghi sang `BQT`; `ACCOUNTANT` chỉ xem đúng giới hạn PII | `CR-FE-01`, `NFR-011` |
+| Thuật ngữ | Chưa đồng bộ tên gọi thực thể trên UI | Chuẩn hóa `Hộ`, `Nhân khẩu`, `Mã căn hộ` | `T-01..T-05` |
+| `apartments.address` | Thiếu trường `address` | Bổ sung `address` bắt buộc và thông báo lỗi theo trường / trùng mã căn | `CR-FE-01`, `AC-01.2`, `AC-01.3` |
+| Modal Khai báo Hộ | Thiếu chi tiết bắt buộc theo `D-08` | Bổ sung trường bắt buộc chủ hộ (`D-08`), lỗi theo trường và trùng CCCD | `CR-FE-01`, `AC-01.3` |
+| Modal Chuyển nhượng | Chọn hộ có sẵn (2 bước) | Nâng cấp chuyển nhượng 1 bước tạo hộ mới, xử lý `DEBT_NOT_SETTLED` | `CR-FE-01`, `AC-02.3`, `AC-02.4` |
+| Tên hàm API | Chưa thống nhất tên hàm chuyển nhượng | Thống nhất tên hàm `ApiClient.transferHousehold` | `CR-FE-01` |
+| Modal Ngừng quản lý hộ | Chưa xử lý `confirm_with_balance` | Bổ sung cảnh báo/xác nhận `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`) | `CR-FE-01`, `AC-03.2` |
+| Modal Đổi chủ hộ | Thiếu cập nhật quan hệ nhân khẩu | Bổ sung `member_relationship_updates` và nhắc `BQT` rà soát quan hệ | `CR-FE-01`, `AC-02.2` |
+| Văn phong thiết kế | Lẫn biểu thức code và tên biến state nội bộ | Đã gỡ; giữ mô tả thành phần và hành vi | `CR-FE-01` |

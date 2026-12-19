@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
@@ -10,6 +10,8 @@ from app.models.user import AuditLog, User
 from app.schemas.audit_log import AuditLogPage, AuditLogResponse
 
 router = APIRouter(tags=["System"])
+
+_VN_TZ = timezone(timedelta(hours=7))
 
 
 @router.get(
@@ -60,12 +62,16 @@ def list_audit_logs(
     if entity_type is not None and entity_type.strip() != "":
         filters.append(AuditLog.entity_type == entity_type.strip())
 
+    # DOC-AUDIT-04: from/to interpreted as calendar days in Asia/Ho_Chi_Minh (UTC+7).
+    # On SQLite (naive stored timestamps in local tests) keep naive boundaries.
+    tz_info = _VN_TZ if (db.bind is not None and db.bind.dialect.name != "sqlite") else None
+
     if from_date is not None:
-        start_dt = datetime.combine(from_date, time.min)
+        start_dt = datetime.combine(from_date, time.min, tzinfo=tz_info)
         filters.append(AuditLog.created_at >= start_dt)
 
     if to_date is not None:
-        end_dt = datetime.combine(to_date, time.max)
+        end_dt = datetime.combine(to_date, time.max, tzinfo=tz_info)
         filters.append(AuditLog.created_at <= end_dt)
 
     # Đếm tổng số bản ghi thỏa mãn điều kiện lọc

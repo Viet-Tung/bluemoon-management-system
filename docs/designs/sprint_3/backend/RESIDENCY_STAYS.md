@@ -176,40 +176,56 @@ erDiagram
 #### Danh sách bảng
 - **`temporary_residences`**, **`temporary_absences`**, **`residency_events`**: Lưu toàn bộ trạng thái cư trú tạm thời và lịch sử biến động, gắn khóa ngoại chuẩn về `households`, `apartments`, `residents` và `users` kèm ràng buộc `no_cccd_reason` và `status`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-07` / `AC-07.1` | `create_residency_event` (`routers/residents.py`), `ResidencyEvent` | Ghi `CHUYEN_DEN`, đặt `THUONG_TRU`, ghi `AuditLog` |
+| `US-07` / `AC-07.2` | `create_residency_event` (`routers/residents.py`), `ResidencyEvent` | Ghi `CHUYEN_DI`/`QUA_DOI`, cập nhật trạng thái không xóa vật lý |
+| `US-07` / `AC-07.3` | `create_residency_event` (`routers/residents.py`) | Hỗ trợ trẻ `SINH` chưa có CCCD kèm lý do hợp lệ |
+| `US-07` / `AC-07.4` | `create_residency_event` (`routers/residents.py`) | Chặn Chủ hộ (`409 HEAD_CANNOT_LEAVE`), `INVALID_RESIDENT_STATUS` |
+| `US-08` / `AC-08.1` | `TemporaryStaysRouter.create_temporary_stay`, `TemporaryResidence` | Hỗ trợ `no_cccd_reason`, tự sinh `ResidencyEvent (TAM_TRU)` |
+| `US-08` / `AC-08.2` | `TemporaryStayCreate`, `TemporaryStayUpdate`, `TemporaryAbsenceCreate`, `TemporaryAbsenceUpdate` | Chặn khoảng ngày không hợp lệ (`400 VALIDATION_ERROR`) |
+| `US-08` / `AC-08.3` | `TemporaryStaysRouter.create_temporary_absence`, `TemporaryAbsence` | Kiểm `THUONG_TRU` (`409 RESIDENT_NOT_PERMANENT`), sinh `TAM_VANG` |
+| `US-08` / `AC-08.4` | `TemporaryStaysRouter.return_temporary_absence`, `end_temporary_stay` | Khóa `FOR UPDATE`, sinh `TRO_VE` / `CHUYEN_DI` |
+| `US-08` / `AC-08.5` | `TemporaryStaysRouter` (`create`/`update` stay & absence) | Chặn trùng thời hạn `STAY_PERIOD_OVERLAP` / `ABSENCE_PERIOD_OVERLAP` |
+| `US-09` / `AC-09.1` | `TemporaryStaysRouter.list_expiring_stays` (`_EXPIRING_WARNING_DAYS = 15`) | Liệt kê hồ sơ sắp hết hạn kèm `days_left` |
+| `US-09` / `AC-09.2` | `TemporaryStaysRouter.list_expiring_stays`, `ExpiringStay` | Đánh dấu `is_overdue`, `days_overdue`, xếp quá hạn trước |
+| `US-10` / `AC-10.1` | `GET /households/{id:int}/events` (`routers/households.py`), `GET /residents/{id:int}/events` | Trả `ResidencyEventPage` theo thứ tự thời gian |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế mô hình, schema và router Backend quản lý biến động nhân khẩu, tạm trú và tạm vắng.
-
-#### Nội dung mới
-- Thiết lập thiết kế Backend ban đầu cho cụm Biến động Cư trú gồm `models/residency.py` (`TemporaryResidence`, `TemporaryAbsence`, `ResidencyEvent`), `schemas/residency.py`, `routers/temporary_stays.py` và các endpoint biến động nhân khẩu tại `routers/residents.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Module Biến động cư trú | Chưa có thiết kế mô hình, schema và router cư trú | Khởi tạo `models/residency.py`, `schemas/residency.py`, `routers/temporary_stays.py`, endpoint biến động ở `routers/residents.py` | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát luồng chuyển trạng thái và kiểm thử tích hợp PostgreSQL, phát hiện thiếu các chốt bảo vệ máy trạng thái nhân khẩu/chủ hộ trên `create_residency_event`, thiếu kiểm tra cư trú hộ khác trong `create_temporary_stay` và gọi `.with_for_update()` chung với `joinedload` gây xung đột outer join (`BUG_BE_US_07_RESIDENCY_GUARDS_01`, `BUG_BE_US_08_STAY_LOCK_CONFLICT_02`).
-
-#### Nội dung mới
-- Bổ sung đầy đủ các chốt bảo vệ trên `routers/residents.py` (kiểm tra hộ `ACTIVE`, máy trạng thái nhân khẩu, chặn chuyển đi/qua đời đối với Chủ hộ đang hoạt động, kiểm tra ngày hiệu lực và tự đóng `TemporaryAbsence` đang `ACTIVE`).
-- Bổ sung kiểm tra `other_household_occupancy` trên `create_temporary_stay` trong `routers/temporary_stays.py` để ngăn đăng ký tạm trú vào căn hộ đang có hộ khác cư trú.
-- Tách truy vấn khóa dòng `.with_for_update()` khỏi `joinedload` trong `end_temporary_stay` và `return_temporary_absence` để khóa bi quan an toàn trên PostgreSQL, đồng thời chuẩn hóa ngày hiệu lực `effective_date = max(date.today(), stay.start_date)`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Chốt bảo vệ `create_residency_event` | Thiếu kiểm tra hộ `ACTIVE`, trạng thái nhân khẩu, Chủ hộ và ngày hiệu lực | Bổ sung đủ chốt bảo vệ và tự đóng `TemporaryAbsence` đang `ACTIVE` | `BUG_BE_US_07_RESIDENCY_GUARDS_01` |
+| `other_household_occupancy` | Thiếu kiểm tra hộ khác cư trú trong `create_temporary_stay` | Chặn đăng ký tạm trú khi căn hộ có hộ khác đang ở | `BUG_BE_US_08_STAY_LOCK_CONFLICT_02` |
+| Khóa dòng `.with_for_update()` | Gọi `.with_for_update()` chung với `joinedload` | Tách khóa dòng độc lập ở `end_temporary_stay`, `return_temporary_absence` | `BUG_BE_US_08_STAY_LOCK_CONFLICT_02` |
+| Ngày hiệu lực `effective_date` | Chưa chuẩn hóa ngày kết thúc tạm trú | Dùng `effective_date = max(date.today(), stay.start_date)` | `BUG_BE_US_08_STAY_LOCK_CONFLICT_02` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Thiết kế Backend cần được rà soát toàn diện về máy trạng thái, cơ chế khóa dòng PostgreSQL và hợp đồng API trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `RESIDENCY_STAYS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Chốt thiết kế cuối Sprint 3 | Chưa xác nhận đồng bộ cuối kỳ | Chốt tài liệu khớp `RESIDENCY_STAYS.md`, `docs/openapi.yaml`, `database/01_schema.sql`, `test_us07_11_residency_stays.py` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
-#### Nội dung cũ
-- Router khóa theo `ADMIN`, chưa liệt kê `GET /households/{id}/events`, `PATCH /temporary-stays/{id}`, `PATCH /temporary-absences/{id}`, `no_cccd_reason`, kiểm tra chồng lấn thời hạn và trường `is_overdue`/`days_overdue` trên `ExpiringStay`.
-
-#### Nội dung mới
-- Chuyển phân quyền toàn cụm sang `require_roles("BQT")`, bổ sung `GET /households/{id}/events` (`AC-10.1`, `ResidencyEventPage`), hai endpoint gia hạn/sửa `PATCH`, ràng buộc `no_cccd_reason`, kiểm tra trùng thời hạn `STAY_PERIOD_OVERLAP`/`ABSENCE_PERIOD_OVERLAP`/`RESIDENT_NOT_PERMANENT`/`HEAD_CANNOT_LEAVE`, và tính `is_overdue`/`days_overdue` trong `list_expiring_stays`.
-- Gỡ bỏ tham chiếu dead link `API_CONTRACT.md` và cập nhật sơ đồ lớp/CSDL đồng bộ `database/01_schema.sql` và `docs/openapi.yaml`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC `require_roles("BQT")` | Router khóa theo `ADMIN` | Chuyển toàn cụm sang `require_roles("BQT")` | Đồng bộ SSOT |
+| `GET /households/{id}/events` | Chưa liệt kê endpoint lịch sử toàn hộ | Bổ sung `GET /households/{id}/events` (`ResidencyEventPage`) | `AC-10.1` |
+| `PATCH` gia hạn/sửa đổi | Chưa có `update_temporary_stay`, `update_temporary_absence` | Bổ sung 2 endpoint `PATCH` kèm kiểm tra `ALREADY_ENDED` | Đồng bộ SSOT |
+| `no_cccd_reason` | Chưa mô tả trường lý do chưa cấp CCCD | Bổ sung `no_cccd_reason` trên `TemporaryResidence` | `D-08` |
+| Kiểm tra chồng lấn & mã lỗi | Thiếu `STAY_PERIOD_OVERLAP`, `ABSENCE_PERIOD_OVERLAP`, `HEAD_CANNOT_LEAVE` | Bổ sung đủ chốt chồng lấn và mã lỗi `RESIDENT_NOT_PERMANENT`/`HEAD_CANNOT_LEAVE` | `AC-08.5`, `AC-07.4` |
+| `is_overdue` / `days_overdue` | Thiếu cờ và số ngày quá hạn trên `ExpiringStay` | Bổ sung tính `is_overdue`, `days_overdue` trong `list_expiring_stays` | `AC-09.2` |
+| Liên kết `API_CONTRACT.md` | Còn dead link `API_CONTRACT.md` | Đã gỡ dead link `API_CONTRACT.md` | Đồng bộ SSOT |

@@ -1,7 +1,7 @@
 # Đặc tả cụm Động cơ Tính phí
 
 ## Phiên bản hiện tại
-`v2.0`
+`v2.1`
 
 ## Nội dung
 
@@ -121,51 +121,88 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 - Đạt 100% `AC-17.1..17.5`, `AC-47.1` và `NFR-005` ($\le 10$ giây cho `1.000` Hộ) qua unit tests và integration tests PostgreSQL 15+.
 - Đảm bảo không đưa thu hộ tiện ích hay quỹ tự nguyện vào kỳ thu, `InvoiceItem.credit_applied` khớp `invoices.credit_applied`, làm tròn `ROUND_HALF_UP` nhất quán và tuân thủ chặt phân quyền `ACCOUNTANT` vs `BQT`.
 
+### Sơ đồ trạng thái nghiệp vụ (`billing_periods` & `invoices`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: POST /billing-periods (ACCOUNTANT)
+    DRAFT --> OPEN: POST /billing-periods/{id}/generate
+    OPEN --> OPEN: sinh lại khi chưa có thanh toán
+    OPEN --> CLOSED: POST /billing-periods/{id}/close
+    CLOSED --> [*]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> UNPAID: sinh hóa đơn (paid = 0)
+    UNPAID --> PARTIAL: thu một phần hoặc khấu trừ credit
+    UNPAID --> PAID: thu đủ hoặc credit phủ toàn bộ
+    PARTIAL --> PAID: thu đủ phần còn lại
+    PARTIAL --> UNPAID: hủy biên lai về 0
+    PAID --> PARTIAL: hủy một phần biên lai
+    PAID --> UNPAID: hủy biên lai duy nhất
+```
+
+*(Ghi chú: `OVERDUE` là trạng thái suy diễn khi trả API nếu `due_date < today` và DB đang là `UNPAID`/`PARTIAL`, không lưu cột `status` trong `invoices`.)*
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có động cơ tính phí, quản lý kỳ thu và bảng kê giấy báo nộp phí.
-
-#### Nội dung mới
-- Khởi tạo mô hình `BillingPeriod`, `Invoice`, `InvoiceItem` phục vụ vòng đời kỳ thu (`DRAFT` $\rightarrow$ `OPEN` $\rightarrow$ `CLOSED`) cho `US-17` và tra cứu bảng kê giấy báo nộp phí cho `US-47`.
-- Thiết lập động cơ tổng hợp tính phí bước đầu theo kỳ thu (tính phí gửi xe, phí dịch vụ, miễn giảm, công nợ kỳ trước) và các endpoint `/api/v1/billing-periods*`, `/api/v1/invoices*`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `BillingPeriod` / `Invoice` / `InvoiceItem` | Chưa có | Khởi tạo mô hình vòng đời kỳ thu (`DRAFT` → `OPEN` → `CLOSED`) và giấy báo | `US-17`, `US-47` |
+| Động cơ tính phí | Chưa có | Thiết lập tổng hợp phí gửi xe, phí dịch vụ, miễn giảm và nợ kỳ trước | `US-17` |
+| Endpoint `/billing-periods*`, `/invoices*` | Chưa có | Mở các endpoint quản lý kỳ thu và tra cứu giấy báo nộp phí | `US-17`, `US-47` |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát và kiểm thử động cơ tính phí (`BUG_BE_US_17_BILLING_GAPS_04`), phát hiện các khoảng trống nghiệp vụ: `credit_applied` cố định bằng `Decimal("0")` do chưa kết nối `household_credit_ledger`, chưa lọc chu kỳ khoản thu `QUARTERLY`/`YEARLY`, thiếu nhánh tính phí `PER_PERSON`, ghi đè map `parking_fee_types` khi có nhiều khoản phí cùng loại xe, chưa lọc `apartment_area > 0` cùng giới hạn `start_date <= period_end_date`, và IP `AuditLog` chưa qua `sanitize_ip_address`.
-
-#### Nội dung mới
-- Bổ sung mô hình `HouseholdCreditLedger`, hạch toán bút toán âm `APPLIED` tương ứng `credit_applied` khi sinh hóa đơn và hoàn tác các bút toán `APPLIED` cũ khi chạy lại `generate_invoices`.
-- Bổ sung `_is_fee_applicable_for_period` kiểm tra chu kỳ `MONTHLY`/`QUARTERLY`/`YEARLY`, thêm nhánh tính phí theo nhân khẩu `PER_PERSON`, và chuyển `parking_fee_types` thành `Dict[str, List[FeeType]]` tránh ghi đè.
-- Lọc `ApartmentOccupancy` theo `start_date <= period_end_date`, bỏ qua hộ chưa gắn căn hộ hợp lệ (`apartment_area > 0`) và chuẩn hóa gọi `sanitize_ip_address` khi ghi `AuditLog`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `HouseholdCreditLedger` | `credit_applied` gán cứng `Decimal("0")`, chưa kết nối sổ cái | Bổ sung model, hạch toán âm `APPLIED` và hoàn tác khi chạy lại `generate_invoices` | `BUG_BE_US_17_BILLING_GAPS_04` |
+| Chu kỳ khoản thu | Chưa lọc `QUARTERLY` / `YEARLY` | Thêm `_is_fee_applicable_for_period` kiểm tra `MONTHLY`/`QUARTERLY`/`YEARLY` | `BUG_BE_US_17_BILLING_GAPS_04` |
+| Nhánh `PER_PERSON` | Thiếu nhánh tính phí theo nhân khẩu | Bổ sung nhánh tính phí `PER_PERSON` | `BUG_BE_US_17_BILLING_GAPS_04` |
+| `parking_fee_types` | Ghi đè map khi có nhiều khoản phí cùng loại xe | Đổi sang `Dict[str, List[FeeType]]` | `BUG_BE_US_17_BILLING_GAPS_04` |
+| Lọc `ApartmentOccupancy` | Chưa lọc `apartment_area > 0` và `start_date <= period_end_date` | Bổ sung lọc diện tích dương và ngày bắt đầu trong kỳ | `BUG_BE_US_17_BILLING_GAPS_04` |
+| Ghi nhận IP `AuditLog` | Truyền IP thô chưa chuẩn hóa | Chuẩn hóa gọi `sanitize_ip_address` | `BUG_BE_US_17_BILLING_GAPS_04` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Giao diện phác thảo cục bộ ban đầu (`BillingPeriodsPage.tsx`) mới sử dụng bộ đếm `setTimeout` mô phỏng luồng tính phí, chưa tích hợp API thực tế và thiếu mẫu in giấy báo nộp phí.
-- Tài liệu `docs/openapi.yaml` chưa khai báo tham số lọc `year` trên endpoint `/billing-periods`.
-
-#### Nội dung mới
-- Bổ sung lớp `.print-portal-root` và quy tắc `@media print` trong `index.css` để cô lập biểu mẫu khi in.
-- Xây dựng hoàn chỉnh màn hình `BillingPage.tsx` gồm 3 tab (`periods`, `utilities`, `invoices`) thay thế giao diện phác thảo cục bộ ban đầu, kèm bản in `invoicePrintSheet` qua `createPortal`.
-- Đồng bộ tham số lọc `year` trên `GET /api/v1/billing-periods` vào `docs/openapi.yaml`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `.print-portal-root` | Chưa có CSS cô lập bản in | Thêm `.print-portal-root` và `@media print` trong `index.css` | Đồng bộ theo phiên bản |
+| `BillingPage.tsx` | Bản phác thảo `BillingPeriodsPage.tsx` dùng `setTimeout` | Xây dựng `BillingPage.tsx` 3 tab (`periods`, `utilities`, `invoices`) kèm `invoicePrintSheet` | Đồng bộ theo phiên bản |
+| Tham số `year` | `docs/openapi.yaml` chưa có bộ lọc `year` | Bổ sung query `year` cho `GET /api/v1/billing-periods` | `docs/openapi.yaml` |
 
 ### v1.3
 
-#### Nội dung cũ
-- Giai đoạn Sprint 2 chưa kiểm chứng đồng bộ khấu trừ `credit_applied` và gạch nợ hóa đơn khi kết hợp với luồng thu tiền tại quầy thu ngân.
-
-#### Nội dung mới
-- Trong giai đoạn Sprint 3, bổ sung hoàn chỉnh nghiệp vụ thanh toán tại quầy và tái kiểm thử tương tác ACID với `invoices.credit_applied` và `household_credit_ledger`.
-- Hoàn thiện rà soát đặc tả cuối Sprint, đối chiếu đồng bộ với `docs/openapi.yaml`, lược đồ CSDL và bộ kiểm thử tích hợp (`58` ca đạt `passed`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Kiểm thử thanh toán quầy | Chưa kiểm chứng đồng bộ `credit_applied` khi thu tiền | Tái kiểm thử tương tác ACID với `invoices.credit_applied` và `household_credit_ledger` | Đồng bộ theo phiên bản |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu với `docs/openapi.yaml`, lược đồ CSDL và kiểm thử (`58` ca đạt) | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Đặc tả `v1.3` gán quyền `ADMIN`/`ACCOUNTANT` ngang nhau trên kỳ thu, cho động cơ `generate_invoices` nạp gộp `UtilityReading` vào kỳ thu bắt buộc, thiếu `BillingPeriod.cycle`, thiếu `credit_applied`/`exemption_reason` trên `InvoiceItem`, thiếu trạng thái `OVERDUE`/`days_overdue` trên `Invoice`, cho `Invoice.billing_period_id` là `nullable`, phủ nhận endpoint xuất giấy báo hàng loạt server-side (`AC-47.1`), còn `API_CONTRACT.md`, `hộ gia đình` và số liệu code/test cũ.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC kỳ thu | Gán `ADMIN`/`ACCOUNTANT` ngang nhau trên kỳ thu | `ACCOUNTANT` thao tác kỳ thu; `BQT` chỉ xem; chặn `ADMIN` (`403`) | `CR-BE-01`, `CR-FE-01` |
+| Phạm vi `generate_invoices` | Nạp gộp `UtilityReading` vào kỳ thu bắt buộc | Loại bỏ thu hộ tiện ích và khoản tự nguyện khỏi kỳ thu bắt buộc | `CR-DB-01`, `D-14` |
+| `BillingPeriod.cycle` | Thiếu trường `cycle` | Bổ sung `cycle` (`MONTHLY`, `QUARTERLY`, `YEARLY`) | `CR-DB-01`, `docs/openapi.yaml` |
+| `BillingPeriod.due_date` | Chưa đánh dấu bắt buộc | Quy định `due_date` bắt buộc (`NOT NULL`) | `CR-DB-01`, `docs/openapi.yaml` |
+| `Invoice.billing_period_id` | Cho phép `nullable` | Quy định `NOT NULL` | `CR-DB-01`, `docs/openapi.yaml` |
+| `InvoiceItem` | Thiếu `credit_applied` và `exemption_reason` | Bổ sung `credit_applied` và `exemption_reason` | `CR-DB-01`, `CR-BE-01` |
+| Trạng thái `OVERDUE` | Thiếu `OVERDUE` và `days_overdue` trên `Invoice` | Bổ sung tính `OVERDUE` và `days_overdue` khi quá hạn | `CR-BE-01`, `docs/openapi.yaml` |
+| Công thức nợ cũ & tỷ lệ thu | Chưa nêu rõ công thức chống cộng trùng | Ghi rõ công thức `previous_debt` lũy kế và `collection_rate_pct` | `AC-17.1` |
+| `GET /invoices/{id}/notice` | Chưa khai báo xuất PDF từng Hộ | Bổ sung endpoint xuất PDF giấy báo từng Hộ | `AC-47.1`, `CR-BE-01` |
+| `GET /billing-periods/{id}/notices` | Phủ nhận xuất hàng loạt phía server | Bổ sung xuất PDF/Excel hàng loạt tối đa `1.000` Hộ | `AC-47.1`, `CR-BE-01` |
+| `API_CONTRACT.md` | Còn liên kết tới `API_CONTRACT.md` | Đã gỡ liên kết | `CR-BE-01`, `CR-FE-01` |
+| Thuật ngữ & văn phong | Còn `hộ gia đình` và số liệu code/test cũ | Đổi sang `Hộ`/`Kỳ thu`/`Số dư có`, chuẩn hóa Spec-First | `CR-BE-01`, `CR-FE-01` |
 
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): phân tách **`ACCOUNTANT`** thao tác kỳ thu / **`BQT`** chỉ xem (chặn `ADMIN` `403`), loại hoàn toàn thu hộ tiện ích & khoản tự nguyện khỏi kỳ thu bắt buộc (`D-14`), bổ sung `BillingPeriod.cycle` & `due_date` bắt buộc, `Invoice.billing_period_id NOT NULL`, `credit_applied`/`exemption_reason` trên `InvoiceItem`, trạng thái `OVERDUE` + `days_overdue`, ghi rõ công thức nợ cũ lũy kế & tỷ lệ thu `AC-17.1`, bổ sung `GET /invoices/{id}/notice` & `GET /billing-periods/{id}/notices` (`pdf`/`xlsx` cho `1.000` Hộ), chuẩn hóa thuật ngữ `Hộ`/`Kỳ thu`/`Số dư có` và văn phong Spec-First.
+### v2.1
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `stateDiagram-v2` (`billing_periods`) | Chỉ có `flowchart` luồng nghiệp vụ | Bổ sung sơ đồ `DRAFT → OPEN → CLOSED` | `01_schema.sql`, `US-17` |
+| `stateDiagram-v2` (`invoices`) | Chưa có sơ đồ trạng thái thanh toán hóa đơn | Bổ sung sơ đồ `UNPAID / PARTIAL / PAID` (kèm ghi chú `OVERDUE` suy diễn) | `01_schema.sql`, `US-17`, `US-47` |

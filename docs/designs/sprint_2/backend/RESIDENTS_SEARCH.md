@@ -143,48 +143,68 @@ erDiagram
 - **`residents`**: Chứa `permanent_address`, `no_cccd_reason`, 2 partial unique index tại PostgreSQL (`ux_residents_cccd` và `ux_residents_one_head`).
 - **`apartments`, `households`, `apartment_occupancies`, `users`, `vehicles`, `fee_types`**: Tham gia kiểm tra tính duy nhất trong quá trình preview/import và truy vấn không dấu qua `global_search`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `AC-04.1` | `ImportDataRouter.preview_excel`, `ImportService.preview_residents_excel`, `ImportPreviewResult` | `BQT` tải `.xlsx` kiểm tra trước (không ghi DB), trả `total_rows`, `valid_rows`, `error_rows`, `errors` |
+| `AC-04.2` | `ImportDataRouter.import_excel`, `ImportService.import_residents_excel` | Từ chối `422 IMPORT_FAILED` và `db.rollback()` nếu còn dòng lỗi |
+| `AC-04.3` | `ImportService.import_residents_excel`, `ImportResult`, `AuditLog` (`IMPORT_EXCEL`) | Ghi đồng loạt `Apartment`, `Household`, `ApartmentOccupancy`, `User`, `Resident`, `AuditLog` trong 1 transaction, trả `created_accounts` |
+| `AC-04.4` | `ImportService.import_residents_excel` | Rollback transaction khi lỗi hoặc gián đoạn kết nối giữa chừng |
+| `AC-05.1` | `ResidentsRouter.create_resident`, `ResidentCreate`, `ux_residents_one_head` | Chặn hộ ngừng (`HOUSEHOLD_INACTIVE`), bắt buộc `permanent_address`, tối đa 1 Chủ hộ hoạt động (`HEAD_ALREADY_EXISTS`) |
+| `AC-05.2` | `ResidentsRouter.create_resident`, `update_resident`, `ux_residents_cccd` | Chống trùng CCCD trả `409 DUPLICATE_CCCD` kèm `apartment_code` trong `details` |
+| `AC-05.3` | `ResidentsRouter.create_resident`, `update_resident`, `ResidentCreate` | Cho phép bỏ trống `cccd` cho trẻ nhỏ khi có `no_cccd_reason` (`D-08`) |
+| `AC-06.1` | `ResidentsRouter.update_resident`, `ResidentUpdate`, `AuditLog` (`UPDATE_RESIDENT`) | `BQT` sửa nhân khẩu kể cả Chủ hộ, ghi `AuditLog (UPDATE_RESIDENT)` |
+| `AC-06.2` | `ResidentsRouter.delete_resident` | Chặn xóa mềm Chủ hộ đang hoạt động (`409 CANNOT_DELETE_HEAD`) |
+| `AC-06.3` | `ResidentsRouter.delete_resident`, `list_household_residents`, `AuditLog` (`DELETE_RESIDENT`) | Đặt `is_deleted = True` (không xóa vật lý), hỗ trợ `include_deleted = True` cho `BQT`, ghi `AuditLog` |
+| `AC-23.1` | `SearchRouter.global_search`, `GET /api/v1/search` | Chuẩn hóa từ khóa không dấu tiếng Việt và chữ thường |
+| `AC-23.2` | `SearchRouter.global_search` | Phản hồi `<= 1s` trên `1.000` Hộ / `5.000` Nhân khẩu (`pg_trgm`) |
+| `AC-23.3` | `SearchRouter.global_search`, `SearchResult` | Trả `items` rỗng khi không khớp để giao diện hiển thị `"Không tìm thấy kết quả"` |
+| `AC-23.4` | `SearchRouter.global_search`, `SearchEntityType` (`FEE_TYPE`) | Hỗ trợ tìm kiếm theo tên/mã khoản thu cho cả `BQT` và `ACCOUNTANT` |
+| `AC-23.5` | `SearchRouter.global_search` (`require_roles("BQT", "ACCOUNTANT")`) | `ACCOUNTANT` chỉ truy vấn `HOUSEHOLD`, `APARTMENT`, `FEE_TYPE`; loại trừ `RESIDENT`/CCCD (`NFR-011`) |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế Backend cho quản lý nhân khẩu, import Excel và tìm kiếm Omnibox.
-
-#### Nội dung mới
-- Thiết kế và triển khai `ResidentsRouter` (`routers/residents.py`, `schemas/resident.py`) đáp ứng các thao tác CRUD, phân trang và xóa mềm nhân khẩu.
-- Thiết kế `ImportDataRouter` (`routers/import_data.py`) kết hợp `ImportService` (`services/import_service.py`) thực hiện kiểm tra hợp lệ 2 pha và ghi giao dịch ACID từ tệp `.xlsx`.
-- Thiết kế `SearchRouter` (`routers/search.py`, `schemas/search.py`) cung cấp tìm kiếm đa thực thể `global_search` xếp hạng độ liên quan qua `_calc_relevance_score`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `ResidentsRouter` | Chưa có thiết kế Backend nhân khẩu | Thiết kế `routers/residents.py` và `schemas/resident.py` cho CRUD, phân trang, xóa mềm | Khởi tạo phiên bản |
+| `ImportDataRouter` & `ImportService` | Chưa có luồng import Excel | Thiết kế `routers/import_data.py` và `services/import_service.py` kiểm tra 2 pha, ACID | Khởi tạo phiên bản |
+| `SearchRouter` | Chưa có tìm kiếm đa thực thể | Thiết kế `routers/search.py` và `schemas/search.py` với `_calc_relevance_score` | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp phát hiện các sai sót: thiếu lọc trạng thái chủ hộ đang hoạt động (`BUG_BE_US_05_HEAD_STATUS_FILTER_01`), ép kiểm tra quy tắc tuổi 14 ngay cả khi không sửa ngày sinh/CCCD (`BUG_BE_US_05_PATCH_AGE14_LOCK_02`), thiếu tham số `reason` khi xóa logic (`BUG_BE_US_06_DELETE_REASON_03`), thiếu chuẩn hóa dấu `'-'`/`. '` trên biển số trong `global_search` (`BUG_BE_US_23_PLATE_SEARCH_04`), và thiếu `sanitize_ip_address`.
-
-#### Nội dung mới
-- Bổ sung lọc trạng thái chủ hộ đang hoạt động (`THUONG_TRU`, `TAM_VANG`) khớp partial index `ux_residents_one_head`, tách kiểm tra quy tắc tuổi 14 qua `model_fields_set` và bổ sung `IntegrityError` guard cho `create_resident` và `update_resident`.
-- Bổ sung tham số query `reason` tùy chọn khi xóa logic, chuẩn hóa biển số bỏ `' '`, `'-'`, `'.'` trong `global_search` và áp dụng đồng bộ `sanitize_ip_address`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Lọc Chủ hộ hoạt động | Thiếu lọc `THUONG_TRU`/`TAM_VANG` | Bổ sung lọc trạng thái hoạt động khớp `ux_residents_one_head` | `BUG_BE_US_05_HEAD_STATUS_FILTER_01` |
+| Quy tắc tuổi 14 khi sửa | Ép kiểm tra ngay cả khi không sửa ngày sinh/CCCD | Tách kiểm tra qua `model_fields_set` kèm `IntegrityError` guard | `BUG_BE_US_05_PATCH_AGE14_LOCK_02` |
+| `delete_resident` `reason` | Thiếu tham số `reason` | Bổ sung query `reason` tùy chọn khi xóa logic | `BUG_BE_US_06_DELETE_REASON_03` |
+| Chuẩn hóa biển số `global_search` | Chưa bỏ dấu `'-'`, `'.'` | Bỏ `' '`, `'-'`, `'.'` khi tìm biển số | `BUG_BE_US_23_PLATE_SEARCH_04` |
+| Ghi nhận IP `AuditLog` | Truyền IP thô chưa chuẩn hóa | Áp dụng đồng bộ `sanitize_ip_address` | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Tài liệu OpenAPI chưa khai báo `residence_status`, `include_deleted` trên `/households/{id}/residents` và tham số `reason` tùy chọn trên `DELETE /residents/{id}`.
-
-#### Nội dung mới
-- Cập nhật đầy đủ các tham số truy vấn trên vào `docs/openapi.yaml` để đồng bộ hợp đồng API với cài đặt của `ResidentsRouter`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Tham số lọc/xóa OpenAPI | Thiếu `residence_status`, `include_deleted`, `reason` | Cập nhật các tham số trên vào `docs/openapi.yaml` | `docs/openapi.yaml` |
 
 ### v1.3
 
-#### Nội dung cũ
-- `residents.py` mới dừng ở CRUD cơ bản, chưa có API biến động cư trú (`US-07`, `US-11`).
-
-#### Nội dung mới
-- Trong giai đoạn Sprint 3, mở rộng `residents.py` với `GET/POST /residents/{resident_id:int}/events` (được mô tả chi tiết tại thiết kế cụm Biến động Cư trú).
-- Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), `docs/openapi.yaml`, lược đồ CSDL và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| API biến động cư trú | Chưa có endpoint biến động trong `residents.py` | Mở rộng Sprint 3 với `GET/POST /residents/{resident_id:int}/events` | `US-07`, `US-11` |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu `RESIDENTS_SEARCH.md` (`v1.3`), `docs/openapi.yaml`, CSDL và kiểm thử | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Backend `v1.3` gán quyền nhân khẩu/import cho `ADMIN` và mở `GET` cho `ACCOUNTANT`, thiếu `POST /import/excel/preview` (`ImportPreviewResult`), thiếu `permanent_address`/`no_cccd_reason`/`HOUSEHOLD_INACTIVE`/`created_accounts`, mở `GET /search` cho `ADMIN`/`TREASURER` nhưng thiếu `FEE_TYPE`, tìm không dấu tiếng Việt và lọc PII cho `ACCOUNTANT`, còn tham chiếu `docs/API_CONTRACT.md` và hàm helper nội bộ.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): chuyển `ResidentsRouter` & `ImportDataRouter` về `require_roles("BQT")`, bổ sung `preview_residents_excel`, `ImportResult.created_accounts`, `permanent_address`, `no_cccd_reason`, `HOUSEHOLD_INACTIVE`, `DUPLICATE_CCCD` kèm `apartment_code`; cập nhật `SearchRouter` về `require_roles("BQT", "ACCOUNTANT")`, hỗ trợ bỏ dấu tiếng Việt, `FEE_TYPE` và chặn `RESIDENT`/CCCD cho `ACCOUNTANT` (`NFR-011`); gỡ `API_CONTRACT.md` và helper nội bộ khỏi `classDiagram`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC nhân khẩu & import | Gán cho `ADMIN` và mở `GET` cho `ACCOUNTANT` | Chuyển `ResidentsRouter` và `ImportDataRouter` về `require_roles("BQT")` | `CR-BE-01`, `NFR-011` |
+| `preview_residents_excel` | Thiếu `POST /import/excel/preview` | Bổ sung `preview_excel` / `ImportPreviewResult` và `ImportResult.created_accounts` | `CR-DB-01`, `CR-BE-01` |
+| Trường & mã lỗi nhân khẩu | Thiếu `permanent_address`, `no_cccd_reason`, `HOUSEHOLD_INACTIVE` | Bổ sung đủ trường, mã lỗi và `apartment_code` khi `DUPLICATE_CCCD` | `CR-DB-01`, `CR-BE-01` |
+| `SearchRouter` RBAC & `FEE_TYPE` | Mở cho `ADMIN`/`TREASURER`, thiếu `FEE_TYPE` | Thu hẹp `require_roles("BQT", "ACCOUNTANT")`, thêm `FEE_TYPE`, bỏ dấu tiếng Việt | `CR-BE-01` |
+| Lọc PII `ACCOUNTANT` | Chưa chặn `RESIDENT`/CCCD cho `ACCOUNTANT` | Bỏ truy vấn `RESIDENT` và `VEHICLE` với `ACCOUNTANT` | `CR-BE-01`, `NFR-011` |
+| `API_CONTRACT.md` & `classDiagram` | Còn `docs/API_CONTRACT.md` và helper nội bộ | Đã gỡ khỏi tài liệu và `classDiagram` | `CR-BE-01` |

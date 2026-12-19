@@ -64,16 +64,40 @@ flowchart LR
 - `ApiClient.triggerBackup()` $\rightarrow$ `POST /api/v1/system/backups` (`202 Accepted`).
 - `ApiClient.restoreBackup(id)` $\rightarrow$ `POST /api/v1/system/backups/{id}/restore` (`202 Accepted`).
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-44` / `AC-44.1` | `ChangePasswordModal`, `AuthContext`, `ApiClient` | Hỗ trợ luồng đổi mật khẩu lần đầu và bảo vệ phiên JWT ở tầng client (băm mật khẩu xử lý tại Backend) |
+| `US-44` / `AC-44.2` | `RoleRoute`, `ApiClient` (`ApiError`) | Điều hướng khi không đủ quyền theo 5 vai trò và ánh xạ `403 FORBIDDEN` từ máy chủ |
+| `US-44` / `AC-44.3` | `ProtectedRoute`, `AppShell`, `ApiClient` | Khóa `<Outlet />` khi `must_change_password = true`, phân biệt `403 PASSWORD_CHANGE_REQUIRED` và `ADMIN_LOCKED` |
+| `US-45` / `AC-45.1` | `SystemBackupPage`, `ApiClient.getBackupPolicy`, `ApiClient.updateBackupPolicy` | Cấu hình lịch `cron_schedule` (`02:00`), `retention_days >= 30`, `storage_target`, `enabled` cho `ADMIN` |
+| `US-45` / `AC-45.2` | `SystemBackupPage`, `ApiClient.restoreBackup` | Hộp thoại xác nhận phục hồi bản `SUCCEEDED` sang `bluemoon_restored`, xử lý `409 BACKUP_NOT_SUCCEEDED`/`RESTORE_IN_PROGRESS` và hiển thị hướng dẫn cắt chuyển |
+| `US-45` / `AC-45.3` | `SystemBackupPage`, `ApiClient.triggerBackup`, `ApiClient.getBackupJobs`, `ApiClient.getBackupJob` | Kích hoạt sao lưu `202 Accepted`, polling `GET /backups/{id}` và hiển thị bảng lịch sử `PAGE_SIZE = 20` |
+| `US-46` / `AC-46.1` | `ApiClient`, `AppShell` | Timeout `>= 15000ms` cho tác vụ nặng theo `NFR-005`; đáp ứng `NFR-006`, `NFR-007` trên trình duyệt mục tiêu |
+| `US-46` / `AC-46.2` | `ApiClient` (`ApiError`, `Idempotency-Key`) | Gửi header `Idempotency-Key` cho thao tác thu tiền, xử lý `401` tập trung và ánh xạ lỗi `Error` |
+
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Khung định tuyến `App.tsx`, `ApiClient` và trang `/admin/backups` phiên bản 4 vai trò chỉ hỗ trợ tạo/xem danh sách sao lưu thủ công.
-#### Nội dung mới
-Hoàn thiện `ProtectedRoute`, `RoleRoute`, xử lý `401`, phân trang `PAGE_SIZE = 20` và badge trạng thái trên `SystemBackupPage`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Khung định tuyến | Chưa có định tuyến bảo vệ theo vai trò | Cập nhật `ProtectedRoute`, `RoleRoute` (4 vai trò) và xử lý `401` | `US-44` |
+| `SystemBackupPage` | Chỉ hỗ trợ tạo/xem danh sách sao lưu cơ bản | Bổ sung phân trang `PAGE_SIZE = 20` và badge trạng thái | `US-45` |
 
 ### v2.0
-#### Nội dung cũ
-Giao diện mới chỉ theo 4 vai trò (`ADMIN` kiêm `BQT`), `SystemBackupPage` chưa có biểu mẫu cấu hình `backup-policy`, xem chi tiết từng job và thao tác `restore`; mô tả còn chứa tên biến nội bộ.
-#### Nội dung mới
-Đồng bộ theo chuẩn 4 SSOT (`CR-FE-01`): mở rộng `RoleCode` **5 vai trò** (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) với fallback điều hướng đúng cho từng vai trò, nâng timeout `ApiClient` đáp ứng `NFR-005` + hỗ trợ `Idempotency-Key`, mở rộng `SystemBackupPage` quản lý `BackupPolicy`, polling chi tiết job (`backups/{id}`) và luồng xác nhận `restore`, phủ `NFR-006`/`NFR-007` và gỡ tên biến/hàm nội bộ.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `RoleCode` | Chỉ hỗ trợ 4 vai trò (`ADMIN` kiêm `BQT`) | Mở rộng 5 vai trò (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) | `CR-FE-01` |
+| Điều hướng fallback | Chưa đủ nhánh điều hướng mặc định | Ánh xạ fallback đúng cho cả 5 vai trò | `CR-FE-01` |
+| `ApiClient` timeout | Chưa quy định ngưỡng timeout tác vụ nặng | Nâng timeout `>= 15000ms` đáp ứng `NFR-005` | `NFR-005`, `CR-FE-01` |
+| `Idempotency-Key` | Chưa hỗ trợ header chống trùng trên `ApiClient` | Hỗ trợ header `Idempotency-Key` cho endpoint thu tiền | `CR-FE-01`, `AC-46.2` |
+| `backup-policy` | `SystemBackupPage` thiếu biểu mẫu cấu hình lịch | Bổ sung khối xem/sửa `BackupPolicy` | `CR-FE-01`, `AC-45.1` |
+| Chi tiết job | Chưa polling từng phiên sao lưu | Bổ sung polling chi tiết `GET /backups/{id}` | `CR-FE-01`, `AC-45.3` |
+| `restore` | Chưa có luồng xác nhận phục hồi | Bổ sung hộp thoại xác nhận `restore` và hướng dẫn cắt chuyển DB | `CR-FE-01`, `AC-45.2` |
+| Tương thích & UX | Chưa ghi yêu cầu trình duyệt và khả dụng | Bổ sung phủ `NFR-006`, `NFR-007` | `NFR-006`, `NFR-007` |
+| Văn phong thiết kế | Lẫn tên biến và hàm nội bộ | Đã gỡ; giữ mô tả thành phần và giao tiếp API | `CR-FE-01` |

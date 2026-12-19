@@ -404,7 +404,7 @@ def list_expiring_stays(
 # US-08/09: PATCH /temporary-stays/{id} — Cập nhật / gia hạn tạm trú
 # =====================================================================
 @router.patch(
-    "/temporary-stays/{stay_id:int}",
+    "/temporary-stays/{id:int}",
     response_model=TemporaryStaySchema,
     status_code=status.HTTP_200_OK,
     summary="Cập nhật / gia hạn hồ sơ tạm trú",
@@ -412,12 +412,13 @@ def list_expiring_stays(
     operation_id="updateTemporaryStay",
 )
 def update_temporary_stay(
-    stay_id: int,
+    id: int,
     req: TemporaryStayUpdate,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStaySchema:
+    stay_id = id
     stay = db.scalar(
         select(TemporaryResidence)
         .where(TemporaryResidence.id == stay_id)
@@ -504,7 +505,7 @@ def update_temporary_stay(
 # US-08: POST /temporary-stays/{id}/end — Kết thúc tạm trú
 # =====================================================================
 @router.post(
-    "/temporary-stays/{stay_id:int}/end",
+    "/temporary-stays/{id:int}/end",
     response_model=TemporaryStaySchema,
     status_code=status.HTTP_200_OK,
     summary="Kết thúc tạm trú",
@@ -512,11 +513,12 @@ def update_temporary_stay(
     operation_id="endTemporaryStay",
 )
 def end_temporary_stay(
-    stay_id: int,
+    id: int,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryStaySchema:
+    stay_id = id
     stay = db.scalar(
         select(TemporaryResidence)
         .where(TemporaryResidence.id == stay_id)
@@ -767,7 +769,7 @@ def create_temporary_absence(
 # US-08/09: PATCH /temporary-absences/{id} — Cập nhật / gia hạn tạm vắng
 # =====================================================================
 @router.patch(
-    "/temporary-absences/{absence_id:int}",
+    "/temporary-absences/{id:int}",
     response_model=TemporaryAbsenceSchema,
     status_code=status.HTTP_200_OK,
     summary="Cập nhật / gia hạn hồ sơ tạm vắng",
@@ -775,12 +777,13 @@ def create_temporary_absence(
     operation_id="updateTemporaryAbsence",
 )
 def update_temporary_absence(
-    absence_id: int,
+    id: int,
     req: TemporaryAbsenceUpdate,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsenceSchema:
+    absence_id = id
     absence = db.scalar(
         select(TemporaryAbsence)
         .where(TemporaryAbsence.id == absence_id)
@@ -860,7 +863,7 @@ def update_temporary_absence(
 # US-10: POST /temporary-absences/{id}/return — Ghi nhận cư dân báo về sớm
 # =====================================================================
 @router.post(
-    "/temporary-absences/{absence_id:int}/return",
+    "/temporary-absences/{id:int}/return",
     response_model=TemporaryAbsenceSchema,
     status_code=status.HTTP_200_OK,
     summary="Ghi nhận cư dân báo về sớm",
@@ -871,12 +874,13 @@ def update_temporary_absence(
     operation_id="returnTemporaryAbsence",
 )
 def return_temporary_absence(
-    absence_id: int,
+    id: int,
     req: TemporaryAbsenceReturn,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> TemporaryAbsenceSchema:
+    absence_id = id
     absence = db.scalar(
         select(TemporaryAbsence)
         .where(TemporaryAbsence.id == absence_id)

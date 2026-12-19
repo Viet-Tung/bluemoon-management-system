@@ -9,7 +9,7 @@
 
 ### 1. Thông tin chung & Tổng hợp Truy vết (Executive Summary)
 
-- **Người lập (Tester độc lập):** Nguyễn Việt Tùng (`TV2` — QA Verification)
+- **Người lập (Tester độc lập):** QA Agent
 - **Ngày lập:** `2026-12-18` | **Mốc kiểm toán:** Nhánh `develop @ ec7018b` (sau `PR #63` và `CR-DB-01` / `CR-BE-01`)
 - **Bộ tài liệu gốc (4 SSOT đối chiếu):**
   1. [PRODUCT_BACKLOG.md](../PRODUCT_BACKLOG.md) (`v3.1`) & [Nhóm_18_Epic_User_story.md](../Nh%C3%B3m_18_Epic_User_story.md) (`47` US, `150` SP, `150` AC)
@@ -23,17 +23,17 @@
 | Sprint | Số US | Story Points | Số AC | Số Spec/Design | Số tệp Test BE | Hiện trạng QA sau kiểm toán SSOT & đo baseline |
 | :--- | :-: | :-: | :-: | :-: | :-: | :--- |
 | **Sprint 1** | `12` | `40` | `42` | `4` cụm | 12 suite chức năng (`735` ca) | `5` Đạt BE (`US-44, 28..31`), `5` Mỏng (`US-01..03, 12..13`), `1` Hộp trắng yếu (`US-45`), `1` Chưa đo tải HTTP (`US-46`) |
-| **Sprint 2** | `13` | `42` | `46` | `5` cụm | 11 suite chức năng (`347` ca) | `6` Đạt BE (`US-14, 16, 05, 36, 37, 47`), **`1` Có Bug (`US-32 / BUG-S4-01`)**, `2` Mỏng (`US-23, 38`), `3` Hộp trắng $V(G)$ cao (`US-04, 06, 17`), `1` cần kiểm biên `UTC+7` (`US-15`) |
+| **Sprint 2** | `13` | `42` | `46` | `5` cụm | 11 suite chức năng (`347` ca) | `6` Đạt BE (`US-14, 16, 05, 36, 37, 47`), **`1` Có Bug (`US-32 / BUG_BE_US_32_AUDIT_TZ_OFFSET_01`)**, `2` Mỏng (`US-23, 38`), `3` Hộp trắng $V(G)$ cao (`US-04, 06, 17`), `1` cần kiểm biên `UTC+7` (`US-15`) |
 | **Sprint 3** | `15` | `49` | `49` | `6` cụm | 6 suite chức năng (`78` ca) | `6` Đạt BE (`US-07, 08, 10, 33, 18, 20`), `4` Mỏng (`US-11, 39, 40, 41`), `2` Hộp trắng $V(G)$ cao (`US-19, 34`), `3` cần BVA/Bảng quyết định (`US-09, 21, 22`) |
 | **Sprint 4** | `7` | `19` | `13` | `3` cụm | 1 suite gộp (`6` ca cho 7 US) | **Toàn bộ `7/7` US bị kiểm rất mỏng** (`revenue_report.py` mới phủ `65.6%` với $V(G)=87$) — ưu tiên cao cho Kiểm thử Hộp trắng & Hộp đen |
 | **Bộ dùng chung (Tier 1/2/3B/4)** | — | — | Toàn hệ thống | `18` cụm | `8` tệp (`349` ca: `4` tệp Unit `67`, `test_rbac_security_matrix.py` `267`, `test_contract_drift.py` `5`, `test_integration_e2e_workflows.py` `6`, `test_system_postgres_e2e.py` `4`) | Baseline PG18 (`-m "not system"`, `1.511` ca chạy thực tế + `4` ca `@pytest.mark.system` tách chạy riêng = `1.515`): **`1.510 passed / 1 failed`**, **$C_0 = 90.23\%$**, **$C_1 = 74.68\%$** |
-| **TỔNG CỘNG** | **`47`** | **`150`** | **`150`** | **`18` Spec + `36` Design** | **`38` tệp (`1.515` ca)** | **Truy vết xuôi & ngược đạt `100%` (`47/47 US`, `150/150 AC`, `132/132 API`, `33/33 bảng`)** |
+| **TỔNG CỘNG** | **`47`** | **`150`** | **`150`** | **`18` Spec + `36` Design** | **`38` tệp (`1.515` ca)** | **Truy vết xuôi & ngược đạt `100%` (`47/47 US`, `150/150 AC`, `133/133 API`, `33/33 bảng`)** |
 
 ---
 
 ### 2. Ma trận Truy vết Xuôi theo 4 Sprint (`US-01..US-47`)
 
-> *Quy ước ánh xạ:* Cột **Endpoint OpenAPI** liệt kê các endpoint đại diện chính cho từng US (các US mang tính nền tảng/phi chức năng xuyên suốt như `US-44` bảo mật hay `US-46` ACID/hiệu năng áp dụng đồng thời trên nhiều nhóm API như `changePassword`, `importExcel`, `getPortalPaymentReceipt`, trong khi `getMe` phục vụ phiên đăng nhập tại `US-28`). Toàn bộ `132/132` operations đều được kiểm chứng phủ đủ tại Mục 3.
+> *Quy ước ánh xạ:* Cột **Endpoint OpenAPI** liệt kê các endpoint đại diện chính cho từng US (các US mang tính nền tảng/phi chức năng xuyên suốt như `US-44` bảo mật hay `US-46` ACID/hiệu năng áp dụng đồng thời trên nhiều nhóm API như `changePassword`, `importExcel`, `getPortalPaymentReceipt`, trong khi `getMe` phục vụ phiên đăng nhập tại `US-28`). Toàn bộ `133/133` operations đều được kiểm chứng phủ đủ tại Mục 3.
 
 #### 2.1. Sprint 1 — Nền tảng, Bảo mật, 5 Vai trò RBAC, Căn hộ/Hộ & Danh mục Phí (12 US – 40 SP)
 
@@ -59,7 +59,7 @@
 | **US-14**<br>(`3` SP, `M`) | `AC-14.1..AC-14.6` (`6`) | [FEE_RATES_EXEMPTIONS](../specs/sprint_2/FEE_RATES_EXEMPTIONS.md) ([BE](../designs/sprint_2/backend/FEE_RATES_EXEMPTIONS.md) / [FE](../designs/sprint_2/frontend/FEE_RATES_EXEMPTIONS.md)) | `listFeeRates`, `createFeeRate` | `fee_rates`, `fee_types`, `audit_logs` | `FeeCatalogPage.tsx` | `test_us14_fee_rates.py` (29), `test_unit_billing_calculations.py` (53) | **Đạt (BE)** — Cần bổ sung `Hypothesis` tính đơn điệu & ngày hiệu lực |
 | **US-15**<br>(`2` SP, `M`) | `AC-15.1..AC-15.2` (`2`) | [FEE_RATES_EXEMPTIONS](../specs/sprint_2/FEE_RATES_EXEMPTIONS.md) ([BE](../designs/sprint_2/backend/FEE_RATES_EXEMPTIONS.md) / [FE](../designs/sprint_2/frontend/FEE_RATES_EXEMPTIONS.md)) | `createBillingPeriod`, `listBillingPeriods`, `getBillingPeriod` | `billing_periods`, `invoices` | `FeeCatalogPage.tsx`, `BillingPage.tsx` | `test_us17_billing_engine.py` (30), `test_unit_billing_calculations.py` (53) | **Cần kiểm biên `UTC+7` quá hạn (`OVERDUE`)** (Hộp đen BVA) |
 | **US-16**<br>(`2` SP, `C`) | `AC-16.1..AC-16.5` (`5`) | [FEE_RATES_EXEMPTIONS](../specs/sprint_2/FEE_RATES_EXEMPTIONS.md) ([BE](../designs/sprint_2/backend/FEE_RATES_EXEMPTIONS.md) / [FE](../designs/sprint_2/frontend/FEE_RATES_EXEMPTIONS.md)) | `listExemptions`, `createExemption`, `approveExemption`, `revokeExemption` | `fee_exemptions`, `audit_logs` | `FeeExemptionsPage.tsx` | `test_us15_fee_exemptions.py` *(tên tệp lịch sử theo mã US cũ)* (32), `E2E-02` | **Đạt (BE)** — Bổ sung bảng Chuyển trạng thái (`PENDING→ACTIVE→REVOKED`) |
-| **US-32**<br>(`3` SP, `S`) | `AC-32.1..AC-32.2` (`2`) | [AUDIT_LOG](../specs/sprint_2/AUDIT_LOG.md) ([BE](../designs/sprint_2/backend/AUDIT_LOG.md) / [FE](../designs/sprint_2/frontend/AUDIT_LOG.md)) | `listAuditLogs` | `audit_logs`, `trg_audit_logs_immutable` | `AuditLogsPage.tsx` | `test_us32_audit_log.py` (82 — **1 FAIL**), `SYS-01` | **CÓ BUG (`BUG-S4-01`)** — Lệch múi giờ `UTC` vs `UTC+7` khi lọc `from/to` trên PostgreSQL VN |
+| **US-32**<br>(`3` SP, `S`) | `AC-32.1..AC-32.2` (`2`) | [AUDIT_LOG](../specs/sprint_2/AUDIT_LOG.md) ([BE](../designs/sprint_2/backend/AUDIT_LOG.md) / [FE](../designs/sprint_2/frontend/AUDIT_LOG.md)) | `listAuditLogs` | `audit_logs`, `trg_audit_logs_immutable` | `AuditLogsPage.tsx` | `test_us32_audit_log.py` (82 — **1 FAIL**), `SYS-01` | **CÓ BUG (`BUG_BE_US_32_AUDIT_TZ_OFFSET_01`)** — Lệch múi giờ `UTC` vs `UTC+7` khi lọc `from/to` trên PostgreSQL VN |
 | **US-05**<br>(`5` SP, `M`) | `AC-05.1..AC-05.3` (`3`) | [RESIDENTS_SEARCH](../specs/sprint_2/RESIDENTS_SEARCH.md) ([BE](../designs/sprint_2/backend/RESIDENTS_SEARCH.md) / [FE](../designs/sprint_2/frontend/RESIDENTS_SEARCH.md)) | `listResidents`, `createResident`, `getResident` | `residents`, `households`, `audit_logs`, `ux_residents_cccd` | `ResidentsPage.tsx` | `test_us05_residents.py` (34), `test_unit_validators_tariffs.py` (7), `SYS-01` | **Đạt (BE)** — Ghi chú `DOC-AUDIT-03` (`permanent_address` nullable ở SQL) |
 | **US-06**<br>(`2` SP, `M`) | `AC-06.1..AC-06.3` (`3`) | [RESIDENTS_SEARCH](../specs/sprint_2/RESIDENTS_SEARCH.md) ([BE](../designs/sprint_2/backend/RESIDENTS_SEARCH.md) / [FE](../designs/sprint_2/frontend/RESIDENTS_SEARCH.md)) | `updateResident`, `deleteResident` | `residents`, `audit_logs` | `ResidentsPage.tsx` | `test_us05_residents.py` (34) | **Cần kiểm phủ nhánh `update_resident` ($V(G)=29$)** (Hộp trắng) |
 | **US-04**<br>(`5` SP, `M`) | `AC-04.1..AC-04.4` (`4`) | [RESIDENTS_SEARCH](../specs/sprint_2/RESIDENTS_SEARCH.md) ([BE](../designs/sprint_2/backend/RESIDENTS_SEARCH.md) / [FE](../designs/sprint_2/frontend/RESIDENTS_SEARCH.md)) | `previewImportExcel`, `importExcel` | `apartments`, `households`, `apartment_occupancies`, `residents`, `users`, `audit_logs` | `ApartmentsPage.tsx`, `ResidentsPage.tsx` | `test_us04_import_excel.py` (29), `E2E-01` | **Lỗ hổng Hộp trắng (`import_service.py` 82.6%, $V(G)=108$)** — Cần CFG & phủ nhánh |
@@ -124,10 +124,10 @@ Kiểm chứng tự động đối chiếu chéo toàn bộ phần tử kỹ thu
 
 | Nhóm khoảng trống | Phạm vi ảnh hưởng | Bằng chứng nền (Baseline `v1.0`) | Kết quả khắc phục đã xác minh (`v1.2`) |
 | :--- | :--- | :--- | :--- |
-| **1. Schema Conformance (JSON Payload)** | Toàn bộ `132` operations & `144` schemas | `test_contract_drift.py` chưa kiểm kiểu field/nullable/enum; rủi ro `DOC-AUDIT-01` | **Đã đóng:** Chạy `Schemathesis` `38.582` ca live HTTP (5 vai trò) + [test_schema_conformance.py](../../backend/tests/test_schema_conformance.py); vá & đóng `BUG-S4-01..05` (`0` HTTP `500`, `0` lỗi `ST108`; chỉ còn `BUG-S4-06` tài liệu `TV5`). |
-| **2. White-box Coverage ($C_1$) & CFG** | `backup_service.py`, `revenue_report.py`, `utilities.py`, `import_service.py`, `portal.py`, `cashier.py`, `billing.py` | Baseline PG18: $C_0 = 90.23\%$, **$C_1 = 74.68\%$** (`669` nhánh sót); `6` hàm hạng **F** | **Đã đóng:** Bổ sung [test_unit_whitebox_branches.py](../../backend/tests/test_unit_whitebox_branches.py) (`25` ca) + [test_property_financial_invariants.py](../../backend/tests/test_property_financial_invariants.py) (`17` bất biến `Hypothesis`, `3.140` mẫu); nâng lên **$C_0 = 94.73\%$**, **$C_1 = 83.41\%$**; lập [WHITEBOX_CFG_COVERAGE.md](WHITEBOX_CFG_COVERAGE.md). |
-| **3. Black-box vùng kiểm mỏng** | `US-01..03`, `US-09`, `US-11..13`, `US-15..16`, `US-21..27`, `US-34..35`, `US-38..43` | Nhiều US chỉ có `2–4` ca; cả `7` US Sprint 4 gộp trong `6` ca | **Đã đóng:** Bổ sung [test_blackbox_thin_areas.py](../../backend/tests/test_blackbox_thin_areas.py) (`18/18 PASSED` trên SQLite & PG18), phát hiện & vá đóng `BUG-S4-07/08`; lập [BLACKBOX_DESIGN.md](BLACKBOX_DESIGN.md) (`v1.1`). |
-| **4. System Product IPC & Hiệu năng** | `US-17`, `US-19`, `US-23`, `US-39`, `US-45`, `US-46` | Chưa chạy đa worker, chưa đo tải `Locust` cho `NFR-005`/`NFR-010`, chưa kiểm Backup PA B song song | **Đã đóng:** [test_ipc_multiworker.py](../../backend/tests_system/test_ipc_multiworker.py) (`4` OS workers + PG18: **`5/5 PASSED`** sau khi vá đóng **`BUG-S4-09`**) & [locustfile.py](../../backend/tests_system/locustfile.py) (`30` user, `1.870` reqs, `0%` lỗi, `42.08` RPS, p95=`110ms`); lập [SYSTEM_TEST.md](SYSTEM_TEST.md) (`v1.1`) & [ACCEPTANCE_TEST.md](ACCEPTANCE_TEST.md) (`v1.1`). |
+| **1. Schema Conformance (JSON Payload)** | Toàn bộ `132` operations & `144` schemas | `test_contract_drift.py` chưa kiểm kiểu field/nullable/enum; rủi ro `DOC-AUDIT-01` | **Đã đóng:** Chạy `Schemathesis` `38.582` ca live HTTP (5 vai trò) + [test_schema_conformance.py](../../backend/tests/test_schema_conformance.py); vá & đóng `BUG_BE_US_32_AUDIT_TZ_OFFSET_01..05` (`0` HTTP `500`, `0` lỗi `ST108`; chỉ còn `BUG_API_ALL_MISSING_400_RESPONSE_06` tài liệu `TV5`). |
+| **2. White-box Coverage ($C_1$) & CFG** | `backup_service.py`, `revenue_report.py`, `utilities.py`, `import_service.py`, `portal.py`, `cashier.py`, `billing.py` | Baseline PG18: $C_0 = 90.23\%$, **$C_1 = 74.68\%$** (`669` nhánh sót); `6` hàm hạng **F** | **Đã đóng:** Bổ sung [test_unit_whitebox_branches.py](../../backend/tests/test_unit_whitebox_branches.py) (`25` ca) + [test_property_financial_invariants.py](../../backend/tests/test_property_financial_invariants.py) (`17` bất biến `Hypothesis`, `3.140` mẫu); nâng lên **$C_0 = 94.73\%$**, **$C_1 = 83.41\%$**; lập [details/WHITEBOX_CFG_COVERAGE.md](details/WHITEBOX_CFG_COVERAGE.md). |
+| **3. Black-box vùng kiểm mỏng** | `US-01..03`, `US-09`, `US-11..13`, `US-15..16`, `US-21..27`, `US-34..35`, `US-38..43` | Nhiều US chỉ có `2–4` ca; cả `7` US Sprint 4 gộp trong `6` ca | **Đã đóng:** Bổ sung [test_blackbox_thin_areas.py](../../backend/tests/test_blackbox_thin_areas.py) (`18/18 PASSED` trên SQLite & PG18), phát hiện & vá đóng `BUG_BE_US_40_DONATION_EXPIRED_END_DATE_07/08`; lập [BLACKBOX_DESIGN.md](details/BLACKBOX_DESIGN.md) (`v1.1`). |
+| **4. System Product IPC & Hiệu năng** | `US-17`, `US-19`, `US-23`, `US-39`, `US-45`, `US-46` | Chưa chạy đa worker, chưa đo tải `Locust` cho `NFR-005`/`NFR-010`, chưa kiểm Backup PA B song song | **Đã đóng:** [test_ipc_multiworker.py](../../backend/tests_system/test_ipc_multiworker.py) (`4` OS workers + PG18: **`5/5 PASSED`** sau khi vá đóng **`BUG_BE_US_19_CASHIER_FIFO_DEADLOCK_09`**) & [locustfile.py](../../backend/tests_system/locustfile.py) (`30` user, `1.870` reqs, `0%` lỗi, `42.08` RPS, p95=`110ms`); lập [SYSTEM_TEST.md](details/SYSTEM_TEST.md) (`v1.1`) & [ACCEPTANCE_TEST.md](ACCEPTANCE_TEST.md) (`v1.1`). |
 | **5. Kiểm thử giao diện Frontend (E2E)** | Toàn bộ `25` màn hình `frontend/src/pages/` | `0%` kiểm thử tự động trên giao diện | **Đã đóng:** Bổ sung [test_e2e_5_roles_playwright.py](../../backend/tests_e2e/test_e2e_5_roles_playwright.py) chạy Chromium thật trên full-stack (`Vite :3000` + `FastAPI :8000` + PG18): **`5/5 PASSED`** cho đủ `5` vai trò, `0` lỗi JS/5xx, tải `.xlsx` thật không lỗi CORS. |
 
 ---
@@ -138,7 +138,7 @@ Kiểm chứng tự động đối chiếu chéo toàn bộ phần tử kỹ thu
 - **`DOC-AUDIT-01` (Cao):** `78` trường tiền tệ trong [openapi.yaml](../openapi.yaml) khai báo `type: integer`, trong khi [01_schema.sql](../../database/01_schema.sql) dùng `numeric(14,2)` — cần kiểm chứng serialize JSON thực tế qua `schemathesis`.
 - **`DOC-AUDIT-02` (Trung bình):** Chỉ `1/132` operations khai báo mã `422` trong `openapi.yaml` — cần kiểm chứng hành vi validation thực tế của FastAPI.
 - **`DOC-AUDIT-03` (Thấp):** `ResidentCreate.permanent_address` là bắt buộc trên `openapi.yaml` nhưng cột `residents.permanent_address` đang nullable trên `01_schema.sql`; `donation_campaigns` còn mảnh `end_date IS NULL OR` dư thừa trong `CHECK`.
-- **`DOC-AUDIT-04` (Trung bình):** Tham số `from`/`to` tại `GET /audit-logs` chưa ghi rõ quy ước múi giờ `UTC` hay `UTC+7` trên `openapi.yaml`, liên quan trực tiếp đến **`BUG-S4-01`**.
+- **`DOC-AUDIT-04` (Trung bình):** Tham số `from`/`to` tại `GET /audit-logs` chưa ghi rõ quy ước múi giờ `UTC` hay `UTC+7` trên `openapi.yaml`, liên quan trực tiếp đến **`BUG_BE_US_32_AUDIT_TZ_OFFSET_01`**.
 - **`DOC-AUDIT-05` (Thấp):** Một số con số lịch sử cũ còn rải rác (`28` bảng trong tài liệu bàn giao QA thay vì `33` bảng; docstring `14` thiết kế trong `test_contract_drift.py` thay vì `18`; `ADR-012` nhắc trạng thái `DRAFT` cũ của `donation_campaigns`).
 
 #### 5.2. Ranh giới loại trừ (Không tính là lỗi `v1.0`)
@@ -154,7 +154,7 @@ Kiểm chứng tự động đối chiếu chéo toàn bộ phần tử kỹ thu
 Chưa có Ma trận Truy vết Yêu cầu (`RTM.md`) nối khép kín 2 chiều từ `PRODUCT_BACKLOG.md` xuống `openapi.yaml`, `01_schema.sql`, `18` cụm Spec/Design, `25` màn hình Frontend và `38` tệp kiểm thử.
 
 #### Nội dung mới
-Khởi tạo `docs/tests/RTM.md` (`v1.0`) sau kiểm toán đồng bộ 4 tài liệu SSOT: ánh xạ đủ `47/47` US (`150` SP), `150/150` AC, `132/132` operations OpenAPI, `33/33` bảng & `5/5` view DB, `25/25` màn hình Frontend và `38` tệp kiểm thử (`1.515` ca), đồng thời tổng hợp `5` nhóm khoảng trống kiểm thử phục vụ các giai đoạn kiểm thử Hợp đồng Schema, Hộp trắng, Hộp đen, Hệ thống (IPC) và E2E Trình duyệt.
+Khởi tạo `docs/tests/RTM.md` (`v1.0`) sau kiểm toán đồng bộ 4 tài liệu SSOT: ánh xạ đủ `47/47` US (`150` SP), `150/150` AC, `133/133` operations OpenAPI, `33/33` bảng & `5/5` view DB, `25/25` màn hình Frontend và `38` tệp kiểm thử (`1.515` ca), đồng thời tổng hợp `5` nhóm khoảng trống kiểm thử phục vụ các giai đoạn kiểm thử Hợp đồng Schema, Hộp trắng, Hộp đen, Hệ thống (IPC) và E2E Trình duyệt.
 
 ### v1.1
 
@@ -162,12 +162,12 @@ Khởi tạo `docs/tests/RTM.md` (`v1.0`) sau kiểm toán đồng bộ 4 tài l
 Mục 4 của `RTM.md` (`v1.0`) mới dừng ở kế hoạch xử lý `5` nhóm khoảng trống kiểm thử tại mốc baseline (`C0 = 90.23%`, `C1 = 74.68%`, `0%` E2E Frontend).
 
 #### Nội dung mới
-Cập nhật kết quả hoàn tất toàn bộ `5` tầng kiểm thử độc lập trên PostgreSQL 18 và trình duyệt thật (`Schemathesis` `38.582` ca, Hộp trắng `C0 = 94.73%` / `C1 = 83.41%` + `17` bất biến `Hypothesis`, Hộp đen `18/18` đạt, Product IPC `4` workers + `Locust` `30` user `42.08` RPS `0%` lỗi, Playwright E2E `5/5` vai trò), liên kết đầy đủ tới `WHITEBOX_CFG_COVERAGE.md`, `BLACKBOX_DESIGN.md`, `SYSTEM_TEST.md` và `ACCEPTANCE_TEST.md`.
+Cập nhật kết quả hoàn tất toàn bộ `5` tầng kiểm thử độc lập trên PostgreSQL 18 và trình duyệt thật (`Schemathesis` `38.582` ca, Hộp trắng `C0 = 94.73%` / `C1 = 83.41%` + `17` bất biến `Hypothesis`, Hộp đen `18/18` đạt, Product IPC `4` workers + `Locust` `30` user `42.08` RPS `0%` lỗi, Playwright E2E `5/5` vai trò), liên kết đầy đủ tới `details/WHITEBOX_CFG_COVERAGE.md`, `BLACKBOX_DESIGN.md`, `SYSTEM_TEST.md` và `ACCEPTANCE_TEST.md`.
 
 ### v1.2
 
 #### Nội dung cũ
-Hạng mục kiểm thử Hệ thống đa tiến trình (`Product IPC`) còn `1` lỗi tranh chấp đồng thời mức Cao (`BUG-S4-09`) đang mở (`4/5` đạt).
+Hạng mục kiểm thử Hệ thống đa tiến trình (`Product IPC`) còn `1` lỗi tranh chấp đồng thời mức Cao (`BUG_BE_US_19_CASHIER_FIFO_DEADLOCK_09`) đang mở (`4/5` đạt).
 
 #### Nội dung mới
-Cập nhật sau khi vá dứt điểm `BUG-S4-09` trong `cashier.py` (thứ tự khóa toàn cục `Household -> Payment -> InvoiceItem (ASC) -> Invoice (ASC)`): đóng hoàn toàn khoảng trống thứ `4` (`5/5 PASSED` trên `4` tiến trình Uvicorn + PostgreSQL 18) và đồng bộ tham chiếu tới `SYSTEM_TEST.md` (`v1.1`) và `ACCEPTANCE_TEST.md` (`v1.1`).
+Cập nhật sau khi vá dứt điểm `BUG_BE_US_19_CASHIER_FIFO_DEADLOCK_09` trong `cashier.py` (thứ tự khóa toàn cục `Household -> Payment -> InvoiceItem (ASC) -> Invoice (ASC)`): đóng hoàn toàn khoảng trống thứ `4` (`5/5 PASSED` trên `4` tiến trình Uvicorn + PostgreSQL 18) và đồng bộ tham chiếu tới `SYSTEM_TEST.md` (`v1.1`) và `ACCEPTANCE_TEST.md` (`v1.1`).

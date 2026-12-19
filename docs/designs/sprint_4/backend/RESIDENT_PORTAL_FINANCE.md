@@ -104,20 +104,35 @@ erDiagram
 #### Danh sách bảng
 - Tái sử dụng hoàn toàn các bảng hiện hữu ở Sprint 2–3 (`invoices`, `invoice_items`, `payments`, `household_credit_ledger`, `utility_readings`, `utility_bills`, `utility_payments`, `audit_logs`) thông qua chỉ mục theo `household_id` giúp truy vấn dưới `2` giây.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-35 / AC-35.1` | `PortalFinanceRouter` (`get_portal_invoice_detail`, `get_portal_invoice_notice`), `InvoiceDetail`, `services/receipt_pdf.py` (`render_invoice_notice_pdf`) | Trả diện tích, `InvoiceItem` (số lượng, đơn giá, miễn giảm, Số dư có) và xuất PDF giấy báo phí. |
+| `US-35 / AC-35.2` | `PortalFinanceRouter` (`get_portal_invoices`), `PortalInvoicePage`, `services/credit_allocation.py` | Tính trực tiếp `total_debt` sau `credit_applied` và `credit_balance`, phản ánh `PAID` trong `<= 2` giây. |
+| `US-35 / AC-35.3` | `PortalFinanceRouter` (`get_portal_invoices`), `PortalInvoicePage`, `services/credit_allocation.py` | Tính trạng thái `PARTIAL`/`OVERDUE`/`days_overdue` động từ DB, không dùng cache cũ. |
+| `US-35 / AC-35.4` | `PortalFinanceRouter` (`get_portal_payments`, `get_portal_payment_receipt`), `PaymentPage`, `services/receipt_pdf.py` (`render_payment_receipt_pdf`) | Khóa `.with_for_update()`, trả `409 PAYMENT_CANCELLED` nếu hủy, tăng `print_count` và đóng dấu `BẢN SAO` từ lần 2. |
+| `US-35 / AC-35.5` | `PortalFinanceRouter` (`get_portal_utility_readings`, `get_portal_utility_bills`, `get_portal_utility_payments`, `get_portal_utility_payment_receipt`), `services/receipt_pdf.py` (`render_utility_payment_receipt_pdf`) | Lọc `WHERE household_id = current_user.household_id`, hỗ trợ `billing_month`/`status` và xuất biên lai PDF `TH...`. |
+| `US-33 / AC-33.2` (tham chiếu) | `PortalFinanceRouter` (`_require_resident_household`, `_assert_household_ownership`) | Suy xuất `household_id` từ JWT; trả `403 FORBIDDEN` và commit `AuditLog (ACCESS_DENIED)` khi truy cập hộ khác. |
+| `US-44 / AC-44.2` (tham chiếu) | `PortalFinanceRouter` (`_assert_household_ownership`) | Chặn truy cập chéo biên lai/giấy báo hộ khác bằng `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)`. |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Backend cụm Cổng Cư dân Tài chính ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh thiết kế gói, sơ đồ lớp, sơ đồ trình tự và bảo mật IDOR trả `403 FORBIDDEN` + `AuditLog` cho `US-35` đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Kiến trúc gói `/portal` | Chưa có | Mở rộng `routers/portal.py`, `schemas/portal.py` và dùng chung `services/credit_allocation.py`. | `US-35`, [openapi.yaml](../../../openapi.yaml) |
+| 9 endpoint tài chính & tiện ích | Chưa có | Thiết kế `PortalFinanceRouter` cho `/portal/invoices*`, `/portal/payments*`, `/portal/utility-*` với `require_roles("RESIDENT")`. | `US-35`, `AC-35.1`, `AC-35.5` |
+| Chống IDOR & `AuditLog` | Chưa có | Thiết kế `_require_resident_household`, `_assert_household_ownership` trả `403` + `AuditLog (ACCESS_DENIED)`. | `AC-33.2`, `AC-44.2` |
+| In biên lai khóa dòng | Chưa có | Thiết kế `.with_for_update()`, chặn `409 PAYMENT_CANCELLED`, tăng `print_count` và đóng dấu `BẢN SAO`. | `AC-35.4`, `AC-35.5` |
+| Sơ đồ lớp, trình tự & ER | Chưa có | Bổ sung `classDiagram`, `sequenceDiagram` kiểm tra sở hữu hộ và ER các bảng tái sử dụng. | `US-35`, [01_schema.sql](../../../../database/01_schema.sql) |
 
 ### v2.1
 
-#### Nội dung cũ
-- Bản `v2.0` tham chiếu hai file dự kiến riêng `services/invoice_notice_pdf.py` và `services/utility_receipt_pdf.py`.
-
-#### Nội dung mới
-- Đồng bộ ngược theo cài đặt thực tế (`3bdb557`): toàn bộ hàm kết xuất PDF giấy báo phí, biên lai `BL...`, đóng góp `QT...` và thu hộ `TH...` đều dùng chung tại `services/receipt_pdf.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| PDF giấy báo phí | Dự kiến file riêng `services/invoice_notice_pdf.py`. | Dùng chung `render_invoice_notice_pdf` trong `services/receipt_pdf.py`. | `3bdb557` |
+| PDF biên lai thu hộ | Dự kiến file riêng `services/utility_receipt_pdf.py`. | Dùng chung `render_utility_payment_receipt_pdf` trong `services/receipt_pdf.py` (cùng `BL...`, `QT...`). | `3bdb557` |

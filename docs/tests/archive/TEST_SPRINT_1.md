@@ -1,5 +1,7 @@
 # Báo cáo kiểm thử Sprint 1
 
+> **LƯU TRỮ LỊCH SỬ (ARCHIVE):** Báo cáo đóng băng theo mốc kết thúc từng Sprint (giữ nguyên số liệu thời điểm chạy). Xem kết quả hiện hành tại `docs/tests/ACCEPTANCE_TEST.md`, `docs/tests/RTM.md` và `docs/tests/details/`.
+
 ## Tester
 QA Agent, Backend Developer, Team
 

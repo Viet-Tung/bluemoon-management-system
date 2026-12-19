@@ -75,16 +75,51 @@ flowchart TD
 - `ApiClient.getRoles()` $\rightarrow$ `GET /api/v1/roles`.
 - `ApiClient.getUsers`, `createUser`, `getUser`, `updateUser`, `setUserRole`, `lockUser`, `unlockUser`, `resetUserPassword` $\rightarrow$ `/api/v1/users*` (đọc `temporary_password` từ phản hồi `UserWithTempPassword` / `TempPassword`).
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-28` / `AC-28.1` | `LoginPage`, `ApiClient.login`, `AuthContext` | Đăng nhập và điều hướng mặc định cho 5 vai trò (`/admin/users`, `/dashboard`, `/cashier`, `/portal`) |
+| `US-28` / `AC-28.2` | `LoginPage` | Hiển thị thông báo thống nhất `"Tên đăng nhập hoặc mật khẩu không đúng"` cho `401 INVALID_CREDENTIALS` |
+| `US-28` / `AC-28.3` | `LoginPage` | Hiển thị trạng thái khóa tạm 15 phút khi server trả `423 ACCOUNT_LOCKED` |
+| `US-28` / `AC-28.4` | `LoginPage` | Hiển thị thông báo tài khoản bị khóa bởi `ADMIN` cho `403 ADMIN_LOCKED` |
+| `US-28` / `AC-28.5` | `Header`, `AuthContext.logout`, `ApiClient.logout`, `ApiClient.getMe` | Đăng xuất gọi `POST /auth/logout`, xóa token và quay về `/login`; khôi phục phiên qua `getMe` |
+| `US-29` / `AC-29.1` | `ChangePasswordModal` | Hiển thị và kiểm tra độ mạnh mật khẩu `>= 8` ký tự gồm chữ và số (`400 VALIDATION_ERROR`) |
+| `US-29` / `AC-29.2` | `AppShell`, `Header`, `ChangePasswordModal`, `ApiClient.changePassword` | Khóa `<Outlet />` và Omnibox khi `must_change_password = true`; xử lý `400 WRONG_OLD_PASSWORD` |
+| `US-29` / `AC-29.3` | `ChangePasswordModal`, `ApiClient.changePassword` | Hiển thị thông báo lỗi khi máy chủ trả `400 SAME_AS_OLD_PASSWORD` |
+| `US-30` / `AC-30.1` | `UsersManagementPage`, `ApiClient.createUser` | Tạo mới trong 4 vai trò nhân sự và hiển thị `temporary_password` một lần |
+| `US-30` / `AC-30.2` | `UsersManagementPage`, `ApiClient.lockUser`, `ApiClient.updateUser` | Khóa tài khoản qua thao tác Khóa/Sửa; vô hiệu hóa nút tự khóa chính mình |
+| `US-30` / `AC-30.3` | `UsersManagementPage`, `ApiClient.unlockUser`, `ApiClient.resetUserPassword` | Mở khóa và cấp lại mật khẩu tạm (`temporary_password`) hiển thị một lần |
+| `US-30` / `AC-30.4` | `UsersManagementPage`, `ApiClient.setUserRole` | Đổi vai trò trong 4 vai trò nhân sự; vô hiệu hóa tự đổi vai trò chính mình |
+| `US-30` / `AC-30.5` | `UsersManagementPage` | Modal Tạo/Đổi vai trò loại bỏ `RESIDENT`; ẩn/chặn nút Đổi vai trò với tài khoản `RESIDENT` |
+| `US-31` / `AC-31.1` | `Sidebar`, `Header`, `App.tsx` (`RoleRoute`), `ApiClient.getRoles` | Lọc menu và route theo 5 vai trò; giới hạn Omnibox cho `BQT` và `ACCOUNTANT` (`US-23`) |
+| `US-31` / `AC-31.2` | `Sidebar`, `App.tsx` (`RoleRoute`) | Hiển thị nhóm menu tài chính/kỳ thu đúng thẩm quyền `ACCOUNTANT` |
+| `US-31` / `AC-31.3` | `Sidebar` | Chỉ hiển thị mục quầy chuyển khoản và hủy giao dịch cho `ACCOUNTANT` (tách khỏi `ADMIN`, `BQT`, `TREASURER`) |
+
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Giao diện đăng nhập, đổi mật khẩu và quản trị người dùng theo cấu trúc 4 vai trò (`ADMIN` kiêm `BQT`), dùng biến state nội bộ trong mô tả thiết kế và cho phép `TREASURER`/`ADMIN` dùng Omnibox trên `Header`.
-#### Nội dung mới
-Hoàn thiện khôi phục phiên qua `/auth/me`, khóa modal đổi mật khẩu lần đầu, lọc `UsersManagementPage` phía server và khóa Omnibox khi chưa đổi mật khẩu.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC mặc định | Thiết kế giao diện theo 4 vai trò (`ADMIN` kiêm `BQT`) | Khởi tạo `LoginPage`, `ChangePasswordModal`, `UsersManagementPage` (4 vai trò) | `CR-FE-01` |
+| Khôi phục phiên | Chưa khôi phục phiên qua `/auth/me` | Khôi phục phiên qua `GET /api/v1/auth/me` | `US-28` |
+| Cổng đổi mật khẩu | Chưa khóa modal và Omnibox lần đầu | Khóa `ChangePasswordModal` và Omnibox khi `must_change_password = true` | `US-29` |
+| Lọc `UsersManagementPage` | Lọc danh sách cục bộ | Chuyển sang lọc phía server trên `UsersManagementPage` | `US-30` |
 
 ### v2.0
-#### Nội dung cũ
-Thiết kế Frontend mới chỉ bám 4 vai trò (`ADMIN` thấy cả menu cư dân/tài chính), chọn `temporary_password` kèm alias cũ và phân quyền thanh tìm kiếm `Header` chưa khớp `US-23`.
-#### Nội dung mới
-Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): mở rộng `RoleCode` **5 vai trò** (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), bổ sung định tuyến mặc định đủ 5 vai trò, luồng đăng xuất `AC-28.5`, thông báo `401 INVALID_CREDENTIALS`/`403 ADMIN_LOCKED`/`400 SAME_AS_OLD_PASSWORD`, quy tắc mật khẩu `>= 8` ký tự chữ và số, chi tiết menu `Sidebar` 5 vai trò, bộ lọc đủ 5 vai trò & chặn đổi vai trò cho `RESIDENT` trong `UsersManagementPage`, giới hạn hiển thị Omnibox theo `US-23` (`BQT`, `ACCOUNTANT`) và bỏ tên biến state nội bộ khỏi tài liệu thiết kế.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `RoleCode` | Chỉ 4 vai trò (`ADMIN` kiêm `BQT`) | Mở rộng 5 vai trò (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) | `CR-FE-01` |
+| Định tuyến mặc định | Chưa đủ nhánh cho cả 5 vai trò | Định tuyến đủ 5 vai trò sau đăng nhập | `CR-FE-01`, `AC-28.1` |
+| Đăng xuất | Chưa nêu rõ gọi API thu hồi phiên | Gọi `POST /auth/logout`, xóa token và về `/login` | `AC-28.5`, `CR-FE-01` |
+| Thông báo lỗi xác thực | Thiếu `ADMIN_LOCKED`, `SAME_AS_OLD_PASSWORD` | Bổ sung `401 INVALID_CREDENTIALS`, `403 ADMIN_LOCKED`, `400 SAME_AS_OLD_PASSWORD` | `CR-FE-01` |
+| Chính sách mật khẩu | Chưa nêu ràng buộc chữ và số | Hiển thị và kiểm tra `>= 8` ký tự gồm chữ và số | `CR-FE-01`, `AC-29.1` |
+| Menu `Sidebar` | `ADMIN` thấy cả menu cư dân/tài chính | Tách menu `Sidebar` chuẩn theo 5 vai trò | `CR-FE-01` |
+| `UsersManagementPage` | Thiếu bộ lọc 5 vai trò và chặn đổi vai trò `RESIDENT` | Lọc đủ 5 vai trò; ẩn/chặn Đổi vai trò với `RESIDENT` | `CR-FE-01`, `AC-30.5` |
+| `temporary_password` | Còn kèm alias cũ `temp_password` | Chỉ đọc `temporary_password` từ phản hồi API | `CR-FE-01` |
+| Omnibox `Header` | Cho phép `TREASURER`/`ADMIN` dùng Omnibox | Giới hạn Omnibox cho `BQT` và `ACCOUNTANT` | `US-23`, `CR-FE-01` |
+| Văn phong thiết kế | Lẫn tên biến state nội bộ | Đã gỡ; giữ mô tả giao diện và luồng API | `CR-FE-01` |

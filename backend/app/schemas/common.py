@@ -60,7 +60,7 @@ class ErrorDetail(BaseModel):
 
 
 class Error(BaseModel):
-    """Cấu trúc lỗi chuẩn hóa 100% theo docs/API_CONTRACT.md (Chương 1.2)."""
+    """Cấu trúc lỗi chuẩn hóa theo docs/openapi.yaml."""
     model_config = ConfigDict(extra="ignore")
 
     code: str = Field(..., description="Mã lỗi dạng SNAKE_CASE", json_schema_extra={"example": "VALIDATION_ERROR"})

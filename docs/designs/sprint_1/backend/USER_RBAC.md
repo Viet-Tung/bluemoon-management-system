@@ -170,16 +170,52 @@ erDiagram
 - **`users`**: khóa duy nhất `ux_users_username` trên `lower(username)`, `ux_users_household` trên `household_id WHERE household_id IS NOT NULL`, `role_id` tham chiếu `roles.id`.
 - **`audit_logs`**: lưu vết `CREATE_USER`, `UPDATE_USER`, `LOCK_USER`, `UNLOCK_USER`, `RESET_PASSWORD`, `CHANGE_ROLE`, `ACCESS_DENIED`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-28` / `AC-28.1` | `AuthRouter.login`, `LoginRequest`, `LoginResponse` | Xác thực `POST /api/v1/auth/login`, phát hành JWT `HS256` kèm `user` và vai trò |
+| `US-28` / `AC-28.2` | `AuthRouter.login` | Trả thống nhất `401 INVALID_CREDENTIALS` khi sai tên đăng nhập hoặc mật khẩu |
+| `US-28` / `AC-28.3` | `AuthRouter.login`, `User` (`failed_login_count`, `locked_until`) | Tăng bộ đếm và khóa tạm 15 phút (`423 ACCOUNT_LOCKED`) sau `5` lần sai liên tiếp |
+| `US-28` / `AC-28.4` | `AuthRouter.login`, `User` (`is_active`) | Từ chối `403 ADMIN_LOCKED` nếu tài khoản bị `ADMIN` khóa |
+| `US-28` / `AC-28.5` | `AuthRouter.logout`, `AuthRouter.get_me`, `core/security.py` | Thu hồi token hiện tại vào revocation store (`204 No Content`); `get_me` trả hồ sơ `User` |
+| `US-29` / `AC-29.1` | `AuthRouter.change_password`, `ChangePasswordRequest` | Gọi `validate_password_strength` (`>= 8` ký tự gồm chữ và số), lỗi trả `400 VALIDATION_ERROR` |
+| `US-29` / `AC-29.2` | `AuthRouter.change_password`, `User` (`must_change_password`, `password_changed_at`) | Kiểm tra `old_password` (`400 WRONG_OLD_PASSWORD`), gỡ `must_change_password = False` và trả `204` |
+| `US-29` / `AC-29.3` | `AuthRouter.change_password` | Từ chối mật khẩu mới trùng mật khẩu cũ (`400 SAME_AS_OLD_PASSWORD`) |
+| `US-30` / `AC-30.1` | `UsersRouter.create_user`, `UserCreate`, `UserWithTempPassword`, `AuditLog` | Tạo nhân sự trong `STAFF_ROLE_CODES`, kiểm trùng `username`/`email`, sinh mật khẩu tạm, ghi `AuditLog (CREATE_USER)` không lộ mật khẩu |
+| `US-30` / `AC-30.2` | `UsersRouter.lock_user`, `UsersRouter.update_user`, `AuditLog` | Chặn `409 CANNOT_LOCK_SELF`, đặt `is_active = False`, thu hồi phiên tức thì và ghi `AuditLog (LOCK_USER)` |
+| `US-30` / `AC-30.3` | `UsersRouter.unlock_user`, `UsersRouter.reset_user_password`, `TempPassword`, `AuditLog` | Đặt lại `failed_login_count = 0`, `locked_until = None`; `reset_user_password` cấp `temporary_password` và ghi `AuditLog` |
+| `US-30` / `AC-30.4` | `UsersRouter.set_user_role`, `UserRoleUpdate`, `get_current_user`, `AuditLog` | Chặn `409 CANNOT_CHANGE_OWN_ROLE`, ghi `AuditLog (CHANGE_ROLE)`; quyền mới có hiệu lực ngay request kế tiếp mà không ngắt phiên |
+| `US-30` / `AC-30.5` | `UsersRouter.create_user`, `UsersRouter.set_user_role`, `STAFF_ROLE_CODES` | Chặn trộn nhóm `STAFF_ROLE_CODES` với `RESIDENT` (`409 ROLE_TYPE_MISMATCH`) |
+| `US-31` / `AC-31.1` | `RolesRouter.list_roles`, `Role`, `require_roles` | `GET /api/v1/roles` trả đủ 5 vai trò chuẩn; `require_roles` chặn `403 FORBIDDEN` kèm `AuditLog (ACCESS_DENIED)` |
+| `US-31` / `AC-31.2` | `Role` (`ACCOUNTANT`), `require_roles` | Áp dụng mã vai trò `ACCOUNTANT` tách khỏi `BQT` cho kiểm soát quyền truy cập ở tầng middleware |
+| `US-31` / `AC-31.3` | `Role` (`ACCOUNTANT`, `ADMIN`, `BQT`, `TREASURER`), `require_roles` | Hỗ trợ phân tách 5 vai trò độc lập để router tài chính giới hạn thao tác hủy cho `ACCOUNTANT` |
+
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.3
-#### Nội dung cũ
-Thiết kế ban đầu cho cụm Auth/Users/Roles theo 4 vai trò (`ADMIN` kiêm `BQT`), mã lỗi `USER_NOT_FOUND`, bỏ trống `AuditLog` khi tạo user, và chưa đồng bộ `UserUpdate.is_active` với `openapi.yaml`.
-#### Nội dung mới
-Hoàn thiện guard `must_change_password`, path converter `{userId:int}`, chống dò quét username ở `/login`, blacklist thu hồi token ở `/logout` và kiểm tra tự khóa qua `PATCH`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC mặc định | Thiết kế cụm Auth/Users/Roles theo 4 vai trò (`ADMIN` kiêm `BQT`) | Khởi tạo theo mô hình 4 vai trò | `CR-DB-01` |
+| Cổng đổi mật khẩu | Chưa chặn API ngoài `/auth` khi `must_change_password` | Cập nhật guard `must_change_password` | `US-29` |
+| Path param `{userId:int}` | Chưa ép kiểu nguyên cho path param | Cập nhật `{userId:int}` trên `users.py` | `CR-BE-01` |
+| Chống dò tài khoản & logout | Chưa đồng bộ chống dò quét và thu hồi token | Chống dò username tại `/login` và blacklist token tại `/logout` | `US-28` |
+| `UserUpdate.is_active` | Lệch giữa code và `openapi.yaml` | Kiểm tra tự khóa khi gọi `PATCH /users/{userId}` | `US-30` |
 
 ### v2.0
-#### Nội dung cũ
-Mô hình thiết kế còn gộp `ADMIN`/`BQT`, còn note lệch giữa code và `openapi.yaml` (`USER_NOT_FOUND`, thiếu `ROLE_TYPE_MISMATCH`/`DUPLICATE_EMAIL`, alias `temp_password`, chưa thu hồi phiên tức thì khi khóa tài khoản).
-#### Nội dung mới
-Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): mở rộng **5 vai trò RBAC** với `STAFF_ROLE_CODES = {ADMIN, BQT, ACCOUNTANT, TREASURER}`, chuẩn hóa `403 ADMIN_LOCKED`, `400 SAME_AS_OLD_PASSWORD`, quy tắc mật khẩu `>= 8` ký tự gồm chữ và số, `NOT_FOUND`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, ghi `AuditLog (CREATE_USER)` không lộ mật khẩu tạm, đặt lại khóa tạm khi mở khóa/reset, thu hồi phiên khi `lock`/`PATCH is_active=false` (giữ phiên khi `CHANGE_ROLE` vì đọc DB từng request), và thống nhất `core/security.generate_secure_temporary_password` + `temporary_password`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC 5 vai trò | Gộp `ADMIN` và `BQT` (4 vai trò) | Mở rộng 5 vai trò với `STAFF_ROLE_CODES = {ADMIN, BQT, ACCOUNTANT, TREASURER}` | `CR-DB-01`, `CR-BE-01` |
+| Mã lỗi xác thực | Chưa chuẩn hóa `ADMIN_LOCKED`, `SAME_AS_OLD_PASSWORD` | Chuẩn hóa `403 ADMIN_LOCKED`, `400 SAME_AS_OLD_PASSWORD` | `CR-BE-01` |
+| Chính sách mật khẩu | Chưa nêu rõ ràng buộc chữ và số | Quy định tối thiểu `8` ký tự gồm chữ và số | `CR-BE-01`, `AC-29.1` |
+| Mã lỗi `404` | Ghi `USER_NOT_FOUND` | Chuẩn hóa về `NOT_FOUND` | `CR-BE-01` |
+| `ROLE_TYPE_MISMATCH` | Thiếu chặn gán chéo nhóm nhân sự và `RESIDENT` | Chặn `409 ROLE_TYPE_MISMATCH` ở `create_user` và `set_user_role` | `CR-BE-01`, `AC-30.5` |
+| `DUPLICATE_EMAIL` | Thiếu kiểm tra trùng email | Bổ sung `409 DUPLICATE_EMAIL` ở `create_user` và `update_user` | `CR-BE-01`, `AC-30.1` |
+| `AuditLog (CREATE_USER)` | Bỏ trống ghi vết khi tạo tài khoản | Ghi `AuditLog (CREATE_USER)` không lưu mật khẩu tạm | `CR-BE-01`, `AC-30.1`, `AC-44.1` |
+| Mở khóa / reset | Chưa nêu đặt lại bộ đếm khóa tạm | `unlock_user` và `reset_user_password` đặt lại `failed_login_count`, `locked_until` | `CR-BE-01`, `AC-30.3` |
+| Thu hồi phiên | Chưa thu hồi phiên khi khóa tài khoản | Thu hồi phiên khi `lock` / `PATCH is_active=false`; giữ phiên khi `CHANGE_ROLE` | `CR-BE-01`, `AC-30.2`, `AC-30.4` |
+| `temporary_password` | Dùng alias `temp_password` | Thống nhất `core/security.generate_secure_temporary_password` và `temporary_password` | `CR-BE-01` |

@@ -35,7 +35,9 @@ IPC_BASE_URL = IPC_BASE_URLS[0]
 
 def _pg_creds() -> tuple[str, str, str, str]:
     user = os.getenv("POSTGRES_USER", "postgres")
-    password = os.getenv("POSTGRES_PASSWORD", "xabialonso123")
+    password = os.getenv("POSTGRES_PASSWORD", "")
+    if not password:
+        pytest.skip("POSTGRES_PASSWORD environment variable is required for multi-worker IPC tests.")
     host = os.getenv("POSTGRES_HOST", "127.0.0.1")
     port = os.getenv("POSTGRES_PORT", "5432")
     return user, password, host, port

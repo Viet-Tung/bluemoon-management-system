@@ -59,7 +59,7 @@ app.add_middleware(
 
 @app.exception_handler(AppAPIException)
 async def app_api_exception_handler(request: Request, exc: AppAPIException):
-    """Handle custom application exceptions conforming to docs/API_CONTRACT.md."""
+    """Handle custom application exceptions conforming to docs/openapi.yaml."""
     error_payload = Error(
         code=exc.code,
         message=exc.message,
@@ -125,7 +125,7 @@ async def integrity_error_exception_handler(request: Request, exc: IntegrityErro
         )
     logging.getLogger("bluemoon.api").exception("Unhandled IntegrityError at %s %s", request.method, request.url.path)
     error_payload = Error(
-        code="INTERNAL_SERVER_ERROR",
+        code="INTERNAL_ERROR",
         message="Đã xảy ra lỗi hệ thống nội bộ.",
         details=[],
     )
@@ -162,7 +162,7 @@ async def general_exception_handler(request: Request, exc: Exception):
     """Catch unhandled errors and prevent leaking internal stacktraces."""
     logging.getLogger("bluemoon.api").exception("Unhandled exception at %s %s", request.method, request.url.path)
     error_payload = Error(
-        code="INTERNAL_SERVER_ERROR",
+        code="INTERNAL_ERROR",
         message="Đã xảy ra lỗi hệ thống nội bộ.",
         details=[]
     )
@@ -203,11 +203,20 @@ app.include_router(system_router, prefix=f"{settings.API_V1_STR}/system")
 # SPRINT 1 FOUNDATION & HEALTH ROUTES
 # =====================================================================
 
-@app.get(f"{settings.API_V1_STR}/health", tags=["System"])
-async def health_check() -> Dict[str, Any]:
+from pydantic import BaseModel
+
+
+class HealthResponse(BaseModel):
+    status: str
+    app: str
+    version: str
+
+
+@app.get(f"{settings.API_V1_STR}/health", tags=["System"], operation_id="healthCheck", response_model=HealthResponse)
+async def health_check() -> HealthResponse:
     """Health check endpoint for container orchestrators and baseline monitoring."""
-    return {
-        "status": "ok",
-        "app": settings.APP_NAME,
-        "version": "1.0.0"
-    }
+    return HealthResponse(
+        status="ok",
+        app=settings.APP_NAME,
+        version="1.0.0",
+    )

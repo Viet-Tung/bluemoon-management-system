@@ -200,14 +200,31 @@ Tuân thủ đầy đủ đặc tả tại [docs/openapi.yaml](../../openapi.yam
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.5
-#### Nội dung cũ
-Đặc tả ban đầu theo mô hình 4 vai trò (`ADMIN` kiêm `BQT`), tồn tại chênh lệch giữa code và tài liệu về `UserUpdate.is_active`, mã lỗi `404 USER_NOT_FOUND` vs `NOT_FOUND` và alias `temp_password`.
-#### Nội dung mới
-Hoàn thiện luồng JWT, khóa 5 lần sai mật khẩu, thu hồi token khi `/logout`, chống tự khóa và bảo vệ cổng đăng nhập lần đầu.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Chưa có đặc tả cụm Tài khoản Phân quyền | Khởi tạo theo mô hình 4 vai trò (`ADMIN` kiêm `BQT`) | `US-28..31` |
+| Xác thực & phiên | Chưa quy định khóa tạm và thu hồi phiên | Thêm khóa 5 lần sai, thu hồi token `/logout`, chặn tự khóa | `US-28`, `US-29`, `US-30` |
+| `UserUpdate.is_active` | Lệch giữa code và tài liệu | Chưa đồng bộ hoàn chỉnh với `docs/openapi.yaml` | `US-30` |
+| Mã lỗi & alias mật khẩu | Ghi `404 USER_NOT_FOUND` và alias `temp_password` | Còn độ lệch tên mã lỗi và trường mật khẩu tạm | `US-30` |
 
 ### v2.0
-#### Nội dung cũ
-Đặc tả còn gộp 4 vai trò, chưa bao gồm `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, `AuditLog` khi tạo user, thu hồi phiên tức thì khi `lock`/`role`, còn ghi chú độ lệch `USER_NOT_FOUND` và còn dấu vết bug report/triển khai nội bộ trong thân tài liệu.
-#### Nội dung mới
-Nâng cấp đồng bộ theo 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): áp dụng chuẩn **5 vai trò độc lập** (`ADMIN` quản trị 4 vai trò nhân sự, tách khỏi `BQT`) kèm bảng Ma trận phân quyền `R5..R23`, đồng bộ đúng đánh số `AC-28..31`, mã lỗi `403 ADMIN_LOCKED` và `400 SAME_AS_OLD_PASSWORD`, chính sách mật khẩu `>= 8` ký tự gồm chữ và số, định tuyến mặc định cho cả 5 vai trò, `NOT_FOUND`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, `temporary_password`, `CREATE_USER` AuditLog, thu hồi phiên khi `lock` (không làm gián đoạn phiên khi đổi vai trò), và chỉnh quyền hiển thị Omnibox trên giao diện về `BQT` & `ACCOUNTANT`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình 5 vai trò | Gộp 4 vai trò (`ADMIN` kiêm `BQT`) | Tách 5 vai trò độc lập; `ADMIN` quản trị 4 vai trò nhân sự | `CR-DB-01`, `CR-BE-01`, `CR-FE-01` |
+| Ma trận phân quyền | Chưa có bảng ma trận đầy đủ | Bổ sung bảng Ma trận phân quyền 5 vai trò (`US-31`, `NFR-002`) | `US-31`, `NFR-002` |
+| Đánh số AC | Chưa đồng bộ toàn bộ nhóm `AC-28..31` | Sắp lại đúng số hiệu `AC-28.1..31.3` | `CR-BE-01` |
+| Mã lỗi xác thực | Thiếu `ADMIN_LOCKED`, `SAME_AS_OLD_PASSWORD` | Bổ sung `403 ADMIN_LOCKED`, `400 SAME_AS_OLD_PASSWORD` | `CR-BE-01`, `CR-FE-01` |
+| Chính sách mật khẩu | Chưa nêu rõ ràng buộc chữ và số | Tối thiểu `8` ký tự gồm cả chữ và số | `CR-BE-01`, `D-13` |
+| Điều hướng mặc định | Chưa phủ đủ 5 vai trò | Định tuyến mặc định cho cả `ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT` | `CR-FE-01` |
+| Mã lỗi `404` | Ghi `USER_NOT_FOUND` | Chuẩn hóa về `NOT_FOUND` theo `docs/openapi.yaml` | `CR-BE-01` |
+| `ROLE_TYPE_MISMATCH` | Chưa chặn trộn nhóm nhân sự và `RESIDENT` | Chặn gán chéo bằng `409 ROLE_TYPE_MISMATCH` | `CR-BE-01`, `D-12` |
+| `DUPLICATE_EMAIL` | Chưa có mã lỗi trùng email | Bổ sung `409 DUPLICATE_EMAIL` khi tạo/sửa tài khoản | `CR-BE-01` |
+| `temporary_password` | Còn dùng alias `temp_password` | Thống nhất tên trường `temporary_password` | `CR-BE-01`, `CR-FE-01` |
+| `AuditLog (CREATE_USER)` | Bỏ trống ghi vết khi tạo tài khoản | Ghi `AuditLog (CREATE_USER)` không lộ mật khẩu | `CR-BE-01`, `AC-30.1` |
+| Thu hồi phiên | Chưa thu hồi khi `lock`; chưa tách khỏi đổi vai trò | Thu hồi phiên khi `lock`; giữ phiên khi đổi vai trò (đọc DB mỗi request) | `CR-BE-01`, `AC-30.2`, `AC-30.4` |
+| Omnibox `Header` | Quyền hiển thị chưa khớp `US-23` | Giới hạn hiển thị Omnibox cho `BQT` và `ACCOUNTANT` | `CR-FE-01`, `US-23` |

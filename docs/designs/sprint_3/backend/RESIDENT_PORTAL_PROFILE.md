@@ -129,40 +129,50 @@ erDiagram
 #### Danh sách bảng
 - **`profile_change_requests`**: Lưu vết yêu cầu chỉnh sửa và minh chứng; dữ liệu gốc trong `residents`/`households` chỉ cập nhật tại thời điểm `approve_change_request` thành công trong 1 transaction ACID.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-33` / `AC-33.1` | `PortalRouter.get_portal_household`, `PortalHousehold` | Suy hộ từ token, trả đủ 5 danh sách con của hộ |
+| `US-33` / `AC-33.2` | `PortalRouter._require_resident_household` | Truy cập chéo hộ trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` |
+| `US-34` / `AC-34.1` | `PortalRouter.upload_change_request_evidence`, `create_change_request`, `ProfileChangeRequest` | Tải minh chứng và tạo đề nghị `PENDING` kèm `AuditLog` |
+| `US-34` / `AC-34.2` | `PortalRouter.approve_change_request` (`PUT /change-requests/{id}/approve`) | Khóa `FOR UPDATE`, áp dụng dữ liệu, đặt `APPROVED` + `AuditLog` |
+| `US-34` / `AC-34.3` | `PortalRouter.reject_change_request` (`PUT /change-requests/{id}/reject`) | Bắt buộc `reject_reason`, chặn lặp `409 REQUEST_ALREADY_PROCESSED` |
+| `US-34` / `AC-34.4` | `_validate_and_normalize_proposed_data`, `_RESIDENT_ALLOWED_FIELDS`, `_HOUSEHOLD_ALLOWED_FIELDS` | Loại trừ trường tính phí (`area_m2`, `apartment_code`, `household_code`...) |
+| `US-34` / `AC-34.5` | `PortalRouter.approve_change_request` | Trì hoãn kiểm `409 DUPLICATE_CCCD` tới bước `BQT` duyệt |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế mô hình, schema và router Backend cho Cổng Cư dân và Xét duyệt thay đổi hồ sơ.
-
-#### Nội dung mới
-- Thiết lập thiết kế Backend ban đầu cho cụm Cổng Cư dân và Hồ sơ với `models/portal.py` (`ProfileChangeRequest`), `schemas/portal.py` và `routers/portal.py` (tách nhóm tag `Portal` cho `RESIDENT` và `Change requests` cho `ADMIN`).
-- Quy định cơ chế suy xuất hộ duy nhất từ JWT token (`_require_resident_household`) và chuẩn hóa kiểm duyệt whitelist trường hợp lệ (`_validate_and_normalize_proposed_data`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Module Cổng cư dân | Chưa có thiết kế mô hình, schema và router Portal | Khởi tạo `models/portal.py`, `schemas/portal.py`, `routers/portal.py` (`Portal` cho `RESIDENT`, `Change requests` cho `ADMIN`) | Khởi tạo phiên bản |
+| Chống IDOR & whitelist | Chưa quy định suy hộ từ token và kiểm duyệt trường | Bổ sung `_require_resident_household` và `_validate_and_normalize_proposed_data` | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các chốt bảo vệ hộ `INACTIVE`, nhân khẩu `DA_CHUYEN_DI`/`DA_QUA_DOI` và thiếu chặn đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời `get_portal_payment_receipt` kết thúc giao dịch tăng `print_count` trước khi dựng PDF (`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`).
-
-#### Nội dung mới
-- Bổ sung `_is_head_relationship` (chuẩn hóa Unicode `NFD` -> ASCII) cùng các kiểm tra trạng thái hộ `ACTIVE` và nhân khẩu `THUONG_TRU`/`TAM_VANG` ở cả `create_change_request` lẫn `approve_change_request` nhằm khóa thao tác sai quy trình.
-- Giữ khóa dòng `.with_for_update(of=Payment)` xuyên suốt quá trình dựng PDF trên `get_portal_payment_receipt` thông qua `build_receipt_pdf_response(..., print_count_override=...)` để bảo toàn snapshot `print_count` và watermark `BẢN SAO`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `_is_head_relationship` | Thiếu chặn đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` | Chuẩn hóa Unicode `NFD` -> ASCII để khóa thao tác sai luồng | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
+| Kiểm tra trạng thái hộ/nhân khẩu | Thiếu kiểm tra hộ `ACTIVE` và `THUONG_TRU`/`TAM_VANG` | Bổ sung kiểm tra ở cả `create_change_request` và `approve_change_request` | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
+| Khóa dòng `get_portal_payment_receipt` | Kết thúc giao dịch tăng `print_count` trước khi dựng PDF | Giữ `.with_for_update(of=Payment)` qua `build_receipt_pdf_response(..., print_count_override=...)` | `BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Thiết kế Backend cần được rà soát toàn diện cho cụm `US-33`, `US-34`, tách bạch rõ với các route liên thông (`US-20`, `US-40`) và hạng mục `US-35` thuộc Sprint 4 trước khi nghiệm thu.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` với các route liên thông (`US-20`, `US-40`) và `US-35` ở Sprint 4.
-- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `RESIDENT_PORTAL_PROFILE.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Ranh giới `US-33`/`US-34` & `US-35` | Chưa chốt tách bạch với route liên thông và `US-35` | Chốt tài liệu khớp `RESIDENT_PORTAL_PROFILE.md`, `US-20`, `US-40`, tách `US-35` Sprint 4 | `US-33`, `US-34`, `US-20`, `US-40`, `US-35` |
+| Đối chiếu `openapi.yaml` & kiểm thử | Chưa xác nhận đồng bộ cuối kỳ | Xác nhận khớp `docs/openapi.yaml`, `database/01_schema.sql`, `test_us33_34_resident_portal.py` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
-#### Nội dung cũ
-- `Change requests` phân quyền `require_roles("ADMIN")`, `PortalHousehold` thiếu dữ liệu tạm trú/tạm vắng/biến động, chưa thiết kế `POST /portal/change-requests/evidence` và liệt kê dead link `API_CONTRACT.md`.
-
-#### Nội dung mới
-- Chuyển phân quyền `/change-requests*` sang `require_roles("BQT")`, mở rộng `PortalHousehold` đầy đủ 5 danh sách con theo `AC-33.1`, bổ sung `upload_change_request_evidence`, quy định `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` cho IDOR (`AC-33.2`), bảo vệ trường tính phí (`AC-34.4`) và kiểm tra `409 DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`).
-- Gỡ bỏ tham chiếu dead link `API_CONTRACT.md` và cập nhật sơ đồ trình tự theo vai trò `BQT`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC `Change requests` | Phân quyền `require_roles("ADMIN")` | Chuyển sang `require_roles("BQT")` và cập nhật sơ đồ trình tự | Đồng bộ SSOT |
+| `PortalHousehold` | Thiếu tạm trú, tạm vắng, biến động cư trú | Mở rộng đủ 5 danh sách con theo `AC-33.1` | `AC-33.1` |
+| `upload_change_request_evidence` | Chưa thiết kế endpoint `POST /portal/change-requests/evidence` | Bổ sung handler `multipart/form-data` trả `EvidenceUploadResult` | Đồng bộ SSOT |
+| IDOR & `DUPLICATE_CCCD` | Chưa nêu rõ mã `403` + log và thời điểm kiểm CCCD | Quy định `403` + `ACCESS_DENIED`, khóa trường tính phí và `409 DUPLICATE_CCCD` khi duyệt | `AC-33.2`, `AC-34.4`, `AC-34.5` |
+| Liên kết `API_CONTRACT.md` | Còn dead link `API_CONTRACT.md` | Đã gỡ dead link `API_CONTRACT.md` | Đồng bộ SSOT |

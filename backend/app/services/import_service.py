@@ -596,6 +596,6 @@ def import_residents_excel(
             raise e
         raise AppAPIException(
             status_code=500,
-            code="INTERNAL_SERVER_ERROR",
+            code="INTERNAL_ERROR",
             message=f"Đã xảy ra lỗi trong quá trình lưu dữ liệu import: {str(e)}",
         )

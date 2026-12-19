@@ -59,40 +59,63 @@ flowchart LR
 - Biên lai: `GET /api/v1/payments`, `GET /api/v1/payments/{id}`, `GET /api/v1/payments/{id}/receipt` (`TREASURER`, `ACCOUNTANT`), `POST /api/v1/payments/{id}/cancel` (`ACCOUNTANT`).
 - Công nợ (`BQT`, `ACCOUNTANT`): `GET /api/v1/reports/debt?format=json|xlsx|pdf&billing_period_id=...&fee_type_id=...&overdue_only=...&status=...`.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-18` / `AC-18.1` | `CashierPage.tsx` (tab Quầy thu ngân), `cashierSearch` (`GET /api/v1/cashier/search`) | Ô tìm kiếm nhanh hộ gợi ý trong `<= 1` giây |
+| `US-18` / `AC-18.2` | `CashierPage.tsx` (tab Quầy thu ngân), `CashierHousehold`, `DebtItem` | Hiển thị nợ phí, Số dư có và `unpaid_utility_bills` tách biệt |
+| `US-19` / `AC-19.1` | `CashierPage.tsx`, `createPayment` (`POST /api/v1/payments`) | Cập nhật khoản nộp đủ `PAID` và modal kết quả |
+| `US-19` / `AC-19.2` | `CashierPage.tsx` (chế độ `Chọn khoản gạch nợ`) | Gửi `allocations` theo từng khoản cụ thể |
+| `US-19` / `AC-19.3` | `CashierPage.tsx` (biểu mẫu thu tiền) | Chặn/hiển thị lỗi khi `amount <= 0` |
+| `US-19` / `AC-19.4` | `CashierPage.tsx` (tab Quầy thu ngân), `Header.tsx` | Chọn hộ nhanh và hoàn tất thao tác trên cùng màn hình |
+| `US-19` / `AC-19.5` | `CashierPage.tsx` (hộp thoại xác nhận nộp vượt), `createPayment` | Gửi `confirm_overpayment` khi `amount > tổng nợ` |
+| `US-19` / `AC-19.6` | `CashierPage.tsx` (chế độ `Tự động (Kỳ cũ trước)`) | Gạch nợ FIFO khi không chọn khoản thủ công |
+| `US-19` / `AC-19.7` | `CashierPage.tsx` (biểu mẫu thu tiền) | `ACCOUNTANT` ghi nhận `BANK_TRANSFER` kèm ghi chú bắt buộc |
+| `US-19` / `AC-19.8` | `CashierPage.tsx` (biểu mẫu thu tiền) | Khóa lựa chọn `CASH` đối với `ACCOUNTANT` |
+| `US-20` / `AC-20.1` | `CashierPage.tsx` (tab Lịch sử Biên lai), `downloadPaymentReceipt` | Tải/in biên lai PDF `BL...` (`GET /api/v1/payments/{id}/receipt`) |
+| `US-20` / `AC-20.2` | `CashierPage.tsx` (tab Lịch sử Biên lai) | Gắn `(Bản sao)` khi `print_count >= 2`; vô hiệu hóa in biên lai đã hủy |
+| `US-21` / `AC-21.1` | `CashierPage.tsx` (tab Theo dõi Công nợ), `getDebtReport` | Lọc kỳ/khoản/trạng thái, nút `Xuất Excel` / `Xuất PDF` |
+| `US-21` / `AC-21.2` | `CashierPage.tsx` (tab Theo dõi Công nợ), `DebtRow` | Lọc `overdue_only` và đánh dấu dòng quá hạn kèm `days_overdue` |
+| `US-22` / `AC-22.1` | `CashierPage.tsx` (modal hủy biên lai), `cancelPayment` | Chỉ `ACCOUNTANT` hủy qua `POST /api/v1/payments/{id}/cancel` |
+| `US-22` / `AC-22.2` | `App.tsx` (`RoleRoute`), `Sidebar.tsx`, `CashierPage.tsx` | Ẩn nút hủy với `TREASURER`; chặn `ADMIN`/`BQT` khỏi hủy |
+| `US-22` / `AC-22.3` | `CashierPage.tsx` (modal hủy biên lai) | Bắt buộc nhập `cancel_reason` trước khi gửi hủy |
+
 ## Danh sách chỉnh sửa
+
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
 
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế màn hình Quầy thu ngân chính thức; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
-
-#### Nội dung mới
-- Thiết lập thiết kế Frontend ban đầu cho cụm Thu ngân, Biên lai Điện tử và Công nợ gồm màn hình `CashierPage.tsx` (3 tab `counter`, `receipts`, `debts`), các tiện ích `utils/format.ts` và `utils/householdLookup.ts`, cùng các phương thức tích hợp trong `ApiClient`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `CashierPage.tsx` | Chỉ có bản phác thảo cục bộ chưa kết nối API | Khởi tạo thiết kế với 3 tab `counter`, `receipts`, `debts` | Khởi tạo phiên bản |
+| `utils/format.ts`, `utils/householdLookup.ts`, `ApiClient` | Chưa có thiết kế tiện ích và phương thức gọi API thu ngân | Bổ sung `utils/format.ts`, `utils/householdLookup.ts` và tích hợp `ApiClient` | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp Frontend, phát hiện các lỗi: hiển thị sai nhãn `(Bản sao)` ngay từ lần in đầu tiên (`p.print_count >= 1`), giữ nguyên `allocationMode` lệch khi `unpaid_items = 0`, thiếu tham chiếu giữ hộ ổn định (`selectedHouseholdRef`/`preferredHidRef`) và nút xem nhanh Omnibox cho `TREASURER` mở nhầm căn hộ chưa gắn hộ (`BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_23_TREASURER_PREVIEW_04`).
-
-#### Nội dung mới
-- Điều chỉnh điều kiện hiển thị nhãn bản sao thành `p.print_count > 1` để chỉ gắn `(Bản sao)` từ lần in thứ 2 trở đi, đồng bộ với logic đánh dấu PDF ở Backend.
-- Đặt lại `allocationMode = 'auto'` khi `unpaid_items.length === 0` để tránh kẹt chế độ chọn khoản thủ công khi hết nợ, đồng thời dùng `preferredHidRef` và `selectedHouseholdRef` để giữ đúng ngữ cảnh hộ đang chọn qua các lần tải lại.
-- Bổ sung kiểm tra `household_id` trước khi hiển thị nút `Mở tại Quầy thu ngân` trên `Header.tsx` nhằm tránh điều hướng đến căn hộ không có hộ đang cư trú.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nhãn `(Bản sao)` | Hiển thị `(Bản sao)` ngay khi `p.print_count >= 1` | Đổi điều kiện sang `p.print_count > 1` (từ lần in thứ 2) | `BUG_FE_US_20_PRINT_COPY_BADGE_01` |
+| `allocationMode` | Giữ nguyên `allocationMode` lệch khi `unpaid_items = 0` | Đặt lại `allocationMode = 'auto'` khi `unpaid_items.length === 0` | `BUG_FE_US_20_PRINT_COPY_BADGE_01` |
+| `selectedHouseholdRef` / `preferredHidRef` | Thiếu tham chiếu giữ hộ ổn định khi tải lại | Bổ sung `preferredHidRef` và `selectedHouseholdRef` giữ ngữ cảnh hộ | `BUG_FE_US_20_PRINT_COPY_BADGE_01` |
+| `Header.tsx` (Omnibox `TREASURER`) | Nút xem nhanh mở nhầm căn hộ chưa gắn hộ | Kiểm tra `household_id` trước khi hiện `Mở tại Quầy thu ngân` | `BUG_FE_US_23_TREASURER_PREVIEW_04` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp luồng hủy biên lai trên `CashierPage.tsx`, phát hiện thao tác tải lại công nợ sau khi hủy ưu tiên từ khóa `debouncedSearch` trước mã căn hộ/mã hộ, có thể nạp nhầm hộ khác nếu từ khóa tìm kiếm đang mở rộng (`BUG_FE_US_18_CANCEL_SYNC_KW_02`).
-
-#### Nội dung mới
-- Cập nhật thứ tự ưu tiên từ khóa làm mới công nợ thành `refreshKw = activeHh.apartment_code || activeHh.household_code || debouncedSearch || activeHh.head_name || ''` để tải lại chính xác hộ vừa hủy biên lai.
-- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3, xác nhận đồng bộ với đặc tả `CASHIER_RECEIPTS_DEBTS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `refreshKw` sau hủy biên lai | Ưu tiên `debouncedSearch` trước mã căn hộ/mã hộ | Đổi thứ tự `apartment_code \|\| household_code \|\| debouncedSearch \|\| head_name` | `BUG_FE_US_18_CANCEL_SYNC_KW_02` |
+| Chốt nghiệm thu Sprint 3 | Chưa xác nhận đồng bộ cuối kỳ | Chốt tài liệu khớp `CASHIER_RECEIPTS_DEBTS.md`, thiết kế BE và `docs/openapi.yaml` | Nghiệm thu cuối Sprint 3 |
 
 ### v2.0
 
-#### Nội dung cũ
-- Tuyến `/cashier` cấp quyền cho `ADMIN` ở tab Biên lai, Hủy biên lai và Công nợ; không khóa `BANK_TRANSFER` với `ACCOUNTANT`; chưa tích hợp xác nhận nộp thừa (`confirm_overpayment`), lọc `fee_type_id`/`overdue_only`/`status` & nút xuất Excel/PDF công nợ và liệt kê biến state React/số dòng code-first, dùng cụm `hộ gia đình`.
-
-#### Nội dung mới
-- Điều chỉnh phân quyền UI theo SoD 5 vai trò (chặn `ADMIN`, mở công nợ cho `BQT` & `ACCOUNTANT`, giới hạn hủy biên lai chỉ `ACCOUNTANT` và kênh `BANK_TRANSFER` cho `ACCOUNTANT`).
-- Bổ sung hộp xác nhận nộp thừa (`AC-19.5`), vô hiệu hóa in PDF biên lai đã hủy, bộ lọc & nút xuất Excel/PDF báo cáo công nợ (`AC-21.1`, `AC-21.2`), chuẩn hóa thuật ngữ SSOT và gỡ biến state/số dòng code-first.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC tuyến `/cashier` | Cấp quyền `ADMIN` trên tab Biên lai, Hủy và Công nợ | Chặn `ADMIN`, mở Công nợ cho `BQT` và `ACCOUNTANT` | Đồng bộ SSOT |
+| Quyền hủy biên lai | Hiển thị nút hủy vượt phạm vi vai trò | Giới hạn nút `Hủy biên lai` chỉ cho `ACCOUNTANT` | Đồng bộ SSOT |
+| Kênh thu `ACCOUNTANT` | Chưa khóa `BANK_TRANSFER` đối với `ACCOUNTANT` | Khóa chọn `CASH`, chỉ cho `ACCOUNTANT` chọn `BANK_TRANSFER` | Đồng bộ SSOT |
+| Xác nhận nộp thừa | Chưa có hộp thoại `confirm_overpayment` | Bổ sung hộp thoại xác nhận nộp vượt phải nộp | `AC-19.5` |
+| Biên lai đã hủy | Chưa vô hiệu hóa nút in PDF biên lai đã hủy | Vô hiệu hóa in PDF đối với biên lai `CANCELLED` | `AC-20.2` |
+| Bộ lọc & xuất báo cáo nợ | Thiếu lọc `fee_type_id`, `overdue_only`, `status` và nút xuất tệp | Bổ sung 3 bộ lọc cùng nút `Xuất Excel` / `Xuất PDF` | `AC-21.1`, `AC-21.2` |
+| Biến state & thuật ngữ cũ | Liệt kê biến state React, số dòng code-first, dùng `hộ gia đình` | Đã gỡ biến state/số dòng code-first và chuẩn hóa thuật ngữ SSOT | Đồng bộ SSOT |

@@ -84,47 +84,50 @@ Tuân thủ đầy đủ đặc tả tại [openapi.yaml](../../openapi.yaml):
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có đặc tả và API tra cứu nhật ký thao tác `US-32`.
-
-#### Nội dung mới
-- Khởi tạo đặc tả nghiệp vụ `US-32` cùng router `backend/app/routers/audit_logs.py` cung cấp endpoint `GET /api/v1/audit-logs` phân quyền `ADMIN`.
-- Thiết lập schema `AuditLogResponse`, `AuditLogPage` và bộ kiểm thử `test_us32_audit_log.py` (`1.034` dòng) bao phủ lọc, phân trang và kiểm soát truy cập bất biến WORM.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Đặc tả `US-32` | Chưa có | Khởi tạo đặc tả nghiệp vụ tra cứu nhật ký thao tác `US-32` | `US-32` |
+| `GET /api/v1/audit-logs` | Chưa có | Khởi tạo router `audit_logs.py` phân quyền `ADMIN` | `US-32` |
+| Schema `AuditLog` | Chưa có | Thiết lập `AuditLogResponse` và `AuditLogPage` | `US-32` |
+| Bộ kiểm thử `US-32` | Chưa có | Bổ sung `test_us32_audit_log.py` kiểm thử lọc, phân trang và WORM | `US-32` |
 
 ### v1.1
 
-#### Nội dung cũ
-- Giao diện trước đó mới là giao diện phác thảo cục bộ ban đầu chưa thuộc phạm vi tích hợp chính thức.
-- Cột `AuditLog.ip_address` khai báo kiểu `String(50)` chưa tương thích kiểu `INET` của PostgreSQL và schema `AuditLogResponse` chưa chuyển đổi đối tượng `INET` sang chuỗi JSON.
-
-#### Nội dung mới
-- Thu hồi giao diện phác thảo cục bộ ban đầu ngoài phạm vi Sprint 1 để chuẩn bị lộ trình tích hợp màn hình chính thức kết nối API.
-- Nâng cấp cột `AuditLog.ip_address` trong `models/user.py` sang `INET().with_variant(String(50), "sqlite")` và bổ sung validator `coerce_ip_to_str` trong `schemas/audit_log.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Giao diện phác thảo cục bộ | Bản phác thảo cục bộ ngoài phạm vi Sprint 1 | Đã gỡ để chuẩn bị tích hợp màn hình chính thức kết nối API | Đồng bộ theo phiên bản |
+| `AuditLog.ip_address` | Kiểu `String(50)` chưa tương thích `INET` PostgreSQL | `INET().with_variant(String(50), "sqlite")` trong `models/user.py` | Đồng bộ theo phiên bản |
+| `coerce_ip_to_str` | Chưa có bộ chuyển đổi đối tượng `INET` sang chuỗi JSON | Bổ sung validator `coerce_ip_to_str` trong `schemas/audit_log.py` | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử truy vấn khoảng thời gian, bộ lọc ngày `from` và `to` trong `audit_logs.py` tạo `datetime.combine` dạng naive không gắn `tzinfo=timezone.utc`, gây sai lệch múi giờ khi đối chiếu cột `timestamptz` (`BUG_BE_US_32_AUDIT_TZ_01`).
-
-#### Nội dung mới
-- Bổ sung `tzinfo=timezone.utc` cho `start_dt` và `end_dt` trong `backend/app/routers/audit_logs.py` nhằm bảo đảm truy vấn khoảng ngày theo chuẩn UTC.
-- Chuẩn hóa gọi `sanitize_ip_address` khi ghi nhận địa chỉ IP vào bảng `audit_logs`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Bộ lọc `from` / `to` | `datetime.combine` dạng naive không gắn múi giờ | Gắn `tzinfo=timezone.utc` cho `start_dt` và `end_dt` | `BUG_BE_US_32_AUDIT_TZ_01` |
+| Ghi nhận IP `audit_logs` | Truyền trực tiếp IP chưa chuẩn hóa | Gọi `sanitize_ip_address` khi ghi vào `audit_logs` | Đồng bộ theo phiên bản |
 
 ### v1.3
 
-#### Nội dung cũ
-- Chưa có màn hình quản trị nhật ký thao tác kết nối API thực tế; trong quá trình tích hợp giao diện phát hiện `AuditLogsPage.tsx` gọi API trực tiếp mỗi khi gõ lọc, gợi ý `<datalist>` chứa mã hành động chưa khớp Backend (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`) và dashboard còn hiển thị nhãn trạng thái sao lưu bằng tiếng Anh (`BUG_FE_US_32_AUDIT_DEBOUNCE_04`).
-
-#### Nội dung mới
-- Xây dựng hoàn chỉnh màn hình `AuditLogsPage.tsx` (`/admin/audit-logs`) kết nối `GET /api/v1/audit-logs`, bổ sung debounce `300ms` cho các ô lọc văn bản, đồng bộ danh sách gợi ý `AUDIT_ACTION_OPTIONS`/`AUDIT_ENTITY_OPTIONS` và Việt hóa trạng thái sao lưu.
-- Hoàn thiện rà soát đặc tả cuối Sprint, đồng bộ với `docs/openapi.yaml`, lược đồ CSDL `audit_logs` và bộ kiểm thử tích hợp (`82` ca đạt `passed`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| `AuditLogsPage.tsx` | Chưa có màn hình quản trị kết nối API | Tạo màn hình `/admin/audit-logs` gọi `GET /api/v1/audit-logs` | `US-32` |
+| Debounce ô lọc văn bản | Gọi API trực tiếp mỗi khi gõ | Bổ sung debounce `300ms` cho các ô lọc văn bản | `BUG_FE_US_32_AUDIT_DEBOUNCE_04` |
+| Gợi ý `<datalist>` | Chứa mã cũ (`CREATE_HOUSEHOLD`, `CLOSE_PERIOD`) | Đồng bộ `AUDIT_ACTION_OPTIONS` và `AUDIT_ENTITY_OPTIONS` | `BUG_FE_US_32_AUDIT_DEBOUNCE_04` |
+| Nhãn trạng thái sao lưu | Hiển thị tiếng Anh trên dashboard | Việt hóa nhãn trạng thái sao lưu | `BUG_FE_US_32_AUDIT_DEBOUNCE_04` |
+| Đối chiếu cuối Sprint | Chưa rà soát đối chiếu cuối Sprint | Đối chiếu với `docs/openapi.yaml`, bảng `audit_logs` và kiểm thử (`82` ca đạt) | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Đặc tả `v1.3` gọi nhầm `ADMIN` là `Ban Quản Trị (ADMIN)`, bỏ sót `BQT` trong nhóm vai trò bị `403 FORBIDDEN`, thiếu trường `username` và `user_full_name` trên `AuditLog`, còn tham chiếu tệp `API_CONTRACT.md`, chi tiết phiên bản công nghệ cụ thể và tên test file/số lượng ca kiểm thử trong thân đặc tả.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT (`CR-BE-01`, `CR-FE-01`): đổi danh xưng vai trò về **Quản trị kỹ thuật (`ADMIN`)** tách khỏi `BQT` (`D-11`, `T-10`), bổ sung chặn `BQT` (`403 FORBIDDEN`), bổ sung đủ `username`/`user_full_name` theo schema `AuditLog`, gán đủ `AC-32.1` & `AC-32.2` (`NFR-004`), gỡ liên kết `API_CONTRACT.md` và chuẩn hóa văn phong Spec-First.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Tên vai trò `ADMIN` | Ghi nhầm `Ban Quản Trị (ADMIN)` | Đổi thành Quản trị kỹ thuật (`ADMIN`), tách khỏi `BQT` | `CR-BE-01`, `D-11`, `T-10` |
+| RBAC `BQT` | Bỏ sót `BQT` khỏi nhóm bị chặn | Bổ sung chặn `BQT` trả `403 FORBIDDEN` | `CR-BE-01`, `D-11` |
+| `AuditLog.username` | Thiếu trong đặc tả schema | Bổ sung trường `username` | `CR-BE-01`, `docs/openapi.yaml` |
+| `AuditLog.user_full_name` | Thiếu trong đặc tả schema | Bổ sung trường `user_full_name` | `CR-BE-01`, `docs/openapi.yaml` |
+| Mã AC | Chưa gán đủ mã nghiệm thu | Gán rõ `AC-32.1` và `AC-32.2` kèm `NFR-004` | `AC-32.1`, `AC-32.2`, `NFR-004` |
+| `API_CONTRACT.md` | Còn liên kết tới `API_CONTRACT.md` | Đã gỡ liên kết | `CR-BE-01`, `CR-FE-01` |
+| Văn phong thân đặc tả | Còn tên tệp test, số ca test và phiên bản thư viện | Đã gỡ, chuẩn hóa theo hướng Spec-First | `CR-BE-01`, `CR-FE-01` |

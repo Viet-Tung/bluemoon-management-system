@@ -28,7 +28,7 @@ def sanitize_ip_address(host: Optional[str]) -> Optional[str]:
 class AppAPIException(HTTPException):
     """
     Standardized Application Exception yielding compliant Error responses.
-    Conforms 100% to docs/API_CONTRACT.md (Chapter 1.2).
+    Conforms to docs/openapi.yaml error envelope specification.
     """
     def __init__(
         self,

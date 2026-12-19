@@ -55,16 +55,41 @@ flowchart TD
 - `ApiClient.deactivateFeeType(id)` $\rightarrow$ `POST /api/v1/fee-types/{id}/deactivate` (xử lý `409 ALREADY_INACTIVE`).
 - `ApiClient.getServiceProviders(...)` $\rightarrow$ nạp danh sách nhà cung cấp phân trang (`page_size <= 100`, non-blocking do thuộc Sprint 3) phục vụ dropdown và hiển thị tên.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-12` / `AC-12.1` | `App.tsx` (`RoleRoute(['BQT', 'ACCOUNTANT'])`), `FeeCatalogPage`, Modal Tạo mới | Hiển thị cột `is_mandatory`; ẩn nút Tạo/Sửa/Ngừng áp dụng với `BQT` |
+| `US-12` / `AC-12.2` | Modal Tạo mới, Dropdown nhà cung cấp, `ApiClient.createFeeType` | Chọn `vehicle_type` khi `PER_VEHICLE`, lọc nhà cung cấp `is_active = true` khi `is_pass_through = true`, xử lý trùng `code`/`name` |
+| `US-12` / `AC-12.3` | `FeeCatalogPage` (Bảng danh mục), Modal Tạo mới | Phân loại rõ `is_mandatory` và `is_pass_through` để tách khoản tự nguyện và thu hộ |
+| `US-13` / `AC-13.1` | Modal Chỉnh sửa, `ApiClient.updateFeeType` | Cập nhật 8 trường của `FeeTypeUpdate` cho bản ghi `ACTIVE`, hỗ trợ gỡ `provider_id: null` |
+| `US-13` / `AC-13.2` | Modal Chỉnh sửa, `FeeCatalogPage` (Bảng danh mục) | Hiển thị cảnh báo `409 FEE_TYPE_IN_USE` khi đổi `code`/`calc_method` khoản đã có chứng từ; không có nút xóa cứng |
+| `US-13` / `AC-13.3` | Hộp thoại Ngừng áp dụng, `ApiClient.deactivateFeeType` | Chỉ hiển thị nút Ngừng áp dụng cho `ACCOUNTANT` với bản ghi `ACTIVE`; xử lý `409 ALREADY_INACTIVE` |
+| `US-13` / `AC-13.4` | Hộp thoại Ngừng áp dụng, `FeeCatalogPage` (Bảng danh mục) | Không có chức năng xóa; cập nhật hiển thị trạng thái `INACTIVE` trên bảng |
+| `US-13` / `AC-13.5` | `FeeCatalogPage` (Bảng danh mục) | Hiển thị đơn giá hiện hành và giữ nguyên trạng thái lịch sử trên giao diện |
+
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Thiết kế ban đầu cấp quyền ghi cho `ADMIN`, thiếu trường `is_mandatory`, còn gộp phần `RatesModal` (Sprint 2 `US-14`) và dùng tên biến state nội bộ trong mô tả.
-#### Nội dung mới
-Hoàn thiện lọc nhà cung cấp `is_active = true`, truyền `provider_id: null` khi gỡ liên kết và làm sạch form sau khi tạo mới.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC mặc định | Thiết kế cấp quyền ghi cho `ADMIN` | Khởi tạo quyền ghi cho `ADMIN` | `CR-FE-01` |
+| Dropdown nhà cung cấp | Chưa lọc trạng thái active và gỡ liên kết | Lọc `is_active = true`; truyền `provider_id: null` khi gỡ liên kết | `US-12` |
+| Reset biểu mẫu | Chưa làm sạch form sau tạo mới | Làm sạch form sau khi tạo khoản thu thành công | `US-12` |
+| Phạm vi `US-14` | Chưa tách modal đơn giá | Trộn `RatesModal` (`US-14`) vào tài liệu Sprint 1 | `US-14` |
 
 ### v2.0
-#### Nội dung cũ
-Giao diện cũ cấp quyền cho `ADMIN`, thiếu `is_mandatory`, chưa xử lý `FEE_TYPE_IN_USE` / `ALREADY_INACTIVE` và lẫn màn hình đơn giá `RatesModal` của Sprint 2.
-#### Nội dung mới
-Đồng bộ theo 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` và chỉ hiển thị thao tác ghi cho `ACCOUNTANT` trên bản ghi `ACTIVE`, bổ sung `is_mandatory`, tách rõ phạm vi trường **Modal Tạo mới** (`FeeTypeCreate`) vs **Modal Chỉnh sửa** (`FeeTypeUpdate`), xử lý hiển thị `FEE_TYPE_IN_USE` và nhà cung cấp đã ngừng hoạt động, nạp `service-providers` phân trang non-blocking, tách phần cấu hình đơn giá `RatesModal` về Sprint 2 (`FEE_RATES_EXEMPTIONS`), xử lý các mã xung đột mới (`DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`) và chuẩn hóa văn phong Design-Before-Code sạch khỏi biến state nội bộ.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC | Cấp quyền ghi cho `ADMIN` | `RoleRoute(['BQT', 'ACCOUNTANT'])`; chỉ `ACCOUNTANT` thao tác ghi trên bản ghi `ACTIVE` | `CR-FE-01` |
+| `is_mandatory` | Thiếu trường phân loại bắt buộc/tự nguyện | Bổ sung hiển thị và nhập `is_mandatory` | `CR-FE-01`, `AC-12.1` |
+| Modal Tạo / Sửa | Chưa tách rõ phạm vi trường theo schema | Tách rõ Modal Tạo mới (`FeeTypeCreate`) và Modal Chỉnh sửa (`FeeTypeUpdate`) | `CR-FE-01` |
+| Mã lỗi xung đột | Chưa xử lý `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE` | Xử lý thông báo rõ ràng cho cả 3 mã xung đột | `CR-FE-01`, `AC-12.2`, `AC-13.2`, `AC-13.3` |
+| Nhà cung cấp ngừng | Chưa nêu cách hiển thị nhà cung cấp đã tắt | Hiển thị an toàn tên nhà cung cấp đã đặt `is_active = false` | `CR-FE-01` |
+| `getServiceProviders` | Chưa nêu chế độ nạp non-blocking | Nạp phân trang (`page_size <= 100`) non-blocking | `CR-FE-01` |
+| `RatesModal` (`US-14`) | Lẫn trong thiết kế Sprint 1 | Đã gỡ; tách về `FEE_RATES_EXEMPTIONS` (Sprint 2) | `US-14` |
+| Văn phong thiết kế | Lẫn tên biến state nội bộ | Đã gỡ; giữ mô tả thành phần và luồng API | `CR-FE-01` |

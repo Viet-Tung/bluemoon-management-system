@@ -229,16 +229,45 @@ erDiagram
 - **`backup_jobs`**: nhật ký các tác vụ `BACKUP` và `RESTORE` (`MANUAL`/`SCHEDULED`, tham chiếu `source_backup_id`, `storage_location`, `expires_at`).
 - **`document_counters`**: quản lý bộ đếm `RECEIPT`, `UTILITY_RECEIPT`, `DONATION` và đồng bộ lại sau khi khôi phục.
 
+## Truy vết Tiêu chí nghiệm thu (AC Traceability)
+
+| US / AC | Thành phần thiết kế | Ghi chú |
+| :--- | :--- | :--- |
+| `US-44` / `AC-44.1` | `SecurityModule` (`get_password_hash`, `verify_password`, `validate_password_strength`), `Settings` (`BCRYPT_ROUNDS`, `MIN_PASSWORD_LENGTH`) | Băm `bcrypt` cost `>= 12`, kiểm tra độ mạnh mật khẩu `>= 8` ký tự gồm chữ và số, không ghi mật khẩu rõ vào `AuditLog` |
+| `US-44` / `AC-44.2` | `RBACMiddleware` (`require_roles`, `check_household_access`), `AuditLog` | Chặn sai vai trò/chéo hộ trả `403 FORBIDDEN` và ghi `AuditLog (ACCESS_DENIED)` trên phiên DB độc lập |
+| `US-44` / `AC-44.3` | `RBACMiddleware.get_current_user`, `RBACMiddleware.require_roles`, `check_household_access` | Vận hành qua HTTPS/TLS, chặn `must_change_password` (`403 PASSWORD_CHANGE_REQUIRED`) ngoài `/auth`, kiểm soát truy cập PII theo vai trò (`NFR-011`) |
+| `US-45` / `AC-45.1` | `BackupPolicy`, `BackupService` (`get_backup_policy`, `update_backup_policy`, `run_scheduled_backup`), `SystemRouter` | `GET/PATCH /api/v1/system/backup-policy` (chỉ `ADMIN`), lịch cron `02:00`, `retention_days >= 30`, lưu trữ độc lập |
+| `US-45` / `AC-45.2` | `SystemRouter.restore_backup`, `BackupService` (`create_restore_job`, `execute_pg_restore_job`, `sync_document_counters`), `DocumentCounter` | `POST /api/v1/system/backups/{id}/restore` chặn `409 BACKUP_NOT_SUCCEEDED` / `RESTORE_IN_PROGRESS`, phục hồi sang DB mới `bluemoon_restored` và đồng bộ bộ đếm theo mốc `prior` |
+| `US-45` / `AC-45.3` | `SystemRouter` (`create_backup`, `list_backups`, `get_backup_job`), `BackupService` (`create_backup_job`, `execute_pg_backup_job`), `BackupJob` | `POST /api/v1/system/backups` trả `202 Accepted` chạy nền `pg_dump`; `GET /backups` và `GET /backups/{id}` theo dõi trạng thái |
+| `US-46` / `AC-46.1` | `Settings`, `core/database.py` (`get_db`), `main.py` | Connection pool cấu hình đáp ứng tối thiểu `20` người dùng đồng thời (`NFR-010`) và các ngưỡng thời gian `NFR-005` |
+| `US-46` / `AC-46.2` | `core/database.py` (`get_db`), `schemas/common.py` (`Error`, `PageMeta`), `DocumentCounter`, `AppAPIException` | Giao dịch ACID theo từng request, rollback khi lỗi, hỗ trợ `Idempotency-Key`, cấp số chứng từ qua khóa dòng `document_counters` |
+
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.3
-#### Nội dung cũ
-Thiết kế ban đầu cho lớp lõi bảo mật, mô hình 4 vai trò (`ADMIN` kiêm `BQT`), và 2 endpoint `/system/backups` thủ công.
-#### Nội dung mới
-Hoàn thiện cấu trúc `.env`, kiểu IP `INET`, blacklist thu hồi JWT, `sanitize_ip_address` và tiến trình nền `pg_dump`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC mặc định | Lớp lõi bảo mật thiết kế theo 4 vai trò (`ADMIN` kiêm `BQT`) | Khởi tạo theo mô hình 4 vai trò và 2 endpoint `/system/backups` | `CR-DB-01` |
+| Cấu hình & IP | Chưa chuẩn hóa `.env` và kiểm tra IP | Chuẩn hóa nạp `.env`, kiểu `INET` và `sanitize_ip_address` | `US-44` |
+| Thu hồi JWT | Chưa có blacklist thu hồi phiên | Thêm `revoke_token` / `is_token_revoked` trong `SecurityModule` | `US-44` |
+| Tác vụ sao lưu | Chưa chạy nền `pg_dump` | Chuyển `pg_dump` sang tác vụ nền bất đồng bộ | `US-45` |
 
 ### v2.0
-#### Nội dung cũ
-Thiết kế theo mô hình 4 vai trò, `main.py` còn route thử nghiệm `/test/*` và mount trùng không `/api/v1`, thiếu `BackupPolicy`, chi tiết `BackupJob` mở rộng và quy trình `restore` bảo vệ `document_counters`.
-#### Nội dung mới
-Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): đồng bộ **5 vai trò RBAC**, chuẩn hóa `ADMIN_LOCKED`/`FORBIDDEN`/`INTERNAL_ERROR`, quy định mật khẩu chữ+số, `Idempotency-Key`, cơ chế `AuditLog (ACCESS_DENIED)` độc lập session, connection pool `>= 20` users, dọn thiết kế `main.py` sạch `/api/v1`, bổ sung thiết kế `backup_policies` (cập nhật scheduler động), `BackupJob` (`job_type`, `trigger_type`, `source_backup_id`, `storage_location`, `expires_at`, `created_at`), sao lưu nguyên tử (`.partial` + `.sha256`, cron `02:00`) và thao tác `restore` sang DB mới (`bluemoon_restored`) kèm lưu mốc `prior` + `sync_document_counters`, gỡ tham chiếu `docs/API_CONTRACT.md`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| RBAC 5 vai trò | Thiết kế theo 4 vai trò (`ADMIN` kiêm `BQT`) | Đồng bộ 5 vai trò (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) | `CR-DB-01`, `CR-BE-01` |
+| Mã lỗi chuẩn hóa | Chưa thống nhất đủ mã `403`/`500` | Chuẩn hóa `ADMIN_LOCKED`, `FORBIDDEN`, `INTERNAL_ERROR` | `CR-BE-01` |
+| Chính sách mật khẩu | Chưa nêu ràng buộc chữ và số | Quy định mật khẩu tối thiểu `8` ký tự gồm chữ và số | `CR-BE-01`, `AC-44.1` |
+| `Idempotency-Key` | Chưa mô tả lưu khóa chống trùng | Mô tả cột `idempotency_key UNIQUE` và khóa dòng `document_counters` | `CR-BE-01`, `AC-46.2` |
+| `AuditLog (ACCESS_DENIED)` | Chung phiên `get_db()`, có nguy cơ mất khi rollback | Ghi `ACCESS_DENIED` trên phiên/transaction DB độc lập | `CR-BE-01`, `AC-44.2` |
+| Connection pool | Chưa nêu định mức tải đồng thời | Cấu hình pool đáp ứng tối thiểu `20` người dùng đồng thời | `NFR-010`, `AC-46.1` |
+| `main.py` | Còn route `/test/*` và mount trùng ngoài `/api/v1` | Đã gỡ; chỉ mount router dưới tiền tố `/api/v1` | `CR-BE-01` |
+| `BackupPolicy` | Chưa có bảng và endpoint cấu hình lịch | Bổ sung `backup_policies`, `get_backup_policy`, `update_backup_policy`, cron động | `CR-DB-01`, `CR-BE-01` |
+| `BackupJob` | Thiếu các trường mở rộng của vòng đời tác vụ | Bổ sung `job_type`, `trigger_type`, `source_backup_id`, `storage_location`, `expires_at`, `created_at` | `CR-DB-01`, `CR-BE-01` |
+| Sao lưu nguyên tử | Chưa nêu cơ chế file tạm và checksum | Ghi `.partial` → `pg_restore --list` → `.sha256` → đổi tên `.dump` (cron `02:00`) | `CR-BE-01`, `AC-45.1` |
+| `restore_backup` | Chưa có quy trình phục hồi an toàn | Phục hồi sang DB mới `bluemoon_restored`, lưu mốc `prior` + `sync_document_counters` | `CR-BE-01`, `AC-45.2` |
+| `API_CONTRACT.md` | Tham chiếu `docs/API_CONTRACT.md` | Đã gỡ; dùng `docs/openapi.yaml` làm nguồn chuẩn | `CR-BE-01` |

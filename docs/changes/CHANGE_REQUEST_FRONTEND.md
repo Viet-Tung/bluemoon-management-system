@@ -1,5 +1,7 @@
 # Yêu cầu Thay đổi Frontend & Thiết kế Giao diện (CR-FE-01)
 
+> **TRẠNG THÁI: ĐÃ THỰC THI & HẾT HIỆU LỰC (LƯU TRỮ BẰNG CHỨNG CR).** Nội dung dưới đây được giữ nguyên làm lịch sử thay đổi (`CR-DB-01` / `CR-BE-01` / `CR-FE-01`); không dùng làm đặc tả hiện hành. SSOT mới nhất: `docs/openapi.yaml`, `database/01_schema.sql`, `docs/specs/`, `docs/designs/`.
+
 ## Phiên bản hiện tại
 `v1.2`
 

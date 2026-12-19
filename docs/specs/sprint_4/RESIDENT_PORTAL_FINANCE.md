@@ -92,10 +92,18 @@ Tuân thủ [openapi.yaml](../../openapi.yaml) — Toàn bộ thuộc quyền **
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Đặc tả cụm Cổng Cư dân Tài chính ở dạng khung trống chưa điền nội dung đặc tả cho Sprint 4.
-
-#### Nội dung mới
-- Khởi tạo đặc tả hoàn chỉnh cho `US-35` (9 endpoint tài chính và tiện ích thu hộ trên `/portal/*`) đồng bộ với [openapi.yaml](../../openapi.yaml), [Nhóm_18_Epic_User_story.md](../../Nhóm_18_Epic_User_story.md), [Plan.pdf](../../Plan.pdf) và [01_schema.sql](../../../database/01_schema.sql).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi `US-35` | Chưa có | Đặc tả tra cứu công nợ, giấy báo phí, lịch sử nộp tiền và tiện ích thu hộ cho `RESIDENT`. | `US-35`, [Plan.pdf](../../Plan.pdf) |
+| `GET /portal/invoices*` | Chưa có | Đặc tả danh sách phân trang, chi tiết công thức tính và tải PDF giấy báo phí (`/notice`). | `AC-35.1`, `AC-35.2`, `AC-35.3`, [openapi.yaml](../../openapi.yaml) |
+| `GET /portal/payments*` | Chưa có | Đặc tả lịch sử nộp phí và tải biên lai `DOC-02` (`BẢN SAO` từ lần 2; `409 PAYMENT_CANCELLED` nếu hủy). | `AC-35.4`, [openapi.yaml](../../openapi.yaml) |
+| `GET /portal/utility-*` | Chưa có | Đặc tả 4 endpoint chỉ số, hóa đơn, thanh toán và PDF biên lai thu hộ tiện ích tách biệt. | `AC-35.5`, `D-14`, [openapi.yaml](../../openapi.yaml) |
+| Chống IDOR & cô lập hộ | Chưa có | Suy xuất `household_id` từ token; trả `403 FORBIDDEN` và ghi `AuditLog (ACCESS_DENIED)` khi khác hộ. | `AC-33.2`, `AC-44.2` |
+| Đồng bộ trạng thái công nợ | Chưa có | Đọc trực tiếp bản ghi ACID không cache cũ; phản ánh `PAID`/`PARTIAL` trong `<= 2` giây. | `AC-35.2`, `AC-35.3`, `NFR-005` |
+| Use Case `UC-35` & sơ đồ | Chưa có | Bổ sung luồng chính, ngoại lệ (`403`, `409`) và sơ đồ hoạt động phân hệ `/portal`. | `US-35` |
+| Dữ liệu & giao diện `/portal` | Chưa có | Liệt kê bảng `invoices`, `payments`, `utility_*`, `audit_logs` và 3 tab tài chính/tiện ích. | [01_schema.sql](../../../database/01_schema.sql), `US-35` |
+| Tiêu chuẩn hoàn thành | Chưa có | Định nghĩa kiểm thử `AC-35.1..35.5`, chống IDOR 4 loại `{id}`, `409` và hiệu năng `<= 2` giây. | `AC-35.1`, `AC-35.5`, `AC-33.2`, `NFR-005` |
