@@ -38,6 +38,9 @@ def _auth_headers(sub: str, username: str, role: str, expires_delta: timedelta =
 def cleanup_users_and_logs(db_session):
     """Đảm bảo cô lập dữ liệu user & AuditLog giữa các test."""
     yield
+    if IS_POSTGRES_TEST:
+        db_session.rollback()
+        return
     try:
         db_session.query(User).filter(User.id > 6).delete()
         u1 = db_session.get(User, 1)
@@ -54,8 +57,7 @@ def cleanup_users_and_logs(db_session):
             u = db_session.get(User, uid)
             if u:
                 u.is_active, u.failed_login_count, u.locked_until, u.must_change_password = True, 0, None, False
-        if not IS_POSTGRES_TEST:
-            db_session.query(AuditLog).delete()
+        db_session.query(AuditLog).delete()
         db_session.commit()
     except Exception:
         db_session.rollback()
@@ -133,7 +135,7 @@ def test_create_user_validation_and_duplicate_guards(client, auth_headers_admin,
         {"username": "a", "full_name": "Short", "email": "s@bluemoon.local", "role_id": acc_role_id},
         {"username": "bad name", "full_name": "Space", "email": "sp@bluemoon.local", "role_id": acc_role_id},
         {"username": "valid_mail", "full_name": "BadMail", "email": "not-an-email", "role_id": acc_role_id},
-        {"username": "valid_role", "full_name": "BadRole", "email": "br@bluemoon.local", "role_id": 99999},
+        {"username": "valid_role", "full_name": "BadRole", "email": "br@bluemoon.local", "role_id": 9999},
     ]:
         r = client.post(USERS_URL, json=payload, headers=auth_headers_admin)
         assert r.status_code == 400 and r.json()["code"] == "VALIDATION_ERROR"

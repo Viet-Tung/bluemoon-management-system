@@ -6,7 +6,7 @@ RBAC (ADMIN only), parameter validation, multi-criteria filtering (including
 DOC-AUDIT-04 date boundaries), pagination/sorting, schema shape, and immutability.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -45,11 +45,12 @@ def seeded_audit_logs(db_session):
         (1, "CHANGE_ROLE", "USER", "5", {"role": "ACCOUNTANT"}, {"role": "TREASURER"}, "Cập nhật vai trò", "127.0.0.1", "Chrome", datetime(2026, 11, 5, 15, 0)),
         (1, "LOGIN_SUCCESS", "AUTH", "1", None, None, None, None, None, datetime(2026, 11, 6, 8, 0)),
     ]
+    _tz = timezone(timedelta(hours=7)) if (db_session.bind is not None and db_session.bind.dialect.name != "sqlite") else None
     logs = [
         AuditLog(
             user_id=r[0], action=r[1], entity_type=r[2], entity_id=r[3],
             old_value=r[4], new_value=r[5], reason=r[6], ip_address=r[7],
-            user_agent=r[8], created_at=r[9],
+            user_agent=r[8], created_at=r[9].replace(tzinfo=_tz),
         )
         for r in rows
     ]

@@ -3,35 +3,20 @@ Test Suite for User Story US-14: Quản lý lịch sử đơn giá khoản thu (
 
 Standards:
 - docs/openapi.yaml (/fee-types/{id}/rates: GET, POST)
-- docs/openapi.yaml (Section 3.11.5, 3.11.6)
-- docs/PRODUCT_BACKLOG.md (AC-14.1: lưu bảng lịch sử đơn giá theo ngày hiệu lực, tự động khép đơn giá cũ, ghi Audit Log khi đổi giá)
+- AC-14.1: Lưu bảng lịch sử đơn giá theo ngày hiệu lực, tự động khép đơn giá cũ,
+  ngăn chồng lấn thời gian và ghi Audit Log khi đổi giá.
 """
 
-from datetime import date, timedelta  # [SỬA] Bỏ import thừa datetime
-import pytest
-from sqlalchemy import select  # [SỬA] Bỏ import thừa func
+from datetime import date, timedelta
 
-from app.core.security import create_access_token, get_password_hash
+import pytest
+from sqlalchemy import select
+
 from app.models.fee import FeeRate, FeeType
-from app.models.user import AuditLog, User  # [SỬA] Bỏ import thừa Role
+from app.models.user import AuditLog
 from tests.conftest import IS_POSTGRES_TEST
 
 
-# ==============================================================================
-# Helper Functions & Fixtures for Authentication & Roles
-# ==============================================================================
-
-
-
-
-
-
-
-
-
-
-
-# [SỬA] Dọn bảng cả trước và sau mỗi test, bỏ try/except nuốt lỗi để phát hiện sớm nếu vướng khóa ngoại
 @pytest.fixture(autouse=True)
 def clean_fee_tables(db_session):
     """Đảm bảo bảng fee_rates, fee_types và audit_logs sạch sẽ trước và sau mỗi test."""
@@ -67,433 +52,318 @@ def sample_fee_type(db_session):
 
 
 # ==============================================================================
-# 1. RBAC & Authentication Tests
+# 1. RBAC & Authentication Tests (AC-14.1)
 # ==============================================================================
 
-class TestFeeRatesRBAC:
-    """Kiểm tra phân quyền: Chỉ ADMIN và ACCOUNTANT được xem và sửa đơn giá."""
+@pytest.mark.parametrize(
+    ("method", "headers"),
+    [
+        ("GET", {}),
+        ("GET", {"Authorization": "Bearer invalid_token_xyz"}),
+        ("POST", {}),
+    ],
+    ids=["get_no_auth", "get_invalid_token", "post_no_auth"],
+)
+def test_rbac_auth_required_401(client, sample_fee_type, method, headers):
+    """AC-14.1: GET/POST /fee-types/{id}/rates yêu cầu xác thực hợp lệ (401)."""
+    url = f"/api/v1/fee-types/{sample_fee_type.id}/rates"
+    if method == "GET":
+        res = client.get(url, headers=headers)
+    else:
+        res = client.post(url, json={"unit_price": 10000, "effective_from": "2026-01-01"}, headers=headers)
+    assert res.status_code == 401
 
-    def test_list_rates_unauthenticated_fails_401(self, client, sample_fee_type):
-        """Chưa đăng nhập -> 401 UNAUTHENTICATED."""
-        res = client.get(f"/api/v1/fee-types/{sample_fee_type.id}/rates")
-        assert res.status_code == 401
 
-    def test_list_rates_invalid_token_fails_401(self, client, sample_fee_type):
-        """Token không hợp lệ -> 401."""
-        res = client.get(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            headers={"Authorization": "Bearer invalid_token_xyz"}
-        )
-        assert res.status_code == 401
-
-    def test_list_rates_forbidden_treasurer_fails_403(self, client, sample_fee_type, auth_headers_treasurer):
-        """Thủ quỹ không có quyền xem đơn giá -> 403 FORBIDDEN."""
-        res = client.get(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            headers=auth_headers_treasurer
-        )
-        assert res.status_code == 403
-
-    def test_list_rates_forbidden_resident_fails_403(self, client, sample_fee_type, auth_headers_resident_101):
-        """Cư dân không có quyền xem đơn giá -> 403 FORBIDDEN."""
-        res = client.get(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            headers=auth_headers_resident_101
-        )
-        assert res.status_code == 403
-
-    def test_list_rates_allowed_bqt_200(self, client, sample_fee_type, auth_headers_bqt):
-        """BQT được phép xem đơn giá -> 200 OK."""
-        res = client.get(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            headers=auth_headers_bqt
-        )
-        assert res.status_code == 200
+@pytest.mark.parametrize(
+    ("headers_fixture", "expected_status"),
+    [
+        ("auth_headers_treasurer", 403),
+        ("auth_headers_resident_101", 403),
+        ("auth_headers_bqt", 200),
+        ("auth_headers_accountant", 200),
+    ],
+)
+def test_rbac_list_rates_roles(client, sample_fee_type, request, headers_fixture, expected_status):
+    """AC-14.1: Chỉ BQT/ACCOUNTANT được xem lịch sử đơn giá; TREASURER/RESIDENT bị 403."""
+    headers = request.getfixturevalue(headers_fixture)
+    res = client.get(f"/api/v1/fee-types/{sample_fee_type.id}/rates", headers=headers)
+    assert res.status_code == expected_status
+    if expected_status == 200:
         assert isinstance(res.json(), list)
 
-    def test_list_rates_allowed_accountant_200(self, client, sample_fee_type, auth_headers_accountant):
-        """ACCOUNTANT được phép xem đơn giá -> 200 OK."""
-        res = client.get(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 200
-        assert isinstance(res.json(), list)
 
-    def test_create_rate_unauthenticated_fails_401(self, client, sample_fee_type):
-        """Tạo đơn giá khi chưa đăng nhập -> 401."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 10000, "effective_from": "2026-01-01"}
-        )
-        assert res.status_code == 401
-
-    def test_create_rate_forbidden_treasurer_fails_403(self, client, sample_fee_type, auth_headers_treasurer):
-        """Thủ quỹ không có quyền cập nhật đơn giá -> 403 FORBIDDEN."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 10000, "effective_from": "2026-01-01"},
-            headers=auth_headers_treasurer
-        )
-        assert res.status_code == 403
-
-    def test_create_rate_forbidden_resident_fails_403(self, client, sample_fee_type, auth_headers_resident_101):
-        """Cư dân không có quyền cập nhật đơn giá -> 403 FORBIDDEN."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 10000, "effective_from": "2026-01-01"},
-            headers=auth_headers_resident_101
-        )
-        assert res.status_code == 403
-
-    def test_create_rate_allowed_accountant_201(self, client, sample_fee_type, auth_headers_accountant):
-        """Kế toán được phép tạo đơn giá -> 201 CREATED."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 15000, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 201
+@pytest.mark.parametrize(
+    ("headers_fixture", "expected_status"),
+    [
+        ("auth_headers_treasurer", 403),
+        ("auth_headers_resident_101", 403),
+        ("auth_headers_accountant", 201),
+    ],
+)
+def test_rbac_create_rate_roles(client, sample_fee_type, request, headers_fixture, expected_status):
+    """AC-14.1: Chỉ ACCOUNTANT (và ADMIN) được tạo đơn giá; TREASURER/RESIDENT bị 403."""
+    headers = request.getfixturevalue(headers_fixture)
+    res = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 15000, "effective_from": "2026-01-01"},
+        headers=headers,
+    )
+    assert res.status_code == expected_status
 
 
 # ==============================================================================
-# 2. GET /fee-types/{id}/rates Tests
+# 2. GET /fee-types/{id}/rates Tests (AC-14.1)
 # ==============================================================================
 
-class TestListFeeRates:
-    """Kiểm thử API lấy danh sách lịch sử đơn giá."""
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_rates_fee_type_not_found_404(client, auth_headers_accountant, method):
+    """AC-14.1: Khoản thu không tồn tại trả 404 NOT_FOUND cho cả GET và POST."""
+    url = "/api/v1/fee-types/999999/rates"
+    if method == "GET":
+        res = client.get(url, headers=auth_headers_accountant)
+    else:
+        res = client.post(url, json={"unit_price": 10000, "effective_from": "2026-01-01"}, headers=auth_headers_accountant)
+    assert res.status_code == 404
+    assert res.json()["code"] == "NOT_FOUND"
 
-    def test_list_rates_not_found_fails_404(self, client, auth_headers_accountant):
-        """Khoản thu không tồn tại -> 404 NOT_FOUND."""
-        res = client.get("/api/v1/fee-types/999999/rates", headers=auth_headers_accountant)
-        assert res.status_code == 404
-        data = res.json()
-        assert data["code"] == "NOT_FOUND"
 
-    def test_list_rates_empty_when_no_rates(self, client, sample_fee_type, auth_headers_accountant):
-        """Khoản thu chưa có đơn giá nào -> 200 OK với mảng rỗng []."""
-        res = client.get(f"/api/v1/fee-types/{sample_fee_type.id}/rates", headers=auth_headers_accountant)
-        assert res.status_code == 200
-        assert res.json() == []
+def test_list_rates_empty_and_sorted_desc(client, sample_fee_type, auth_headers_accountant, db_session):
+    """AC-14.1: Trả [] khi chưa có đơn giá và sắp xếp theo effective_from giảm dần khi có nhiều mốc."""
+    res_empty = client.get(f"/api/v1/fee-types/{sample_fee_type.id}/rates", headers=auth_headers_accountant)
+    assert res_empty.status_code == 200
+    assert res_empty.json() == []
 
-    def test_list_rates_sorted_by_effective_from_desc(self, client, sample_fee_type, auth_headers_accountant, db_session):
-        """Danh sách đơn giá phải được sắp xếp theo effective_from giảm dần."""
-        r1 = FeeRate(fee_type_id=sample_fee_type.id, unit_price=10000, effective_from=date(2025, 1, 1), effective_to=date(2025, 12, 31))
-        r2 = FeeRate(fee_type_id=sample_fee_type.id, unit_price=12000, effective_from=date(2026, 1, 1), effective_to=date(2026, 6, 30))
-        r3 = FeeRate(fee_type_id=sample_fee_type.id, unit_price=15000, effective_from=date(2026, 7, 1), effective_to=None)
-        db_session.add_all([r1, r2, r3])
-        db_session.commit()
+    db_session.add_all([
+        FeeRate(fee_type_id=sample_fee_type.id, unit_price=10000, effective_from=date(2025, 1, 1), effective_to=date(2025, 12, 31)),
+        FeeRate(fee_type_id=sample_fee_type.id, unit_price=12000, effective_from=date(2026, 1, 1), effective_to=date(2026, 6, 30)),
+        FeeRate(fee_type_id=sample_fee_type.id, unit_price=15000, effective_from=date(2026, 7, 1), effective_to=None),
+    ])
+    db_session.commit()
 
-        res = client.get(f"/api/v1/fee-types/{sample_fee_type.id}/rates", headers=auth_headers_accountant)
+    res = client.get(f"/api/v1/fee-types/{sample_fee_type.id}/rates", headers=auth_headers_accountant)
+    assert res.status_code == 200
+    rates = res.json()
+    assert len(rates) == 3
+    assert [(r["unit_price"], r["effective_from"], r["effective_to"]) for r in rates] == [
+        (15000, "2026-07-01", None),
+        (12000, "2026-01-01", "2026-06-30"),
+        (10000, "2025-01-01", "2025-12-31"),
+    ]
+
+
+def test_list_rates_isolates_fee_types(client, auth_headers_accountant, db_session):
+    """AC-14.1: Đơn giá của khoản thu này không bị lẫn sang khoản thu khác."""
+    fee1 = FeeType(code="FEE_1", name="Phí 1", fee_group="OTHER", calc_method="PER_HOUSEHOLD", unit_label="hộ", status="ACTIVE")
+    fee2 = FeeType(code="FEE_2", name="Phí 2", fee_group="OTHER", calc_method="PER_HOUSEHOLD", unit_label="hộ", status="ACTIVE")
+    db_session.add_all([fee1, fee2])
+    db_session.commit()
+
+    db_session.add_all([
+        FeeRate(fee_type_id=fee1.id, unit_price=50000, effective_from=date(2026, 1, 1), effective_to=None),
+        FeeRate(fee_type_id=fee2.id, unit_price=90000, effective_from=date(2026, 1, 1), effective_to=None),
+    ])
+    db_session.commit()
+
+    for fee, expected_price in ((fee1, 50000), (fee2, 90000)):
+        res = client.get(f"/api/v1/fee-types/{fee.id}/rates", headers=auth_headers_accountant)
         assert res.status_code == 200
         rates = res.json()
-        assert len(rates) == 3
-
-        assert rates[0]["unit_price"] == 15000
-        assert rates[0]["effective_from"] == "2026-07-01"
-        assert rates[0]["effective_to"] is None
-
-        assert rates[1]["unit_price"] == 12000
-        assert rates[1]["effective_from"] == "2026-01-01"
-        assert rates[1]["effective_to"] == "2026-06-30"
-
-        assert rates[2]["unit_price"] == 10000
-        assert rates[2]["effective_from"] == "2025-01-01"
-        assert rates[2]["effective_to"] == "2025-12-31"
-
-    def test_list_rates_isolates_different_fee_types(self, client, auth_headers_accountant, db_session):
-        """Đơn giá của khoản thu này không bị lẫn vào khoản thu khác."""
-        fee1 = FeeType(code="FEE_1", name="Phí 1", fee_group="OTHER", calc_method="PER_HOUSEHOLD", unit_label="hộ", status="ACTIVE")
-        fee2 = FeeType(code="FEE_2", name="Phí 2", fee_group="OTHER", calc_method="PER_HOUSEHOLD", unit_label="hộ", status="ACTIVE")
-        db_session.add_all([fee1, fee2])
-        db_session.commit()
-
-        r1 = FeeRate(fee_type_id=fee1.id, unit_price=50000, effective_from=date(2026, 1, 1), effective_to=None)
-        r2 = FeeRate(fee_type_id=fee2.id, unit_price=90000, effective_from=date(2026, 1, 1), effective_to=None)
-        db_session.add_all([r1, r2])
-        db_session.commit()
-
-        res1 = client.get(f"/api/v1/fee-types/{fee1.id}/rates", headers=auth_headers_accountant)
-        assert res1.status_code == 200
-        rates1 = res1.json()
-        assert len(rates1) == 1
-        assert rates1[0]["unit_price"] == 50000
-
-        res2 = client.get(f"/api/v1/fee-types/{fee2.id}/rates", headers=auth_headers_accountant)
-        assert res2.status_code == 200
-        rates2 = res2.json()
-        assert len(rates2) == 1
-        assert rates2[0]["unit_price"] == 90000
+        assert len(rates) == 1
+        assert rates[0]["unit_price"] == expected_price
 
 
 # ==============================================================================
-# 3. POST /fee-types/{id}/rates Tests (Creation & Auto-close)
+# 3. POST /fee-types/{id}/rates Creation, Auto-Close & Audit Log (AC-14.1)
 # ==============================================================================
 
-class TestCreateFeeRate:
-    """Kiểm thử API tạo đơn giá mới và cơ chế tự động khép đơn giá cũ (AC-14.1)."""
+def test_create_first_rate_and_audit_log(client, sample_fee_type, auth_headers_accountant, db_session):
+    """AC-14.1: Tạo đơn giá đầu tiên (effective_to=None), lưu DB và ghi AuditLog old_value=None."""
+    res = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 15000, "effective_from": "2026-01-01"},
+        headers=auth_headers_accountant,
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["unit_price"] == 15000
+    assert data["effective_from"] == "2026-01-01"
+    assert data["effective_to"] is None
+    assert data["fee_type_id"] == sample_fee_type.id
+    assert "created_at" in data
 
-    def test_create_rate_not_found_fails_404(self, client, auth_headers_accountant):
-        """Khoản thu không tồn tại -> 404 NOT_FOUND."""
-        res = client.post(
-            "/api/v1/fee-types/999999/rates",
-            json={"unit_price": 10000, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 404
-        assert res.json()["code"] == "NOT_FOUND"
+    rate_in_db = db_session.get(FeeRate, data["id"])
+    assert rate_in_db is not None
+    assert int(rate_in_db.unit_price) == 15000
+    assert rate_in_db.effective_to is None
 
-    def test_create_first_rate_success_201(self, client, sample_fee_type, auth_headers_accountant, db_session):
-        """Tạo đơn giá đầu tiên cho khoản thu thành công (effective_to = None)."""
-        payload = {
-            "unit_price": 15000,
-            "effective_from": "2026-01-01",
-        }
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json=payload,
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 201
-        data = res.json()
-        assert data["unit_price"] == 15000
-        assert data["effective_from"] == "2026-01-01"
-        assert data["effective_to"] is None
-        assert data["fee_type_id"] == sample_fee_type.id
-        assert "created_at" in data
+    audit = db_session.scalar(select(AuditLog).where(AuditLog.action == "CREATE_FEE_RATE"))
+    assert audit is not None
+    assert audit.entity_type == "FEE_RATE"
+    assert audit.entity_id == str(data["id"])
+    assert audit.old_value is None
+    assert audit.new_value["unit_price"] == 15000
 
-        rate_in_db = db_session.get(FeeRate, data["id"])
-        assert rate_in_db is not None
-        assert int(rate_in_db.unit_price) == 15000
-        assert rate_in_db.effective_to is None
 
-        audit = db_session.scalar(select(AuditLog).where(AuditLog.action == "CREATE_FEE_RATE"))
-        assert audit is not None
-        assert audit.entity_type == "FEE_RATE"
-        assert audit.entity_id == str(data["id"])
-        assert audit.new_value["unit_price"] == 15000
-        assert audit.old_value is None
+def test_create_rate_auto_closes_and_chains_history(client, sample_fee_type, auth_headers_accountant, db_session):
+    """AC-14.1: Đơn giá mới tự động khép đơn giá cũ (ngày liền trước), nối tiếp nhiều mốc và ghi AuditLog."""
+    res1 = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 12000, "effective_from": "2026-01-01"},
+        headers=auth_headers_accountant,
+    )
+    assert res1.status_code == 201
+    rate1_id = res1.json()["id"]
 
-    def test_create_second_rate_auto_closes_previous_rate(self, client, sample_fee_type, auth_headers_accountant, db_session):
-        """
-        Nghiệp vụ AC-14.1 & OpenAPI:
-        Tạo đơn giá mới (2026-07-01) -> Server tự động khép đơn giá đang áp dụng (2026-01-01)
-        với effective_to = 2026-06-30 (ngày liền trước effective_from mới).
-        """
-        res1 = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 12000, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res1.status_code == 201
-        rate1_id = res1.json()["id"]
+    res2 = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 16000, "effective_from": "2026-07-01"},
+        headers=auth_headers_accountant,
+    )
+    assert res2.status_code == 201
+    rate2 = res2.json()
+    assert rate2["unit_price"] == 16000
+    assert rate2["effective_from"] == "2026-07-01"
+    assert rate2["effective_to"] is None
 
-        res2 = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 16000, "effective_from": "2026-07-01"},
-            headers=auth_headers_accountant
-        )
-        assert res2.status_code == 201
-        rate2_data = res2.json()
-        assert rate2_data["unit_price"] == 16000
-        assert rate2_data["effective_from"] == "2026-07-01"
-        assert rate2_data["effective_to"] is None
+    rate1_in_db = db_session.get(FeeRate, rate1_id)
+    assert rate1_in_db.effective_to == date(2026, 6, 30)
 
-        rate1_in_db = db_session.get(FeeRate, rate1_id)
-        assert rate1_in_db.effective_to == date(2026, 6, 30)
+    audits = db_session.scalars(
+        select(AuditLog).where(AuditLog.action == "CREATE_FEE_RATE").order_by(AuditLog.id.desc())
+    ).all()
+    assert len(audits) >= 2
+    latest_audit = audits[0]
+    assert latest_audit.old_value is not None
+    assert latest_audit.old_value["rate_id"] == rate1_id
+    assert latest_audit.old_value["unit_price"] == 12000
+    assert latest_audit.new_value["unit_price"] == 16000
 
-        audits = db_session.scalars(
-            select(AuditLog).where(AuditLog.action == "CREATE_FEE_RATE").order_by(AuditLog.id.desc())
-        ).all()
-        assert len(audits) >= 2
-        latest_audit = audits[0]
-        assert latest_audit.old_value is not None
-        assert latest_audit.old_value["rate_id"] == rate1_id
-        assert latest_audit.old_value["unit_price"] == 12000
-        assert latest_audit.new_value["unit_price"] == 16000
+    res3 = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 18000, "effective_from": "2027-01-01"},
+        headers=auth_headers_accountant,
+    )
+    assert res3.status_code == 201
 
-    def test_create_third_rate_successive_updates(self, client, sample_fee_type, auth_headers_accountant, db_session):
-        """Khép nối tiếp nhiều lần đổi giá trong tương lai."""
-        client.post(f"/api/v1/fee-types/{sample_fee_type.id}/rates", json={"unit_price": 10000, "effective_from": "2026-01-01"}, headers=auth_headers_accountant)
-        client.post(f"/api/v1/fee-types/{sample_fee_type.id}/rates", json={"unit_price": 12000, "effective_from": "2026-06-01"}, headers=auth_headers_accountant)
-        res3 = client.post(f"/api/v1/fee-types/{sample_fee_type.id}/rates", json={"unit_price": 15000, "effective_from": "2027-01-01"}, headers=auth_headers_accountant)
-        assert res3.status_code == 201
+    rates = db_session.scalars(
+        select(FeeRate).where(FeeRate.fee_type_id == sample_fee_type.id).order_by(FeeRate.effective_from.asc())
+    ).all()
+    assert [(r.effective_from, r.effective_to) for r in rates] == [
+        (date(2026, 1, 1), date(2026, 6, 30)),
+        (date(2026, 7, 1), date(2026, 12, 31)),
+        (date(2027, 1, 1), None),
+    ]
 
-        rates = db_session.scalars(select(FeeRate).where(FeeRate.fee_type_id == sample_fee_type.id).order_by(FeeRate.effective_from.asc())).all()
-        assert len(rates) == 3
-        assert rates[0].effective_from == date(2026, 1, 1) and rates[0].effective_to == date(2026, 5, 31)
-        assert rates[1].effective_from == date(2026, 6, 1) and rates[1].effective_to == date(2026, 12, 31)
-        assert rates[2].effective_from == date(2027, 1, 1) and rates[2].effective_to is None
 
-    def test_create_zero_unit_price_is_allowed(self, client, sample_fee_type, auth_headers_accountant):
-        """Đơn giá bằng 0 VNĐ (vd miễn phí gửi xe đạp) là hợp lệ."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 0, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 201
-        assert res.json()["unit_price"] == 0
+def test_create_zero_unit_price_allowed(client, sample_fee_type, auth_headers_accountant):
+    """AC-14.1: Đơn giá bằng 0 VNĐ (vd miễn phí gửi xe đạp) là hợp lệ."""
+    res = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 0, "effective_from": "2026-01-01"},
+        headers=auth_headers_accountant,
+    )
+    assert res.status_code == 201
+    assert res.json()["unit_price"] == 0
 
 
 # ==============================================================================
-# 4. Conflict & Overlap Tests (409 RATE_OVERLAP)
+# 4. Overlap Conflicts & Input Validation (AC-14.1)
 # ==============================================================================
 
-class TestFeeRateOverlapConflicts:
-    """Kiểm tra chặn xung đột ngày hiệu lực theo mã lỗi RATE_OVERLAP (HTTP 409)."""
-
-    def test_conflict_when_effective_from_same_as_active_rate(self, client, sample_fee_type, auth_headers_accountant):
-        """Ngày hiệu lực mới trùng ngày bắt đầu của đơn giá đang áp dụng -> 409 RATE_OVERLAP."""
-        client.post(f"/api/v1/fee-types/{sample_fee_type.id}/rates", json={"unit_price": 10000, "effective_from": "2026-06-01"}, headers=auth_headers_accountant)
-
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 12000, "effective_from": "2026-06-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 409
-        data = res.json()
-        assert data["code"] == "RATE_OVERLAP"
-        assert "phải sau ngày bắt đầu" in data["message"].lower()
-
-    def test_conflict_when_effective_from_earlier_than_active_rate(self, client, sample_fee_type, auth_headers_accountant):
-        """Ngày hiệu lực mới trước ngày bắt đầu của đơn giá đang áp dụng -> 409 RATE_OVERLAP."""
-        client.post(f"/api/v1/fee-types/{sample_fee_type.id}/rates", json={"unit_price": 10000, "effective_from": "2026-06-01"}, headers=auth_headers_accountant)
-
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 12000, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 409
-        assert res.json()["code"] == "RATE_OVERLAP"
-
-    # [SỬA] Bỏ r2 (active_rate) để test thực sự đi vào nhánh kiểm tra chồng lấn với đơn giá cũ đã đóng (r1)
-    def test_conflict_when_effective_from_falls_within_closed_rate(self, client, sample_fee_type, auth_headers_accountant, db_session):
-        """Ngày hiệu lực mới nằm trong khoảng thời gian của một đơn giá cũ đã đóng -> 409 RATE_OVERLAP."""
-        r1 = FeeRate(
+@pytest.mark.parametrize(
+    ("existing_from", "existing_to", "new_from", "expected_msg_fragment"),
+    [
+        (date(2026, 6, 1), None, "2026-06-01", "phải sau ngày bắt đầu"),
+        (date(2026, 6, 1), None, "2026-01-01", None),
+        (date(2025, 1, 1), date(2025, 12, 31), "2025-06-01", "chồng lấn"),
+    ],
+    ids=["same_as_active", "earlier_than_active", "inside_closed_rate"],
+)
+def test_create_rate_overlap_conflicts_409(
+    client,
+    sample_fee_type,
+    auth_headers_accountant,
+    db_session,
+    existing_from,
+    existing_to,
+    new_from,
+    expected_msg_fragment,
+):
+    """AC-14.1: Trùng/trước đơn giá đang mở hoặc nằm trong khoảng đơn giá đã đóng trả 409 RATE_OVERLAP."""
+    db_session.add(
+        FeeRate(
             fee_type_id=sample_fee_type.id,
             unit_price=10000,
-            effective_from=date(2025, 1, 1),
-            effective_to=date(2025, 12, 31),
+            effective_from=existing_from,
+            effective_to=existing_to,
         )
-        db_session.add(r1)
-        db_session.commit()
+    )
+    db_session.commit()
 
-        # Thử thêm đơn giá bắt đầu vào 2025-06-01 (nằm trong khoảng r1)
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 11000, "effective_from": "2025-06-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code == 409
-        data = res.json()
-        assert data["code"] == "RATE_OVERLAP"
-        assert "chồng lấn" in data["message"].lower()
+    res = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 12000, "effective_from": new_from},
+        headers=auth_headers_accountant,
+    )
+    assert res.status_code == 409
+    data = res.json()
+    assert data["code"] == "RATE_OVERLAP"
+    if expected_msg_fragment:
+        assert expected_msg_fragment in data["message"].lower()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"unit_price": -5000, "effective_from": "2026-01-01"},
+        {"unit_price": True, "effective_from": "2026-01-01"},
+        {"unit_price": 7500.9, "effective_from": "2026-01-01"},
+        {"unit_price": 10000, "effective_from": "01-01-2026"},
+        {"effective_from": "2026-01-01"},
+        {"unit_price": 10000},
+    ],
+    ids=["negative", "boolean", "decimal", "invalid_date", "missing_unit_price", "missing_effective_from"],
+)
+def test_create_rate_validation_errors(client, sample_fee_type, auth_headers_accountant, payload):
+    """AC-14.1: Đơn giá âm/boolean/thập phân, sai định dạng ngày hoặc thiếu trường bắt buộc bị từ chối."""
+    res = client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json=payload,
+        headers=auth_headers_accountant,
+    )
+    assert res.status_code in (400, 422)
 
 
 # ==============================================================================
-# 5. Validation Error Tests (400 / 422)
+# 5. Integration with FeeType.current_unit_price (AC-14.1)
 # ==============================================================================
 
-class TestFeeRateValidationErrors:
-    """Kiểm tra tính hợp lệ của dữ liệu đầu vào (đơn giá âm, thập phân, boolean, ngày sai)."""
+def test_current_unit_price_reflects_active_and_ignores_future_rate(client, sample_fee_type, auth_headers_accountant):
+    """AC-14.1: current_unit_price là None khi chưa có giá, phản ánh giá hiệu lực và chưa lấy giá tương lai."""
+    res_initial = client.get(f"/api/v1/fee-types/{sample_fee_type.id}", headers=auth_headers_accountant)
+    assert res_initial.status_code == 200
+    assert res_initial.json()["current_unit_price"] is None
 
-    def test_negative_unit_price_rejected(self, client, sample_fee_type, auth_headers_accountant):
-        """Đơn giá âm -> Bị từ chối (HTTP 400 hoặc 422)."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": -5000, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code in (400, 422)
+    today = date.today()
+    past_date = (today - timedelta(days=30)).strftime("%Y-%m-%d")
+    future_date = (today + timedelta(days=60)).strftime("%Y-%m-%d")
 
-    def test_boolean_unit_price_rejected(self, client, sample_fee_type, auth_headers_accountant):
-        """Đơn giá là boolean (True) -> Bị từ chối theo validator convert_unit_price."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": True, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code in (400, 422)
+    assert client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 20000, "effective_from": past_date},
+        headers=auth_headers_accountant,
+    ).status_code == 201
 
-    def test_decimal_unit_price_rejected(self, client, sample_fee_type, auth_headers_accountant):
-        """Đơn giá là số thập phân có phần lẻ (7500.9) -> Bị từ chối."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 7500.9, "effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code in (400, 422)
+    res_active = client.get(f"/api/v1/fee-types/{sample_fee_type.id}", headers=auth_headers_accountant)
+    assert res_active.status_code == 200
+    assert res_active.json()["current_unit_price"] == 20000
 
-    def test_invalid_date_format_rejected(self, client, sample_fee_type, auth_headers_accountant):
-        """Ngày hiệu lực sai định dạng -> Bị từ chối."""
-        res = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 10000, "effective_from": "01-01-2026"},
-            headers=auth_headers_accountant
-        )
-        assert res.status_code in (400, 422)
+    assert client.post(
+        f"/api/v1/fee-types/{sample_fee_type.id}/rates",
+        json={"unit_price": 25000, "effective_from": future_date},
+        headers=auth_headers_accountant,
+    ).status_code == 201
 
-    def test_missing_required_fields_rejected(self, client, sample_fee_type, auth_headers_accountant):
-        """Thiếu trường bắt buộc -> Bị từ chối."""
-        res1 = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"effective_from": "2026-01-01"},
-            headers=auth_headers_accountant
-        )
-        assert res1.status_code in (400, 422)
-
-        res2 = client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 10000},
-            headers=auth_headers_accountant
-        )
-        assert res2.status_code in (400, 422)
-
-
-# ==============================================================================
-# 6. Integration with FeeType.current_unit_price
-# ==============================================================================
-
-class TestFeeTypeCurrentUnitPriceIntegration:
-    """Kiểm tra tích hợp: GET /fee-types/{id} phản ánh chính xác current_unit_price sau khi cập nhật đơn giá."""
-
-    def test_current_unit_price_reflects_active_rate(self, client, sample_fee_type, auth_headers_accountant):
-        """Trước khi tạo rate: current_unit_price là None. Sau khi tạo rate hiệu lực: phản ánh đúng giá."""
-        get_res_1 = client.get(f"/api/v1/fee-types/{sample_fee_type.id}", headers=auth_headers_accountant)
-        assert get_res_1.status_code == 200
-        assert get_res_1.json()["current_unit_price"] is None
-
-        client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 18500, "effective_from": "2025-01-01"},
-            headers=auth_headers_accountant
-        )
-
-        get_res_2 = client.get(f"/api/v1/fee-types/{sample_fee_type.id}", headers=auth_headers_accountant)
-        assert get_res_2.status_code == 200
-        assert get_res_2.json()["current_unit_price"] == 18500
-
-    def test_future_rate_does_not_override_current_rate_yet(self, client, sample_fee_type, auth_headers_accountant):
-        """Đơn giá có hiệu lực trong tương lai (năm sau) chưa thay thế đơn giá hiện tại trong get_current_unit_price."""
-        today = date.today()
-        past_date = (today - timedelta(days=30)).strftime("%Y-%m-%d")
-        future_date = (today + timedelta(days=60)).strftime("%Y-%m-%d")
-
-        client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 20000, "effective_from": past_date},
-            headers=auth_headers_accountant
-        )
-
-        client.post(
-            f"/api/v1/fee-types/{sample_fee_type.id}/rates",
-            json={"unit_price": 25000, "effective_from": future_date},
-            headers=auth_headers_accountant
-        )
-
-        res = client.get(f"/api/v1/fee-types/{sample_fee_type.id}", headers=auth_headers_accountant)
-        assert res.status_code == 200
-        assert res.json()["current_unit_price"] == 20000
+    res_after_future = client.get(f"/api/v1/fee-types/{sample_fee_type.id}", headers=auth_headers_accountant)
+    assert res_after_future.status_code == 200
+    assert res_after_future.json()["current_unit_price"] == 20000
