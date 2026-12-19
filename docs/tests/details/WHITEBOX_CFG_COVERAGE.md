@@ -1,5 +1,7 @@
 # BÁO CÁO KIỂM THỬ HỘP TRẮNG, ĐỒ THỊ LUỒNG ĐIỀU KHIỂN (CFG) & ĐỘ PHỦ MÃ NGUỒN
 
+> **Ghi chú đối chiếu:** Số liệu gốc ghi nhận ở mốc `PG18` (`a2a4afb`). Kết quả tái xác minh mới nhất trên Docker `postgres:16` (`4997a15`): `pytest --pg` `1.225/1.225` (sau tinh gọn test, `C0 = 94.69%`, `backup_service 95%`), IPC `01/01b/02/04 PASS`, Locust `1.709 reqs / 0 lỗi / p95 = 290ms`, Playwright E2E `5/5 PASS` (`71.87s`). Phán quyết UAT chính thức xem tại `docs/tests/ACCEPTANCE_TEST.md`.
+
 ## Phiên bản hiện tại
 `v1.0`
 
@@ -9,16 +11,16 @@
 
 ### 1. Thông tin chung & Mục tiêu Kiểm thử Hộp trắng
 
-- **Người thực hiện (QA độc lập):** Nguyễn Việt Tùng (`TV2` — QA Verification)
+- **Người thực hiện (QA độc lập):** QA Agent
 - **Ngày lập:** `2026-12-18`
-- **Môi trường đo kiểm chuẩn:** Python `3.13.12`, FastAPI Backend (`backend/app`, `78` tệp, `9.292` câu lệnh, `2.646` nhánh thực thi), CSDL **PostgreSQL 18** (`bluemoon_test_run` nạp trực tiếp từ [01_schema.sql](../../database/01_schema.sql) gồm `33` bảng, `5` views, `17` triggers, `13` functions).
+- **Môi trường đo kiểm chuẩn:** Python `3.13.12`, FastAPI Backend (`backend/app`, `78` tệp, `9.292` câu lệnh, `2.646` nhánh thực thi), CSDL **PostgreSQL 18** (`bluemoon_test_run` nạp trực tiếp từ [01_schema.sql](../../../database/01_schema.sql) gồm `33` bảng, `5` views, `17` triggers, `13` functions).
 - **Công cụ kiểm thử hộp trắng:**
   - `radon cc` (`6.0.1`) — đo độ phức tạp chu trình McCabe mở rộng ($V(G)$) trên toàn bộ `484` hàm/phương thức.
   - `pytest-cov` (`7.1.0`) / `coverage.py` (`--cov=app --cov-branch`) — đo chính xác độ phủ câu lệnh ($C_0$) và độ phủ nhánh ($C_1$).
   - `Hypothesis` (`6.176.1`) — kiểm thử tính chất bất biến (Property-based Testing) với `3.140` mẫu sinh ngẫu nhiên mỗi lượt chạy.
 - **Bộ kiểm thử hộp trắng & bất biến được bổ sung:**
-  - [test_unit_whitebox_branches.py](../../backend/tests/test_unit_whitebox_branches.py): `25` bài kiểm thử đơn vị phủ nhánh và đường đi cơ sở (CFG Basis Path) cho `11` module có lỗ hổng phủ nhánh hoặc $V(G)$ cao.
-  - [test_property_financial_invariants.py](../../backend/tests/test_property_financial_invariants.py): `17` bài kiểm thử tính chất bất biến (`@given`) cho `5` nhóm bất biến tài chính & nghiệp vụ cốt lõi.
+  - [test_unit_whitebox_branches.py](../../../backend/tests/test_unit_whitebox_branches.py): `25` bài kiểm thử đơn vị phủ nhánh và đường đi cơ sở (CFG Basis Path) cho `11` module có lỗ hổng phủ nhánh hoặc $V(G)$ cao.
+  - [test_property_financial_invariants.py](../../../backend/tests/test_property_financial_invariants.py): `17` bài kiểm thử tính chất bất biến (`@given`) cho `5` nhóm bất biến tài chính & nghiệp vụ cốt lõi.
 
 #### Tóm tắt kết quả đạt được (PostgreSQL 18)
 
@@ -50,22 +52,22 @@
 
 | STT | Hàm / Phương thức | Tệp nguồn (dòng) | $V(G)$ (Hạng) | Nghiệp vụ / US | Biện pháp kiểm thử hộp trắng áp dụng |
 | :-: | :--- | :--- | :-: | :--- | :--- |
-| `1` | `_parse_and_validate_excel` | [import_service.py](../../backend/app/services/import_service.py#L65-L421) | `108` (`F`) | Import Excel cư dân (`US-04`) | Bổ sung phủ nhánh lỗi từng cột, dòng trắng, trùng căn/hộ (`C1: 75.0% → 95.0%`) |
-| `2` | `_validate_and_normalize_proposed_data` | [portal.py](../../backend/app/routers/portal.py#L228-L534) | `95` (`F`) | Portal đề nghị sửa hồ sơ (`US-34`) | Kiểm tra hợp đồng schema + lên kế hoạch Bảng quyết định Hộp đen |
-| `3` | `build_revenue_report` | [revenue_report.py](../../backend/app/services/revenue_report.py#L219-L566) | `87` (`F`) | Báo cáo doanh thu 3 dòng tiền (`US-24..26`) | Bổ sung phủ nhánh đủ 4 chế độ `group_by`, lọc kỳ/ngày, xuất XLSX/PDF (`C1: 53.0% → 92.5%`) |
-| `4` | `generate_invoices` | [billing.py](../../backend/app/routers/billing.py#L220-L608) | `58` (`F`) | Lập kỳ thu & tính phí (`US-17, 37`) | Chứng minh bất biến miễn giảm, khấu trừ credit FIFO bằng `Hypothesis` |
-| `5` | `create_payment` | [cashier.py](../../backend/app/routers/cashier.py#L576-L888) | `49` (`F`) | Quầy thu & gạch nợ FIFO (`US-19`) | Chứng minh bảo toàn công nợ FIFO bằng `Hypothesis` trên PG18 |
-| `6` | `global_search` | [search.py](../../backend/app/routers/search.py#L65-L295) | `47` (`F`) | Tìm kiếm toàn hệ thống (`US-23`) | Bất biến chuẩn hóa tiếng Việt (`normalize_vietnamese_text`) |
-| `7` | `create_utility_payment` | [utilities.py](../../backend/app/routers/utilities.py#L905-L1102) | `40` (`E`) | Thu hộ tiện ích (`US-39`) | Bổ sung phủ nhánh lỗi 400/404/409, idempotency replay & hủy (`C1: 68.2% → 90.3%`) |
-| `8` | `build_debt_report` | [debt_report.py](../../backend/app/services/debt_report.py#L70-L191) | `35` (`E`) | Báo cáo công nợ quá hạn (`US-21`) | Bất biến `resolve_invoice_status_and_overdue` (`200` mẫu) |
-| `9` | `approve_change_request` | [portal.py](../../backend/app/routers/portal.py#L1511-L1743) | `32` (`E`) | Duyệt đề nghị sửa đổi (`US-34`) | Kiểm tra trạng thái & hợp đồng Schema |
-| `10` | `update_fee_type` | [fee_types.py](../../backend/app/routers/fee_types.py#L246-L377) | `30` (`D`) | Cập nhật danh mục phí (`US-13`) | Phủ ở bộ Hộp đen Bảng quyết định & BVA |
-| `11` | `build_residency_report` | [residency_report.py](../../backend/app/services/residency_report.py#L104-L223) | `30` (`D`) | Báo cáo cư trú công an (`US-11`) | Phủ ở bộ Hộp đen & xuất Excel đối chiếu |
-| `12` | `update_resident` | [residents.py](../../backend/app/routers/residents.py#L348-L455) | `29` (`D`) | Cập nhật nhân khẩu (`US-06`) | Kiểm thử CFG hàm lõi `validate_d08_cccd` (`100%` $C_0, C_1$) |
-| `13` | `_build_invoice_notice_story` | [receipt_pdf.py](../../backend/app/services/receipt_pdf.py#L668-L819) | `28` (`D`) | Tạo PDF giấy báo phí (`US-47`) | Đã có bộ kiểm thử đơn vị PDF (`test_unit_receipt_pdf.py`) |
-| `14` | `render_payment_receipt_pdf` | [receipt_pdf.py](../../backend/app/services/receipt_pdf.py#L193-L600) | `27` (`D`) | In biên lai PDF (`US-20`) | Đã có bộ kiểm thử đơn vị PDF & watermark `BẢN SAO` |
-| `15` | `build_tabular_pdf` | [report_export.py](../../backend/app/services/report_export.py#L167-L313) | `27` (`D`) | Xuất PDF báo cáo (`US-26, 42`) | Phủ thêm qua nhánh xuất PDF doanh thu & quyết toán (`94%` cover) |
-| `16` | `execute_pg_restore_job` | [backup_service.py](../../backend/app/services/backup_service.py#L326-L493) | `25` (`D`) | Phục hồi CSDL an toàn PA B (`US-45`) | **Hàm CFG trọng điểm — phủ `100%` (`90/90` dòng, `24/24` nhánh)** |
+| `1` | `_parse_and_validate_excel` | [import_service.py](../../../backend/app/services/import_service.py#L65-L421) | `108` (`F`) | Import Excel cư dân (`US-04`) | Bổ sung phủ nhánh lỗi từng cột, dòng trắng, trùng căn/hộ (`C1: 75.0% → 95.0%`) |
+| `2` | `_validate_and_normalize_proposed_data` | [portal.py](../../../backend/app/routers/portal.py#L228-L534) | `95` (`F`) | Portal đề nghị sửa hồ sơ (`US-34`) | Kiểm tra hợp đồng schema + lên kế hoạch Bảng quyết định Hộp đen |
+| `3` | `build_revenue_report` | [revenue_report.py](../../../backend/app/services/revenue_report.py#L219-L566) | `87` (`F`) | Báo cáo doanh thu 3 dòng tiền (`US-24..26`) | Bổ sung phủ nhánh đủ 4 chế độ `group_by`, lọc kỳ/ngày, xuất XLSX/PDF (`C1: 53.0% → 92.5%`) |
+| `4` | `generate_invoices` | [billing.py](../../../backend/app/routers/billing.py#L220-L608) | `58` (`F`) | Lập kỳ thu & tính phí (`US-17, 37`) | Chứng minh bất biến miễn giảm, khấu trừ credit FIFO bằng `Hypothesis` |
+| `5` | `create_payment` | [cashier.py](../../../backend/app/routers/cashier.py#L576-L888) | `49` (`F`) | Quầy thu & gạch nợ FIFO (`US-19`) | Chứng minh bảo toàn công nợ FIFO bằng `Hypothesis` trên PG18 |
+| `6` | `global_search` | [search.py](../../../backend/app/routers/search.py#L65-L295) | `47` (`F`) | Tìm kiếm toàn hệ thống (`US-23`) | Bất biến chuẩn hóa tiếng Việt (`normalize_vietnamese_text`) |
+| `7` | `create_utility_payment` | [utilities.py](../../../backend/app/routers/utilities.py#L905-L1102) | `40` (`E`) | Thu hộ tiện ích (`US-39`) | Bổ sung phủ nhánh lỗi 400/404/409, idempotency replay & hủy (`C1: 68.2% → 90.3%`) |
+| `8` | `build_debt_report` | [debt_report.py](../../../backend/app/services/debt_report.py#L70-L191) | `35` (`E`) | Báo cáo công nợ quá hạn (`US-21`) | Bất biến `resolve_invoice_status_and_overdue` (`200` mẫu) |
+| `9` | `approve_change_request` | [portal.py](../../../backend/app/routers/portal.py#L1511-L1743) | `32` (`E`) | Duyệt đề nghị sửa đổi (`US-34`) | Kiểm tra trạng thái & hợp đồng Schema |
+| `10` | `update_fee_type` | [fee_types.py](../../../backend/app/routers/fee_types.py#L246-L377) | `30` (`D`) | Cập nhật danh mục phí (`US-13`) | Phủ ở bộ Hộp đen Bảng quyết định & BVA |
+| `11` | `build_residency_report` | [residency_report.py](../../../backend/app/services/residency_report.py#L104-L223) | `30` (`D`) | Báo cáo cư trú công an (`US-11`) | Phủ ở bộ Hộp đen & xuất Excel đối chiếu |
+| `12` | `update_resident` | [residents.py](../../../backend/app/routers/residents.py#L348-L455) | `29` (`D`) | Cập nhật nhân khẩu (`US-06`) | Kiểm thử CFG hàm lõi `validate_d08_cccd` (`100%` $C_0, C_1$) |
+| `13` | `_build_invoice_notice_story` | [receipt_pdf.py](../../../backend/app/services/receipt_pdf.py#L668-L819) | `28` (`D`) | Tạo PDF giấy báo phí (`US-47`) | Đã có bộ kiểm thử đơn vị PDF (`test_unit_receipt_pdf.py`) |
+| `14` | `render_payment_receipt_pdf` | [receipt_pdf.py](../../../backend/app/services/receipt_pdf.py#L193-L600) | `27` (`D`) | In biên lai PDF (`US-20`) | Đã có bộ kiểm thử đơn vị PDF & watermark `BẢN SAO` |
+| `15` | `build_tabular_pdf` | [report_export.py](../../../backend/app/services/report_export.py#L167-L313) | `27` (`D`) | Xuất PDF báo cáo (`US-26, 42`) | Phủ thêm qua nhánh xuất PDF doanh thu & quyết toán (`94%` cover) |
+| `16` | `execute_pg_restore_job` | [backup_service.py](../../../backend/app/services/backup_service.py#L326-L493) | `25` (`D`) | Phục hồi CSDL an toàn PA B (`US-45`) | **Hàm CFG trọng điểm — phủ `100%` (`90/90` dòng, `24/24` nhánh)** |
 
 ---
 
@@ -79,7 +81,7 @@ trong đó $N$ là số đỉnh, $E$ là số cạnh, $P$ là số đỉnh quy�
 
 ---
 
-#### 3.1. CFG 1 — `compute_tiered_utility_charge` ([utility_service.py](../../backend/app/services/utility_service.py#L16-L83))
+#### 3.1. CFG 1 — `compute_tiered_utility_charge` ([utility_service.py](../../../backend/app/services/utility_service.py#L16-L83))
 
 - **Nghiệp vụ:** Tính tiền điện/nước theo biểu giá bậc thang lũy tiến (`US-38`, `AC-38.3`, `D-15`), hỗ trợ cả ngưỡng liên tiếp (`0..50, 50..100`) và ngưỡng rời rạc (`0..50, 51..100`), bảo đảm `tier_breakdown` không bao giờ rỗng.
 - **Thông số đồ thị:** $N = 18$, $E = 24$, $P = 7$ đỉnh quyết định (`D1..D7`).
@@ -128,7 +130,7 @@ flowchart TD
 
 ---
 
-#### 3.2. CFG 2 — `validate_d08_cccd` ([validators.py](../../backend/app/services/validators.py#L64-L116))
+#### 3.2. CFG 2 — `validate_d08_cccd` ([validators.py](../../../backend/app/services/validators.py#L64-L116))
 
 - **Nghiệp vụ:** Thực thi quy tắc `D-08` (`AC-05.3`, `AC-08.1`): chặn ngày sinh tương lai, bắt buộc CCCD `9–12` chữ số với công dân từ đủ `14` tuổi trở lên, và cho phép trẻ `< 14` tuổi vắng CCCD khi có lý do hợp lệ (`no_cccd_reason`).
 - **Thông số đồ thị:** $N = 16$, $E = 21$, $P = 6$ đỉnh quyết định (`D1..D6`).
@@ -173,7 +175,7 @@ flowchart TD
 
 ---
 
-#### 3.3. CFG 3 — `compute_period_collection_stats` ([revenue_report.py](../../backend/app/services/revenue_report.py#L57-L134))
+#### 3.3. CFG 3 — `compute_period_collection_stats` ([revenue_report.py](../../../backend/app/services/revenue_report.py#L57-L134))
 
 - **Nghiệp vụ:** Tổng hợp phải thu (`receivable`), thực thu (`collected`), công nợ (`total_debt`), phân loại 3 nhóm hộ (`paid / partial / unpaid`) và tỷ lệ hoàn thành kỳ thu (`collection_rate_pct`, `AC-17.1`, `US-25`).
 - **Thông số đồ thị:** $N = 21$, $E = 28$, $P = 8$ đỉnh quyết định (`D1..D8`).
@@ -230,7 +232,7 @@ flowchart TD
 
 ---
 
-#### 3.4. CFG 4 — `execute_pg_restore_job` ([backup_service.py](../../backend/app/services/backup_service.py#L326-L493))
+#### 3.4. CFG 4 — `execute_pg_restore_job` ([backup_service.py](../../../backend/app/services/backup_service.py#L326-L493))
 
 - **Nghiệp vụ:** Thực thi phục hồi bán tự động an toàn Phương án B (`US-45`, `AC-45.3`): kiểm định mã băm `.sha256`, kiểm tra mục lục `pg_restore --list`, tạo CSDL đích tách biệt (`createdb --template=template0`, tuyệt đối không ghi đè CSDL đang chạy), phục hồi `--single-transaction`, đồng bộ `sync_document_counters` chống trùng số biên lai, và ghi `AuditLog`.
 - **Thông số đồ thị:** $N = 28$, $E = 40$, $P = 13$ đỉnh quyết định cấu trúc (`D1..D13`).
@@ -303,7 +305,7 @@ flowchart TD
 
 ### 4. Kết quả Kiểm thử Tính chất Bất biến (`Hypothesis` — Property-based Testing)
 
-Bộ [test_property_financial_invariants.py](../../backend/tests/test_property_financial_invariants.py) thực thi **`17` bài kiểm thử tính chất (`@given`)** sinh tự động **`3.140` bộ dữ liệu đầu vào ngẫu nhiên** trên cả **SQLite** (`2.56s`) và **PostgreSQL 18** (`9.04s`, dùng `SAVEPOINT` lồng nhau để kiểm định trực tiếp trên trigger & ràng buộc `CHECK`/`UNIQUE` thực tế).
+Bộ [test_property_financial_invariants.py](../../../backend/tests/test_property_financial_invariants.py) thực thi **`17` bài kiểm thử tính chất (`@given`)** sinh tự động **`3.140` bộ dữ liệu đầu vào ngẫu nhiên** trên cả **SQLite** (`2.56s`) và **PostgreSQL 18** (`9.04s`, dùng `SAVEPOINT` lồng nhau để kiểm định trực tiếp trên trigger & ràng buộc `CHECK`/`UNIQUE` thực tế).
 
 | Nhóm bất biến | Hàm / Schema kiểm chứng | Số bài `@given` | Mẫu sinh / lượt | Phản ví dụ (Counterexample) | Các bất biến toán học & nghiệp vụ đã chứng minh |
 | :--- | :--- | :-: | :-: | :-: | :--- |
@@ -332,19 +334,19 @@ Số liệu đo bằng `pytest-cov` (`--cov=app --cov-branch`) và hợp nhất 
 
 | STT | Module (`backend/app/...`) | $C_0$ Trước → Sau ($\Delta$) | $C_1$ Trước → Sau ($\Delta$) | Nhánh chưa phủ còn lại |
 | :-: | :--- | :---: | :---: | :---: |
-| `1` | [services/backup_service.py](../../backend/app/services/backup_service.py) | `31.6%` → **`97.5%`** (`+65.8 pp`) | `13.2%` → **`86.8%`** (`+73.5 pp`) | `9 / 68` |
-| `2` | [routers/system.py](../../backend/app/routers/system.py) | `69.6%` → **`100.0%`** (`+30.4 pp`) | `33.3%` → **`87.5%`** (`+54.2 pp`) | `3 / 24` |
-| `3` | [services/revenue_report.py](../../backend/app/services/revenue_report.py) | `71.7%` → **`98.9%`** (`+27.2 pp`) | `53.0%` → **`92.5%`** (`+39.6 pp`) | `10 / 134` |
-| `4` | [routers/utilities.py](../../backend/app/routers/utilities.py) | `83.5%` → **`93.1%`** (`+9.6 pp`) | `68.2%` → **`90.3%`** (`+22.1 pp`) | `15 / 154` |
-| `5` | [services/import_service.py](../../backend/app/services/import_service.py) | `86.6%` → **`98.7%`** (`+12.1 pp`) | `75.0%` → **`95.0%`** (`+20.0 pp`) | `8 / 160` |
-| `6` | [services/donation_settlement.py](../../backend/app/services/donation_settlement.py) | `88.7%` → **`100.0%`** (`+11.3 pp`) | `70.8%` → **`100.0%`** (`+29.2 pp`) | `0 / 24` |
-| `7` | [services/utility_service.py](../../backend/app/services/utility_service.py) | `93.8%` → **`100.0%`** (`+6.2 pp`) | `88.5%` → **`100.0%`** (`+11.5 pp`) | `0 / 26` |
-| `8` | [services/validators.py](../../backend/app/services/validators.py) | `97.0%` → **`100.0%`** (`+3.0 pp`) | `92.9%` → **`100.0%`** (`+7.1 pp`) | `0 / 28` |
-| `9` | [schemas/common.py](../../backend/app/schemas/common.py) | `75.0%` → **`100.0%`** (`+25.0 pp`) | `45.5%` → **`95.8%`** (`+50.4 pp`) | `1 / 24` |
-| `10` | [schemas/system.py](../../backend/app/schemas/system.py) | `79.7%` → **`100.0%`** (`+20.3 pp`) | `0.0%` → **`100.0%`** (`+100.0 pp`) | `0 / 8` |
-| `11` | [schemas/household.py](../../backend/app/schemas/household.py) | `86.3%` → **`97.3%`** (`+10.9 pp`) | `40.9%` → **`77.3%`** (`+36.4 pp`) | `10 / 44` |
-| `12` | [services/credit_allocation.py](../../backend/app/services/credit_allocation.py) *(hưởng lợi từ Hypothesis)* | `98.8%` → **`98.8%`** | `93.3%` → **`96.7%`** (`+3.3 pp`) | `1 / 30` |
-| `13` | [main.py](../../backend/app/main.py) *(sau sửa BUG-S4-03/04/05)* | `82.5%` → **`82.5%`** | `75.0%` → **`80.0%`** (`+5.0 pp`) | `2 / 10` |
+| `1` | [services/backup_service.py](../../../backend/app/services/backup_service.py) | `31.6%` → **`97.5%`** (`+65.8 pp`) | `13.2%` → **`86.8%`** (`+73.5 pp`) | `9 / 68` |
+| `2` | [routers/system.py](../../../backend/app/routers/system.py) | `69.6%` → **`100.0%`** (`+30.4 pp`) | `33.3%` → **`87.5%`** (`+54.2 pp`) | `3 / 24` |
+| `3` | [services/revenue_report.py](../../../backend/app/services/revenue_report.py) | `71.7%` → **`98.9%`** (`+27.2 pp`) | `53.0%` → **`92.5%`** (`+39.6 pp`) | `10 / 134` |
+| `4` | [routers/utilities.py](../../../backend/app/routers/utilities.py) | `83.5%` → **`93.1%`** (`+9.6 pp`) | `68.2%` → **`90.3%`** (`+22.1 pp`) | `15 / 154` |
+| `5` | [services/import_service.py](../../../backend/app/services/import_service.py) | `86.6%` → **`98.7%`** (`+12.1 pp`) | `75.0%` → **`95.0%`** (`+20.0 pp`) | `8 / 160` |
+| `6` | [services/donation_settlement.py](../../../backend/app/services/donation_settlement.py) | `88.7%` → **`100.0%`** (`+11.3 pp`) | `70.8%` → **`100.0%`** (`+29.2 pp`) | `0 / 24` |
+| `7` | [services/utility_service.py](../../../backend/app/services/utility_service.py) | `93.8%` → **`100.0%`** (`+6.2 pp`) | `88.5%` → **`100.0%`** (`+11.5 pp`) | `0 / 26` |
+| `8` | [services/validators.py](../../../backend/app/services/validators.py) | `97.0%` → **`100.0%`** (`+3.0 pp`) | `92.9%` → **`100.0%`** (`+7.1 pp`) | `0 / 28` |
+| `9` | [schemas/common.py](../../../backend/app/schemas/common.py) | `75.0%` → **`100.0%`** (`+25.0 pp`) | `45.5%` → **`95.8%`** (`+50.4 pp`) | `1 / 24` |
+| `10` | [schemas/system.py](../../../backend/app/schemas/system.py) | `79.7%` → **`100.0%`** (`+20.3 pp`) | `0.0%` → **`100.0%`** (`+100.0 pp`) | `0 / 8` |
+| `11` | [schemas/household.py](../../../backend/app/schemas/household.py) | `86.3%` → **`97.3%`** (`+10.9 pp`) | `40.9%` → **`77.3%`** (`+36.4 pp`) | `10 / 44` |
+| `12` | [services/credit_allocation.py](../../../backend/app/services/credit_allocation.py) *(hưởng lợi từ Hypothesis)* | `98.8%` → **`98.8%`** | `93.3%` → **`96.7%`** (`+3.3 pp`) | `1 / 30` |
+| `13` | [main.py](../../../backend/app/main.py) *(sau sửa BUG_BE_ALL_NUMERIC_OVERFLOW_500_03/04/05)* | `82.5%` → **`82.5%`** | `75.0%` → **`80.0%`** (`+5.0 pp`) | `2 / 10` |
 
 > **Ghi chú về các nhánh còn lại ngoài phạm vi Hộp trắng:** `439` nhánh chưa phủ còn lại tập trung chủ yếu vào các luồng nghiệp vụ mỏng về đặc tả hộp đen (phân vùng tương đương, biên, bảng quyết định trên `fee_types.py`, `households.py`, `portal.py`, `temporary_stays.py`, `donations.py`) và nhánh đồng thời/đa tiến trình — sẽ tiếp tục được khai thác ở giai đoạn **Kiểm thử Hộp đen** và **Kiểm thử Hệ thống (Product IPC)**.
 
@@ -354,4 +356,4 @@ Số liệu đo bằng `pytest-cov` (`--cov=app --cov-branch`) và hợp nhất 
 
 | Phiên bản | Ngày | Người thực hiện | Nội dung thay đổi |
 | :---: | :---: | :--- | :--- |
-| `v1.0` | `2026-12-18` | Nguyễn Việt Tùng (`TV2` — QA) | Ban hành báo cáo Kiểm thử Hộp trắng, phân tích `radon cc` (`484` hàm), `4` đồ thị CFG kèm bảng đường đi cơ sở Basis Path, kết quả `17` bất biến `Hypothesis` (`3.140` mẫu) và bảng so sánh độ phủ $C_0/C_1$ Trước → Sau trên PostgreSQL 18. |
+| `v1.0` | `2026-12-18` | QA Agent | Ban hành báo cáo Kiểm thử Hộp trắng, phân tích `radon cc` (`484` hàm), `4` đồ thị CFG kèm bảng đường đi cơ sở Basis Path, kết quả `17` bất biến `Hypothesis` (`3.140` mẫu) và bảng so sánh độ phủ $C_0/C_1$ Trước → Sau trên PostgreSQL 18. |

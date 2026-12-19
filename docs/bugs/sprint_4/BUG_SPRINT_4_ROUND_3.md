@@ -14,7 +14,7 @@ Frontend Developer
 - **Phân loại:** Khoảng trống kiểm thử (`P1`).
 - **Nguồn gốc:** Toàn bộ `frontend/` ([package.json](../../../frontend/package.json), `frontend/src/`).
 - **Trạng thái:** **`Open`**.
-- **Mô tả:** Frontend chưa có framework hoặc bài kiểm thử unit/component nào (`0` tệp `*.test.*` / `*.spec.*`, không có `vitest`/`jest`/`@testing-library/*`, không có script `"test"` trong `package.json`). Hiện tại chỉ có `5` kịch bản Playwright E2E smoke. Chi tiết yêu cầu triển khai xem [FRONTEND_UNIT_TEST_BRIEF.md](../../tests/FRONTEND_UNIT_TEST_BRIEF.md).
+- **Mô tả:** Frontend chưa có framework hoặc bài kiểm thử unit/component nào (`0` tệp `*.test.*` / `*.spec.*`, không có `vitest`/`jest`/`@testing-library/*`, không có script `"test"` trong `package.json`). Hiện tại chỉ có `5` kịch bản Playwright E2E smoke. Chi tiết yêu cầu triển khai xem [FRONTEND_UNIT_TEST_BRIEF.md](../../tasks/FRONTEND_UNIT_TEST_BRIEF.md).
 
 #### Cách tái hiện
 1. Kiểm tra `scripts` và `devDependencies` trong `frontend/package.json`.

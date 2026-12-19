@@ -13,31 +13,41 @@ Tài liệu này giúp 5 thành viên hiểu thống nhất về cấu trúc k�
                      │
                      ▼ (HTTPS / RESTful JSON API)
 ┌─────────────────────────────────────────────────────────────┐
-│                   FRONTEND (SPA / Web UI)                   │
-│  [Auth UI] [Household UI] [Billing UI] [Cashier] [Portal]   │
+│                   FRONTEND (React 19 SPA)                   │
+│  [Vite 8 Dev/Proxy] -> [Router/RoleRoute] -> [ApiClient]    │
 └─────────────────────────────────────────────────────────────┘
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                BACKEND APPLICATION SERVER                   │
+│                BACKEND (FastAPI / Modular Monolith)         │
 │  ┌───────────────────────────────────────────────────────┐  │
-│  │ Middleware: JWT Auth -> RBAC Guard -> Audit Logger    │  │
+│  │ CORS -> JWT Auth -> RBAC Guard -> Exception Handlers  │  │
 │  └───────────────────────────────────────────────────────┘  │
 │  ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌─────────────┐  │
-│  │ Module 1  │ │ Module 2  │ │ Module 3  │ │  Module 4   │  │
-│  │ Auth/User │ │ Household │ │  Billing  │ │Report/Portal│  │
+│  │  Routers  │ │  Schemas  │ │  Services │ │ ORM Models  │  │
+│  │ (21 mods) │ │(Pydantic) │ │ (PDF/XLS) │ │  (33 bảng)  │  │
 │  └───────────┘ └───────────┘ └───────────┘ └─────────────┘  │
 └─────────────────────────────────────────────────────────────┘
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
-│        RELATIONAL DATABASE (ACID Transactions)              │
-│     + Cronjob Sao lưu tự động 02:00 sáng (NFR-002)          │
+│        POSTGRESQL 15+ (ACID, AuditLog bất biến, Triggers)   │
+│     + Sao lưu/Phục hồi bán tự động (pg_dump / pg_restore)   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
+### 1.1. Stack công nghệ (Tech Stack)
+
+| Tầng | Công nghệ & phiên bản | Vai trò |
+| :--- | :--- | :--- |
+| **Frontend** | React `19.3.1`, TypeScript `~7.0.2`, Vite `8.3.6`, Tailwind CSS `4.3.5`, React Router `7.18.5`, `lucide-react` `1.73.0`, `oxlint` `1.90.0` | SPA đa vai trò, định tuyến client, proxy `/api` → `:8000`, lint tĩnh |
+| **Backend** | Python `3.14.2`, FastAPI `0.162.0`, Uvicorn `0.54.0`, SQLAlchemy `2.1.6`, Pydantic `2.14.2`, `psycopg` `3.3.7` | REST API `/api/v1`, validation, ORM & transaction ACID |
+| **Bảo mật & Xuất file** | PyJWT `2.15.1`, `bcrypt` `5.0.0`, ReportLab `5.1.3`, `openpyxl` `3.1.5` | JWT Bearer, băm mật khẩu, xuất PDF & Excel |
+| **Cơ sở dữ liệu & Hạ tầng** | PostgreSQL `15+` (Docker baseline `postgres:16`), `pg_trgm`, `btree_gist`, `pg_dump`/`pg_restore`, Docker Compose | Lưu trữ quan hệ 33 bảng, chỉ mục trigram/exclusion, sao lưu/phục hồi |
+| **Kiểm thử & QA** (`backend/requirements-qa.txt`) | `pytest` `9.2.0`, `pytest-cov` `7.1.0`, `radon` `6.0.1`, `hypothesis` `6.176.1`, `schemathesis` `4.36.2`, `locust` `2.48.0`, `playwright` `1.66.0` | Unit/CFG/coverage, property-based, contract schema, load test & E2E trình duyệt |
+
 > **TÀI LIỆU HỢP ĐỒNG API CHUẨN (SSOT):**  
-> - File đặc tả máy đọc (OpenAPI 3.0.3): `docs/openapi.yaml` (6.034 dòng, TV5 quản lý).  
+> - File đặc tả máy đọc (OpenAPI 3.0.3): `docs/openapi.yaml` (`9.210` dòng, `104` paths / `133` operations).  
 
 ---
 

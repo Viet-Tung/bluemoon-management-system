@@ -1,5 +1,7 @@
 # Yêu cầu triển khai Unit & Component Test cho Frontend (`frontend/`)
 
+> **Lưu tạm thời (giao việc FE):** tài liệu trung chuyển gửi thành viên Frontend triển khai; có thể gỡ bỏ sau khi PR `feat/frontend-unit-tests` hoàn tất.
+
 - **Phạm vi:** `frontend/**` (người thực hiện: Frontend Developers).
 - **Mục tiêu:** Bổ sung tầng unit & component test cho Frontend (hiện tại `0` file `*.test.*` / `*.spec.*`, chỉ mới có `5` bài Playwright E2E smoke).
 - **Liên kết lỗi liên quan:** [BUG_SPRINT_4_ROUND_3.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_3.md) (`BUG_FE_ALL_MISSING_UNIT_COMPONENT_TESTS_01`).
