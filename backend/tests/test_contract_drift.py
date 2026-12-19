@@ -136,7 +136,7 @@ def _extract_app_operations() -> Set[Tuple[str, str]]:
     schema = app.openapi()
     ops: Set[Tuple[str, str]] = set()
     for path, methods in schema.get("paths", {}).items():
-        if not path.startswith("/api/v1/") or path.startswith("/api/v1/test/") or path == "/api/v1/health":
+        if not path.startswith("/api/v1/") or path.startswith("/api/v1/test/"):
             continue
         rel_path = _normalize_path(path.removeprefix("/api/v1"))
         for method in methods:
@@ -156,7 +156,7 @@ def _extract_app_roles() -> Dict[Tuple[str, str], Tuple[str, ...]]:
                 _collect(rt.original_router.routes, prefix + ctx_prefix)
             elif hasattr(rt, "dependant"):
                 full_p = (prefix + rt.path).rstrip("/")
-                if not full_p.startswith("/api/v1/") or full_p.startswith("/api/v1/test/") or full_p == "/api/v1/health":
+                if not full_p.startswith("/api/v1/") or full_p.startswith("/api/v1/test/"):
                     continue
                 norm_p = _normalize_path(full_p.removeprefix("/api/v1"))
                 roles: Set[str] = set()
@@ -179,11 +179,11 @@ def _extract_app_roles() -> Dict[Tuple[str, str], Tuple[str, ...]]:
 
 
 def test_openapi_parser_coverage_sanity() -> None:
-    """Đảm bảo parser đọc đủ 132 operations từ cả FastAPI và docs/openapi.yaml."""
+    """Đảm bảo parser đọc đủ 133 operations (bao gồm /health) từ cả FastAPI và docs/openapi.yaml."""
     app_ops = _extract_app_operations()
     spec_ops = _extract_spec_operations()
-    assert len(app_ops) == 132, f"Số operation FastAPI bất thường: {len(app_ops)}"
-    assert len(spec_ops) == 132, f"Số operation OpenAPI bất thường: {len(spec_ops)}"
+    assert len(app_ops) == 133, f"Số operation FastAPI bất thường: {len(app_ops)}"
+    assert len(spec_ops) == 133, f"Số operation OpenAPI bất thường: {len(spec_ops)}"
 
 
 def test_bidirectional_route_parity_with_openapi_spec() -> None:
@@ -197,13 +197,13 @@ def test_bidirectional_route_parity_with_openapi_spec() -> None:
 
 
 def test_operation_ids_and_parameters_match_openapi_spec() -> None:
-    """Kiểm tra operationId và query/header parameters trên toàn bộ 132 operations khớp docs/openapi.yaml."""
+    """Kiểm tra operationId và query/header parameters trên toàn bộ 133 operations khớp docs/openapi.yaml."""
     spec_meta = _extract_spec_metadata()
     schema = app.openapi()
 
     app_ops_info: Dict[Tuple[str, str], Tuple[Optional[str], Set[str], Set[str]]] = {}
     for p, methods in schema.get("paths", {}).items():
-        if not p.startswith("/api/v1/") or p.startswith("/api/v1/test/") or p == "/api/v1/health":
+        if not p.startswith("/api/v1/") or p.startswith("/api/v1/test/"):
             continue
         np = _normalize_path(p.removeprefix("/api/v1"))
         for m, details in methods.items():
@@ -242,7 +242,7 @@ def test_rbac_roles_match_openapi_x_roles() -> None:
 
 
 def test_backend_design_docs_match_existing_app_modules() -> None:
-    """Chốt chặn 03A: đảm bảo phần Thân của 14 tài liệu Thiết kế BE không tham chiếu module .py không tồn tại."""
+    """Chốt chặn 03A: đảm bảo phần Thân của 18 tài liệu Thiết kế BE không tham chiếu module .py không tồn tại."""
     app_root = REPO_ROOT / "backend" / "app"
     existing_rel = {p.relative_to(app_root).as_posix() for p in app_root.rglob("*.py")}
     existing_names = {p.name for p in app_root.rglob("*.py")}

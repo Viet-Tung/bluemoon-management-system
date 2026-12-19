@@ -1497,7 +1497,7 @@ def list_change_requests(
 # US-34: PUT /change-requests/{id}/approve — Duyệt đề nghị chỉnh sửa
 # =====================================================================
 @router.put(
-    "/change-requests/{request_id:int}/approve",
+    "/change-requests/{id:int}/approve",
     response_model=ChangeRequestSchema,
     status_code=status.HTTP_200_OK,
     tags=["Change requests"],
@@ -1509,11 +1509,12 @@ def list_change_requests(
     operation_id="approveChangeRequest",
 )
 def approve_change_request(
-    request_id: int,
+    id: int,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> ChangeRequestSchema:
+    request_id = id
     change_req = db.scalar(
         select(ProfileChangeRequest)
         .where(ProfileChangeRequest.id == request_id)
@@ -1747,7 +1748,7 @@ def approve_change_request(
 # US-34: PUT /change-requests/{id}/reject — Từ chối đề nghị chỉnh sửa
 # =====================================================================
 @router.put(
-    "/change-requests/{request_id:int}/reject",
+    "/change-requests/{id:int}/reject",
     response_model=ChangeRequestSchema,
     status_code=status.HTTP_200_OK,
     tags=["Change requests"],
@@ -1756,12 +1757,13 @@ def approve_change_request(
     operation_id="rejectChangeRequest",
 )
 def reject_change_request(
-    request_id: int,
+    id: int,
     req: ChangeRequestReject,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> ChangeRequestSchema:
+    request_id = id
     change_req = db.scalar(
         select(ProfileChangeRequest)
         .where(ProfileChangeRequest.id == request_id)

@@ -85,7 +85,7 @@ def _create_audit_log(
 # US-06: GET /households/{id}/residents — Danh sách nhân khẩu trong hộ
 # =====================================================================
 @router.get(
-    "/households/{household_id:int}/residents",
+    "/households/{id:int}/residents",
     response_model=ResidentPage,
     status_code=status.HTTP_200_OK,
     summary="Danh sách nhân khẩu trong hộ",
@@ -93,7 +93,7 @@ def _create_audit_log(
     operation_id="listResidents",
 )
 def list_household_residents(
-    household_id: int,
+    id: int,
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
     page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
     residence_status: Optional[str] = Query(default=None, description="Lọc theo trạng thái cư trú"),
@@ -101,6 +101,7 @@ def list_household_residents(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentPage:
+    household_id = id
     # 1. Kiểm tra hộ gia đình tồn tại
     household = db.scalar(select(Household).where(Household.id == household_id))
     if not household:
@@ -143,7 +144,7 @@ def list_household_residents(
 # US-05: POST /households/{id}/residents — Thêm nhân khẩu mới
 # =====================================================================
 @router.post(
-    "/households/{household_id:int}/residents",
+    "/households/{id:int}/residents",
     response_model=ResidentResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Thêm nhân khẩu mới",
@@ -151,12 +152,13 @@ def list_household_residents(
     operation_id="createResident",
 )
 def create_resident(
-    household_id: int,
+    id: int,
     req: ResidentCreate,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
+    household_id = id
     # 1. Kiểm tra hộ gia đình tồn tại và đang ACTIVE
     household = db.scalar(select(Household).where(Household.id == household_id))
     if not household:
@@ -306,7 +308,7 @@ def create_resident(
 # US-06: GET /residents/{id} — Chi tiết nhân khẩu
 # =====================================================================
 @router.get(
-    "/residents/{resident_id:int}",
+    "/residents/{id:int}",
     response_model=ResidentResponse,
     status_code=status.HTTP_200_OK,
     summary="Chi tiết nhân khẩu",
@@ -314,10 +316,11 @@ def create_resident(
     operation_id="getResident",
 )
 def get_resident(
-    resident_id: int,
+    id: int,
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
+    resident_id = id
     resident = db.scalar(
         select(Resident).where(
             Resident.id == resident_id,
@@ -338,7 +341,7 @@ def get_resident(
 # US-06: PATCH /residents/{id} — Cập nhật nhân khẩu
 # =====================================================================
 @router.patch(
-    "/residents/{resident_id:int}",
+    "/residents/{id:int}",
     response_model=ResidentResponse,
     status_code=status.HTTP_200_OK,
     summary="Cập nhật nhân khẩu",
@@ -346,12 +349,13 @@ def get_resident(
     operation_id="updateResident",
 )
 def update_resident(
-    resident_id: int,
+    id: int,
     req: ResidentUpdate,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> ResidentResponse:
+    resident_id = id
     resident = db.scalar(
         select(Resident).where(
             Resident.id == resident_id,
@@ -459,19 +463,20 @@ def update_resident(
 # US-06: DELETE /residents/{id} — Xóa logic nhân khẩu
 # =====================================================================
 @router.delete(
-    "/residents/{resident_id:int}",
+    "/residents/{id:int}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Xóa logic nhân khẩu",
     description="Xóa mềm nhân khẩu khỏi hệ thống (US-06, AC-06.1). Chặn xóa nếu là chủ hộ của hộ đang hoạt động. Phân quyền: BQT.",
     operation_id="deleteResident",
 )
 def delete_resident(
-    resident_id: int,
+    id: int,
     request: Request,
     reason: Optional[str] = Query(default=None, description="Lý do xóa (lưu vào delete_reason)"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ):
+    resident_id = id
     if reason is not None and not reason.strip():
         raise AppAPIException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -537,7 +542,7 @@ def delete_resident(
 # US-11: GET /residents/{id}/events — Lịch sử biến động nhân khẩu
 # =====================================================================
 @router.get(
-    "/residents/{resident_id:int}/events",
+    "/residents/{id:int}/events",
     response_model=ResidencyEventPage,
     status_code=status.HTTP_200_OK,
     summary="Lịch sử biến động của nhân khẩu",
@@ -545,12 +550,13 @@ def delete_resident(
     operation_id="listResidencyEvents",
 )
 def list_residency_events(
-    resident_id: int,
+    id: int,
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
     page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("BQT")),
 ) -> ResidencyEventPage:
+    resident_id = id
     resident = db.scalar(
         select(Resident).where(
             Resident.id == resident_id,
@@ -597,7 +603,7 @@ _EVENT_TO_RESIDENCE_STATUS = {
 
 
 @router.post(
-    "/residents/{resident_id:int}/events",
+    "/residents/{id:int}/events",
     response_model=ResidencyEventSchema,
     status_code=status.HTTP_201_CREATED,
     summary="Ghi nhận biến động nhân khẩu (đến, đi, sinh, mất)",
@@ -608,12 +614,13 @@ _EVENT_TO_RESIDENCE_STATUS = {
     operation_id="createResidencyEvent",
 )
 def create_residency_event(
-    resident_id: int,
+    id: int,
     req: ResidencyEventCreate,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("BQT")),
 ) -> ResidencyEventSchema:
+    resident_id = id
     resident = db.scalar(
         select(Resident).where(
             Resident.id == resident_id,
@@ -763,7 +770,7 @@ def create_residency_event(
 # US-10: GET /households/{id}/events — Lịch sử biến động cư trú của cả hộ
 # =====================================================================
 @router.get(
-    "/households/{household_id:int}/events",
+    "/households/{id:int}/events",
     response_model=ResidencyEventPage,
     status_code=status.HTTP_200_OK,
     summary="Lịch sử biến động cư trú của cả hộ",
@@ -774,12 +781,13 @@ def create_residency_event(
     operation_id="listHouseholdResidencyEvents",
 )
 def list_household_residency_events(
-    household_id: int,
+    id: int,
     page: int = Query(default=1, ge=1, description="Số trang (bắt đầu từ 1)"),
     page_size: int = Query(default=20, ge=1, le=100, description="Số bản ghi mỗi trang (1-100)"),
     db: Session = Depends(get_db),
     _current_user: User = Depends(require_roles("BQT")),
 ) -> ResidencyEventPage:
+    household_id = id
     household = db.scalar(select(Household).where(Household.id == household_id))
     if not household:
         raise AppAPIException(

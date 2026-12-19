@@ -203,11 +203,20 @@ app.include_router(system_router, prefix=f"{settings.API_V1_STR}/system")
 # SPRINT 1 FOUNDATION & HEALTH ROUTES
 # =====================================================================
 
-@app.get(f"{settings.API_V1_STR}/health", tags=["System"])
-async def health_check() -> Dict[str, Any]:
+from pydantic import BaseModel
+
+
+class HealthResponse(BaseModel):
+    status: str
+    app: str
+    version: str
+
+
+@app.get(f"{settings.API_V1_STR}/health", tags=["System"], operation_id="healthCheck", response_model=HealthResponse)
+async def health_check() -> HealthResponse:
     """Health check endpoint for container orchestrators and baseline monitoring."""
-    return {
-        "status": "ok",
-        "app": settings.APP_NAME,
-        "version": "1.0.0"
-    }
+    return HealthResponse(
+        status="ok",
+        app=settings.APP_NAME,
+        version="1.0.0",
+    )

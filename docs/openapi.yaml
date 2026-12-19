@@ -26,11 +26,11 @@ info:
     | 400 | `VALIDATION_ERROR`, `WRONG_OLD_PASSWORD`, `SAME_AS_OLD_PASSWORD` | Dữ liệu sai định dạng, sai mật khẩu cũ, hoặc mật khẩu mới trùng mật khẩu cũ |
     | 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS` | Chưa đăng nhập / token hết hạn / sai thông tin đăng nhập |
     | 403 | `FORBIDDEN`, `PASSWORD_CHANGE_REQUIRED`, `ADMIN_LOCKED` | Trái vai trò, truy cập hộ khác (ghi audit `ACCESS_DENIED`), tài khoản bị Admin khóa (`AC-28.4`), hoặc bắt buộc đổi mật khẩu lần đầu |
-    | 404 | `NOT_FOUND` | Không tìm thấy bản ghi |
-    | 409 | `DUPLICATE_USERNAME`, `DUPLICATE_EMAIL`, `CANNOT_CHANGE_OWN_ROLE`, `CANNOT_LOCK_SELF`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_APARTMENT_CODE`, `APARTMENT_OCCUPIED`, `DUPLICATE_HOUSEHOLD_CODE`, `HEAD_ALREADY_EXISTS`, `DEBT_NOT_SETTLED`, `DEBT_CONFIRMATION_REQUIRED`, `HOUSEHOLD_HAS_NO_APARTMENT`, `INVALID_HEAD_CANDIDATE`, `HOUSEHOLD_INACTIVE`, `DUPLICATE_CCCD`, `CANNOT_DELETE_HEAD`, `INVALID_RESIDENT_STATUS`, `HEAD_CANNOT_LEAVE`, `STAY_PERIOD_OVERLAP`, `ABSENCE_PERIOD_OVERLAP`, `RESIDENT_NOT_PERMANENT`, `ALREADY_ENDED`, `REQUEST_ALREADY_PROCESSED`, `DUPLICATE_FEE_CODE`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`, `RATE_OVERLAP`, `EXEMPTION_OVERLAP`, `INVALID_EXEMPTION_STATUS`, `ALREADY_REVOKED`, `DUPLICATE_PROVIDER`, `ALREADY_RECONCILED`, `DUPLICATE_PLATE`, `DUPLICATE_PERIOD`, `PERIOD_HAS_PAYMENTS`, `PERIOD_CLOSED`, `PERIOD_NOT_GENERATED`, `DUPLICATE_READING`, `INVALID_FEE_TYPE_METHOD`, `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`, `UTILITY_BILL_ALREADY_PAID`, `TARIFF_NOT_CONFIGURED`, `IDEMPOTENCY_KEY_REUSED`, `ALLOCATION_EXCEEDS_DEBT`, `ALLOCATION_EXCEEDS_AMOUNT`, `OVERPAYMENT_CONFIRMATION_REQUIRED`, `CREDIT_ALREADY_APPLIED`, `ALREADY_CANCELLED`, `PAYMENT_CANCELLED`, `DONATION_CANCELLED`, `DUPLICATE_SETTLEMENT`, `DUPLICATE_CAMPAIGN_CODE`, `ALREADY_CLOSED`, `CAMPAIGN_CLOSED`, `BACKUP_NOT_SUCCEEDED`, `RESTORE_IN_PROGRESS` | Xung đột trạng thái hoặc ràng buộc nghiệp vụ |
+    | 404 | `NOT_FOUND`, `USER_NOT_FOUND`, `BILLING_PERIOD_NOT_FOUND`, `CAMPAIGN_NOT_FOUND` | Không tìm thấy bản ghi |
+    | 409 | `DUPLICATE_USERNAME`, `DUPLICATE_EMAIL`, `CANNOT_CHANGE_OWN_ROLE`, `CANNOT_LOCK_SELF`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_APARTMENT_CODE`, `APARTMENT_OCCUPIED`, `DUPLICATE_HOUSEHOLD_CODE`, `HEAD_ALREADY_EXISTS`, `DEBT_NOT_SETTLED`, `DEBT_CONFIRMATION_REQUIRED`, `HOUSEHOLD_HAS_NO_APARTMENT`, `INVALID_HEAD_CANDIDATE`, `HOUSEHOLD_INACTIVE`, `DUPLICATE_CCCD`, `CANNOT_DELETE_HEAD`, `INVALID_RESIDENT_STATUS`, `HEAD_CANNOT_LEAVE`, `STAY_PERIOD_OVERLAP`, `ABSENCE_PERIOD_OVERLAP`, `RESIDENT_NOT_PERMANENT`, `ALREADY_ENDED`, `REQUEST_ALREADY_PROCESSED`, `DUPLICATE_FEE_CODE`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`, `RATE_OVERLAP`, `EXEMPTION_OVERLAP`, `INVALID_EXEMPTION_STATUS`, `ALREADY_REVOKED`, `DUPLICATE_PROVIDER`, `ALREADY_RECONCILED`, `DUPLICATE_PLATE`, `DUPLICATE_PERIOD`, `PERIOD_HAS_PAYMENTS`, `PERIOD_CLOSED`, `PERIOD_NOT_GENERATED`, `DUPLICATE_READING`, `INVALID_FEE_TYPE_METHOD`, `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`, `UTILITY_BILL_ALREADY_PAID`, `TARIFF_NOT_CONFIGURED`, `IDEMPOTENCY_KEY_REUSED`, `ALLOCATION_EXCEEDS_DEBT`, `ALLOCATION_EXCEEDS_AMOUNT`, `OVERPAYMENT_CONFIRMATION_REQUIRED`, `CREDIT_ALREADY_APPLIED`, `ALREADY_CANCELLED`, `PAYMENT_CANCELLED`, `DONATION_CANCELLED`, `DUPLICATE_SETTLEMENT`, `DUPLICATE_CAMPAIGN_CODE`, `ALREADY_CLOSED`, `CAMPAIGN_CLOSED`, `BACKUP_NOT_SUCCEEDED`, `RESTORE_IN_PROGRESS`, `CONFLICT`, `INVALID_STATE_TRANSITION` | Xung đột trạng thái hoặc ràng buộc nghiệp vụ |
     | 422 | `IMPORT_FAILED` | File import Excel có dòng lỗi, rollback toàn bộ giao dịch |
     | 423 | `ACCOUNT_LOCKED` | Sai mật khẩu 5 lần liên tiếp, khóa tạm thời 15 phút (`AC-28.3`) |
-    | 500 | `INTERNAL_ERROR` | Lỗi hệ thống nội bộ |
+    | 500 | `INTERNAL_ERROR`, `HTTP_ERROR` | Lỗi hệ thống nội bộ hoặc lỗi HTTP ngoài nhóm chuẩn |
 
     ## Ma trận phân quyền (RBAC — 5 Vai trò Độc lập SoD)
     Hệ thống tách bạch **5 vai trò**: `ADMIN` (Quản trị kỹ thuật), `BQT` (Ban quản trị tòa nhà), `ACCOUNTANT` (Kế toán), `TREASURER` (Thủ quỹ), `RESIDENT` (Cư dân).
@@ -96,6 +96,37 @@ tags:
 security:
 - bearerAuth: []
 paths:
+  /health:
+    get:
+      tags:
+      - System
+      summary: Kiểm tra tình trạng hoạt động của dịch vụ
+      operationId: healthCheck
+      x-user-stories: []
+      x-roles:
+      - public
+      responses:
+        '200':
+          description: Dịch vụ đang hoạt động bình thường
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - app
+                - version
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  app:
+                    type: string
+                  version:
+                    type: string
+                    example: '1.0.0'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /auth/login:
     post:
       tags:
@@ -148,6 +179,8 @@ paths:
       responses:
         '204':
           description: Đã đăng xuất
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -332,6 +365,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -443,6 +478,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -476,6 +513,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -505,6 +544,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TempPassword'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -544,11 +585,13 @@ paths:
         schema:
           type: string
           format: date
+        description: 'Lọc từ ngày (YYYY-MM-DD, quy ước múi giờ Asia/Ho_Chi_Minh UTC+7 — DOC-AUDIT-04).'
       - name: to
         in: query
         schema:
           type: string
           format: date
+        description: 'Lọc đến ngày (YYYY-MM-DD, quy ước múi giờ Asia/Ho_Chi_Minh UTC+7 — DOC-AUDIT-04).'
       responses:
         '200':
           description: OK
@@ -581,6 +624,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BackupJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -720,6 +765,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Apartment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -872,6 +919,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Household'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1065,6 +1114,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HouseholdCredit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1186,6 +1237,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Resident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1512,6 +1565,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TemporaryStay'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1847,6 +1902,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2172,6 +2229,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FeeType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2245,6 +2304,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FeeType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2281,6 +2342,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/FeeRate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2950,6 +3013,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BillingPeriod'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2982,6 +3047,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GenerateResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3016,6 +3083,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BillingPeriod'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3102,6 +3171,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvoiceDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3344,6 +3415,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UtilitySubscription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3477,6 +3550,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UtilityBill'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3655,6 +3730,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3826,6 +3903,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3904,6 +3983,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4011,6 +4092,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DonationCampaign'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4495,6 +4578,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BackupJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4657,6 +4742,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FeeExemption'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4698,6 +4785,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4779,6 +4868,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4853,6 +4944,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4948,6 +5041,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BackupJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -4978,6 +5073,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvoiceDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5013,6 +5110,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5156,6 +5255,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -5764,6 +5865,10 @@ components:
         properties:
           temporary_password:
             type: string
+          temp_password:
+            type: string
+            nullable: true
+            description: Alias tương thích ngược của temporary_password
         required:
         - temporary_password
     TempPassword:
@@ -5773,6 +5878,10 @@ components:
       properties:
         temporary_password:
           type: string
+        temp_password:
+          type: string
+          nullable: true
+          description: Alias tương thích ngược của temporary_password
     ChangePasswordRequest:
       type: object
       required:
@@ -5942,11 +6051,12 @@ components:
         floor:
           type: integer
           minimum: 0
+          maximum: 32767
         area_m2:
           type: number
-          minimum: 0
-          exclusiveMinimum: true
-          description: Diện tích > 0 (AC-01.1)
+          minimum: 0.01
+          maximum: 999999.99
+          description: Diện tích >= 0.01 và <= 999999.99 m² (AC-01.1)
         note:
           type: string
         address:
@@ -5959,10 +6069,11 @@ components:
         floor:
           type: integer
           minimum: 0
+          maximum: 32767
         area_m2:
           type: number
-          minimum: 0
-          exclusiveMinimum: true
+          minimum: 0.01
+          maximum: 999999.99
         status:
           type: string
           enum:
@@ -6242,6 +6353,9 @@ components:
           nullable: true
         is_head:
           type: boolean
+        is_deleted:
+          type: boolean
+          description: Cờ xóa mềm nhân khẩu
         residence_status:
           type: string
           enum:
@@ -7183,9 +7297,8 @@ components:
           - AMOUNT
         discount_value:
           type: number
-          minimum: 0
-          exclusiveMinimum: true
-          description: 'PERCENT: (0, 100] (tối đa 100); AMOUNT: số tiền VNĐ nguyên <= phí gốc'
+          minimum: 0.01
+          description: 'PERCENT: [0.01, 100] (tối đa 100); AMOUNT: số tiền VNĐ nguyên >= 0.01 <= phí gốc'
         reason:
           type: string
           minLength: 1

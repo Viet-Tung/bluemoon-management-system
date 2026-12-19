@@ -458,19 +458,20 @@ def create_provider_settlement(
 
 
 @router.post(
-    "/provider-settlements/{settlement_id:int}/reconcile",
+    "/provider-settlements/{id:int}/reconcile",
     response_model=ProviderSettlementSchema,
     status_code=status.HTTP_200_OK,
     summary="Ghi nhận đã nộp lại nhà cung cấp",
     operation_id="reconcileProviderSettlement",
 )
 def reconcile_provider_settlement(
-    settlement_id: int,
+    id: int,
     req: ProviderSettlementReconcile,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> ProviderSettlementSchema:
+    settlement_id = id
     settlement = db.scalar(
         select(ProviderSettlement)
         .where(ProviderSettlement.id == settlement_id)

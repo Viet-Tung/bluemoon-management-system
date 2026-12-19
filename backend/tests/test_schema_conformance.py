@@ -298,12 +298,8 @@ def test_validation_error_detail_row_conforms_to_openapi_schema(client, auth_hea
         assert "row" not in item or isinstance(item["row"], int)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG-S4-06: openapi.yaml omits HTTP 400 on GET /invoices/{id} when path id is invalid (pending TV5)",
-)
 def test_invalid_path_id_status_code_documented_in_openapi(client, auth_headers_accountant):
-    """Proof for BUG-S4-06: non-integer path id returns undocumented 400."""
+    """Regression guard for BUG-S4-06: non-integer path id returns documented 400."""
     resp = _validate_api_response(
         client,
         "/invoices/{id}",
