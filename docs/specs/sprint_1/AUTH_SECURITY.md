@@ -159,20 +159,22 @@ Tuân thủ tuyệt đối đặc tả tại [docs/openapi.yaml](../../openapi.y
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
-#### Nội dung cũ
-- Chưa có đặc tả chính thức và thiết kế triển khai cho cụm Xác thực Bảo mật (`US-44`, `US-45`, `US-46`).
-#### Nội dung mới
-- Khởi tạo đặc tả và kiến trúc bảo mật nền tảng (`US-44`, `US-45`, `US-46`) với JWT, RBAC, `audit_logs` bất biến và sao lưu thủ công.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Chưa có đặc tả chính thức và thiết kế triển khai cho cụm Xác thực Bảo mật (`US-44`, `US-45`, `US-46`). | Khởi tạo đặc tả và kiến trúc bảo mật nền tảng (`US-44`, `US-45`, `US-46`) với JWT, RBAC, `audit_logs` bất biến và sao lưu thủ công. | `US-44`, `US-45`, `US-46` |
 
 ### v1.1..v1.5
-#### Nội dung cũ
-- Giai đoạn hoàn thiện Sprint 1 theo cấu trúc 4 vai trò (`ADMIN` kiêm `BQT`), chỉ có 2 endpoint sao lưu `/system/backups` và còn ghi chú chi tiết triển khai/lỗi cũ.
-#### Nội dung mới
-- Chuẩn hóa nạp `.env`, kiểu `INET` cho IP, thu hồi JWT khi đăng xuất, tiến trình nền `pg_dump`, và phân trang `PAGE_SIZE = 20` cho màn hình sao lưu.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Giai đoạn cập nhật Sprint 1 theo cấu trúc 4 vai trò (`ADMIN` kiêm `BQT`), chỉ có 2 endpoint sao lưu `/system/backups` và còn ghi chú chi tiết triển khai/lỗi cũ. | Chuẩn hóa nạp `.env`, kiểu `INET` cho IP, thu hồi JWT khi đăng xuất, tiến trình nền `pg_dump`, và phân trang `PAGE_SIZE = 20` cho màn hình sao lưu. | Đồng bộ theo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-- Đặc tả theo mô hình 4 vai trò, chỉ có `POST/GET /system/backups`, còn tham chiếu `docs/API_CONTRACT.md` và endpoint `/api/v1/test/*`, thiếu chính sách sao lưu định kỳ và luồng phục hồi/bảo vệ bộ đếm chứng từ.
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): tách rõ **5 vai trò** (`ADMIN` chỉ giữ quản trị hệ thống/bảo mật), chuẩn hóa `403 ADMIN_LOCKED`, `403 FORBIDDEN` (anti-IDOR), `500 INTERNAL_ERROR`, chính sách mật khẩu `>= 8` ký tự gồm chữ và số, `Idempotency-Key`, bổ sung đầy đủ `backup-policy`, `backups/{id}`, `restore` theo mô hình bán tự động DB mới (`bluemoon_restored`) bảo vệ `document_counters` (`RECEIPT`, `UTILITY_RECEIPT`, `DONATION`), phủ `NFR-005..011`, dẫn chiếu `TD-05`/`TD-07` sang [TECHNICAL_DEBT.md](../../TECHNICAL_DEBT.md), gỡ tham chiếu `API_CONTRACT.md` & route `/test/*`, chuẩn hóa văn phong Spec-First.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Đặc tả theo mô hình 4 vai trò, chỉ có `POST/GET /system/backups`, còn tham chiếu `docs/API_CONTRACT.md` và endpoint `/api/v1/test/*`, thiếu chính sách sao lưu định kỳ và luồng phục hồi/bảo vệ bộ đếm chứng từ. | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): tách rõ **5 vai trò** (`ADMIN` chỉ giữ quản trị hệ thống/bảo mật), chuẩn hóa `403 ADMIN_LOCKED`, `403 FORBIDDEN` (anti-IDOR), `500 INTERNAL_ERROR`, chính sách mật khẩu `>= 8` ký tự gồm chữ và số, `Idempotency-Key`, bổ sung đầy đủ `backup-policy`, `backups/{id}`, `restore` theo mô hình bán tự động DB mới (`bluemoon_restored`) bảo vệ `document_counters` (`RECEIPT`, `UTILITY_RECEIPT`, `DONATION`), phủ `NFR-005..011`, dẫn chiếu `TD-05`/`TD-07` sang [TECHNICAL_DEBT.md](../../TECHNICAL_DEBT.md), gỡ tham chiếu `API_CONTRACT.md` & route `/test/*`, chuẩn hóa văn phong Spec-First. | `CR-DB-01`, `CR-BE-01`, `CR-FE-01`, `NFR-005..011`, `TD-05` |

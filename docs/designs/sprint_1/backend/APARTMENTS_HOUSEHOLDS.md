@@ -194,14 +194,16 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.3
-#### Nội dung cũ
-Thiết kế ban đầu cho căn hộ và hộ gia đình theo quyền `ADMIN`, `apartments` chưa có `address`, `PUT /head` kiểm tra `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` có sẵn, `deactivate` chặn cứng nợ.
-#### Nội dung mới
-Áp dụng GIST `[)` cho chuyển nhượng cùng ngày, chuẩn hóa truy vấn `Role` không gán cứng ID và kiểm tra công nợ đúng trạng thái `invoices`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Thiết kế ban đầu cho căn hộ và hộ gia đình theo quyền `ADMIN`, `apartments` chưa có `address`, `PUT /head` kiểm tra `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` có sẵn, `deactivate` chặn cứng nợ. | Áp dụng GIST `[)` cho chuyển nhượng cùng ngày, chuẩn hóa truy vấn `Role` không gán cứng ID và kiểm tra công nợ đúng trạng thái `invoices`. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Thiết kế theo `ADMIN`, thiếu `apartments.address`, `change_household_head` còn chặn nợ, `transfer` 2 bước, `deactivate` dùng `DEBT_NOT_SETTLED` và chưa đóng `utility_subscriptions`.
-#### Nội dung mới
-Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền ghi cho **`BQT`** (`ACCOUNTANT` chỉ xem), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu` (`T-03`, `T-05`), bổ sung `address`, bỏ `DEBT_NOT_SETTLED` ở `PUT /head` (kiểm `effective_date`, hạ/nâng `is_head` đúng `ux_residents_one_head`, hỗ trợ `member_relationship_updates`), hoàn chỉnh `close_household_dependencies` với `actor_id` (chốt `FeeExemption` `REVOKED` hợp `CHECK`, `ProfileChangeRequest` `REJECTED` đủ `reviewed_by`, đóng `utility_subscriptions`), bổ sung mô tả `list`/`get`/`update_household`/`get_household_credit`, chuyển `transfer_household` sang nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate_household` dùng `confirm_with_debt` / `confirm_with_balance` (`DEBT_CONFIRMATION_REQUIRED`) và mở `GET /credit` cho `BQT`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế theo `ADMIN`, thiếu `apartments.address`, `change_household_head` còn chặn nợ, `transfer` 2 bước, `deactivate` dùng `DEBT_NOT_SETTLED` và chưa đóng `utility_subscriptions`. | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền ghi cho **`BQT`** (`ACCOUNTANT` chỉ xem), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu` (`T-03`, `T-05`), bổ sung `address`, bỏ `DEBT_NOT_SETTLED` ở `PUT /head` (kiểm `effective_date`, hạ/nâng `is_head` đúng `ux_residents_one_head`, hỗ trợ `member_relationship_updates`), `close_household_dependencies` với `actor_id` (chốt `FeeExemption` `REVOKED` hợp `CHECK`, `ProfileChangeRequest` `REJECTED` đủ `reviewed_by`, đóng `utility_subscriptions`), bổ sung mô tả `list`/`get`/`update_household`/`get_household_credit`, chuyển `transfer_household` sang nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate_household` dùng `confirm_with_debt` / `confirm_with_balance` (`DEBT_CONFIRMATION_REQUIRED`) và mở `GET /credit` cho `BQT`. | `CR-DB-01`, `CR-BE-01` |

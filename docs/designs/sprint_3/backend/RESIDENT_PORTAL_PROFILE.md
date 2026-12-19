@@ -131,38 +131,32 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế mô hình, schema và router Backend cho Cổng Cư dân và Xét duyệt thay đổi hồ sơ.
-
-#### Nội dung mới
-- Thiết lập thiết kế Backend ban đầu cho cụm Cổng Cư dân và Hồ sơ với `models/portal.py` (`ProfileChangeRequest`), `schemas/portal.py` và `routers/portal.py` (tách nhóm tag `Portal` cho `RESIDENT` và `Change requests` cho `ADMIN`).
-- Quy định cơ chế suy xuất hộ duy nhất từ JWT token (`_require_resident_household`) và chuẩn hóa kiểm duyệt whitelist trường hợp lệ (`_validate_and_normalize_proposed_data`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Chưa có thiết kế mô hình, schema và router Backend cho Cổng Cư dân và Xét duyệt thay đổi hồ sơ. | Thiết lập thiết kế Backend ban đầu cho cụm Cổng Cư dân và Hồ sơ với `models/portal.py` (`ProfileChangeRequest`), `schemas/portal.py` và `routers/portal.py` (tách nhóm tag `Portal` cho `RESIDENT` và `Change requests` cho `ADMIN`). | Khởi tạo phiên bản |
+| Xuất báo cáo | — | Quy định cơ chế suy xuất hộ duy nhất từ JWT token (`_require_resident_household`) và chuẩn hóa kiểm duyệt whitelist trường hợp lệ (`_validate_and_normalize_proposed_data`). | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các chốt bảo vệ hộ `INACTIVE`, nhân khẩu `DA_CHUYEN_DI`/`DA_QUA_DOI` và thiếu chặn đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời `get_portal_payment_receipt` kết thúc giao dịch tăng `print_count` trước khi dựng PDF (`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`).
-
-#### Nội dung mới
-- Bổ sung `_is_head_relationship` (chuẩn hóa Unicode `NFD` -> ASCII) cùng các kiểm tra trạng thái hộ `ACTIVE` và nhân khẩu `THUONG_TRU`/`TAM_VANG` ở cả `create_change_request` lẫn `approve_change_request` nhằm khóa thao tác sai quy trình.
-- Giữ khóa dòng `.with_for_update(of=Payment)` xuyên suốt quá trình dựng PDF trên `get_portal_payment_receipt` thông qua `build_receipt_pdf_response(..., print_count_override=...)` để bảo toàn snapshot `print_count` và watermark `BẢN SAO`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Bảo mật | Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các chốt bảo vệ hộ `INACTIVE`, nhân khẩu `DA_CHUYEN_DI`/`DA_QUA_DOI` và thiếu chặn đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời `get_portal_payment_receipt` kết thúc giao dịch tăng `print_count` trước khi dựng PDF (`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`). | Bổ sung `_is_head_relationship` (chuẩn hóa Unicode `NFD` -> ASCII) cùng các kiểm tra trạng thái hộ `ACTIVE` và nhân khẩu `THUONG_TRU`/`TAM_VANG` ở cả `create_change_request` lẫn `approve_change_request` nhằm khóa thao tác sai quy trình. | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03`, `BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04` |
+| Thay đổi #2 | — | Giữ khóa dòng `.with_for_update(of=Payment)` xuyên suốt quá trình dựng PDF trên `get_portal_payment_receipt` thông qua `build_receipt_pdf_response(..., print_count_override=...)` để bảo toàn snapshot `print_count` và watermark `BẢN SAO`. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Thiết kế Backend cần được rà soát toàn diện cho cụm `US-33`, `US-34`, tách bạch rõ với các route liên thông (`US-20`, `US-40`) và hạng mục `US-35` thuộc Sprint 4 trước khi nghiệm thu.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` với các route liên thông (`US-20`, `US-40`) và `US-35` ở Sprint 4.
-- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `RESIDENT_PORTAL_PROFILE.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Thiết kế Backend cần được rà soát cho cụm `US-33`, `US-34`, tách bạch rõ với các route liên thông (`US-20`, `US-40`) và hạng mục `US-35` thuộc Sprint 4 trước khi nghiệm thu. | chốt phiên bản tài liệu Thiết kế Backend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` với các route liên thông (`US-20`, `US-40`) và `US-35` ở Sprint 4. | `US-33`, `US-34`, `US-20`, `US-40`, `US-35` |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `RESIDENT_PORTAL_PROFILE.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- `Change requests` phân quyền `require_roles("ADMIN")`, `PortalHousehold` thiếu dữ liệu tạm trú/tạm vắng/biến động, chưa thiết kế `POST /portal/change-requests/evidence` và liệt kê dead link `API_CONTRACT.md`.
-
-#### Nội dung mới
-- Chuyển phân quyền `/change-requests*` sang `require_roles("BQT")`, mở rộng `PortalHousehold` đầy đủ 5 danh sách con theo `AC-33.1`, bổ sung `upload_change_request_evidence`, quy định `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` cho IDOR (`AC-33.2`), bảo vệ trường tính phí (`AC-34.4`) và kiểm tra `409 DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`).
-- Gỡ bỏ tham chiếu dead link `API_CONTRACT.md` và cập nhật sơ đồ trình tự theo vai trò `BQT`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | `Change requests` phân quyền `require_roles("ADMIN")`, `PortalHousehold` thiếu dữ liệu tạm trú/tạm vắng/biến động, chưa thiết kế `POST /portal/change-requests/evidence` và liệt kê dead link `API_CONTRACT.md`. | Chuyển phân quyền `/change-requests*` sang `require_roles("BQT")`, mở rộng `PortalHousehold` đầy đủ 5 danh sách con theo `AC-33.1`, bổ sung `upload_change_request_evidence`, quy định `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` cho IDOR (`AC-33.2`), bảo vệ trường tính phí (`AC-34.4`) và kiểm tra `409 DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`). | `AC-33.1`, `AC-33.2`, `AC-34.4`, `AC-34.5` |
+| Tham chiếu tài liệu | — | Gỡ bỏ tham chiếu dead link `API_CONTRACT.md` và cập nhật sơ đồ trình tự theo vai trò `BQT`. | Đồng bộ theo phiên bản |

@@ -172,14 +172,16 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.3
-#### Nội dung cũ
-Thiết kế ban đầu cho cụm Auth/Users/Roles theo 4 vai trò (`ADMIN` kiêm `BQT`), mã lỗi `USER_NOT_FOUND`, bỏ trống `AuditLog` khi tạo user, và chưa đồng bộ `UserUpdate.is_active` với `openapi.yaml`.
-#### Nội dung mới
-Hoàn thiện guard `must_change_password`, path converter `{userId:int}`, chống dò quét username ở `/login`, blacklist thu hồi token ở `/logout` và kiểm tra tự khóa qua `PATCH`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Thiết kế ban đầu cho cụm Auth/Users/Roles theo 4 vai trò (`ADMIN` kiêm `BQT`), mã lỗi `USER_NOT_FOUND`, bỏ trống `AuditLog` khi tạo user, và chưa đồng bộ `UserUpdate.is_active` với `openapi.yaml`. | Cập nhật guard `must_change_password`, path converter `{userId:int}`, chống dò quét username ở `/login`, blacklist thu hồi token ở `/logout` và kiểm tra tự khóa qua `PATCH`. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Mô hình thiết kế còn gộp `ADMIN`/`BQT`, còn note lệch giữa code và `openapi.yaml` (`USER_NOT_FOUND`, thiếu `ROLE_TYPE_MISMATCH`/`DUPLICATE_EMAIL`, alias `temp_password`, chưa thu hồi phiên tức thì khi khóa tài khoản).
-#### Nội dung mới
-Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): mở rộng **5 vai trò RBAC** với `STAFF_ROLE_CODES = {ADMIN, BQT, ACCOUNTANT, TREASURER}`, chuẩn hóa `403 ADMIN_LOCKED`, `400 SAME_AS_OLD_PASSWORD`, quy tắc mật khẩu `>= 8` ký tự gồm chữ và số, `NOT_FOUND`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, ghi `AuditLog (CREATE_USER)` không lộ mật khẩu tạm, đặt lại khóa tạm khi mở khóa/reset, thu hồi phiên khi `lock`/`PATCH is_active=false` (giữ phiên khi `CHANGE_ROLE` vì đọc DB từng request), và thống nhất `core/security.generate_secure_temporary_password` + `temporary_password`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Mô hình thiết kế còn gộp `ADMIN`/`BQT`, còn note lệch giữa code và `openapi.yaml` (`USER_NOT_FOUND`, thiếu `ROLE_TYPE_MISMATCH`/`DUPLICATE_EMAIL`, alias `temp_password`, chưa thu hồi phiên tức thì khi khóa tài khoản). | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): mở rộng **5 vai trò RBAC** với `STAFF_ROLE_CODES = {ADMIN, BQT, ACCOUNTANT, TREASURER}`, chuẩn hóa `403 ADMIN_LOCKED`, `400 SAME_AS_OLD_PASSWORD`, quy tắc mật khẩu `>= 8` ký tự gồm chữ và số, `NOT_FOUND`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, ghi `AuditLog (CREATE_USER)` không lộ mật khẩu tạm, đặt lại khóa tạm khi mở khóa/reset, thu hồi phiên khi `lock`/`PATCH is_active=false` (giữ phiên khi `CHANGE_ROLE` vì đọc DB từng request), và thống nhất `core/security.generate_secure_temporary_password` + `temporary_password`. | `CR-DB-01`, `CR-BE-01` |

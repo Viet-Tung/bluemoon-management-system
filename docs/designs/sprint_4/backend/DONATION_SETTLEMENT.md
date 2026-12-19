@@ -128,10 +128,10 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Backend cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh thiết kế gói, sơ đồ lớp, sơ đồ trình tự và truy vấn tổng hợp cho `US-42` (`GET /api/v1/reports/donation-settlements`) đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Sơ đồ / Kiến trúc | Tài liệu Thiết kế Backend cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung cho Sprint 4. | Thiết lập thiết kế gói, sơ đồ lớp, sơ đồ trình tự và truy vấn tổng hợp cho `US-42` (`GET /api/v1/reports/donation-settlements`) đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql). | `US-42` |

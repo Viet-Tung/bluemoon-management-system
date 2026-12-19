@@ -57,14 +57,16 @@ flowchart TD
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Thiết kế ban đầu cấp quyền ghi cho `ADMIN`, thiếu trường `is_mandatory`, còn gộp phần `RatesModal` (Sprint 2 `US-14`) và dùng tên biến state nội bộ trong mô tả.
-#### Nội dung mới
-Hoàn thiện lọc nhà cung cấp `is_active = true`, truyền `provider_id: null` khi gỡ liên kết và làm sạch form sau khi tạo mới.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Thiết kế ban đầu cấp quyền ghi cho `ADMIN`, thiếu trường `is_mandatory`, còn gộp phần `RatesModal` (Sprint 2 `US-14`) và dùng tên biến state nội bộ trong mô tả. | Cập nhật lọc nhà cung cấp `is_active = true`, truyền `provider_id: null` khi gỡ liên kết và làm sạch form sau khi tạo mới. | `US-14` |
 
 ### v2.0
-#### Nội dung cũ
-Giao diện cũ cấp quyền cho `ADMIN`, thiếu `is_mandatory`, chưa xử lý `FEE_TYPE_IN_USE` / `ALREADY_INACTIVE` và lẫn màn hình đơn giá `RatesModal` của Sprint 2.
-#### Nội dung mới
-Đồng bộ theo 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` và chỉ hiển thị thao tác ghi cho `ACCOUNTANT` trên bản ghi `ACTIVE`, bổ sung `is_mandatory`, tách rõ phạm vi trường **Modal Tạo mới** (`FeeTypeCreate`) vs **Modal Chỉnh sửa** (`FeeTypeUpdate`), xử lý hiển thị `FEE_TYPE_IN_USE` và nhà cung cấp đã ngừng hoạt động, nạp `service-providers` phân trang non-blocking, tách phần cấu hình đơn giá `RatesModal` về Sprint 2 (`FEE_RATES_EXEMPTIONS`), xử lý các mã xung đột mới (`DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`) và chuẩn hóa văn phong Design-Before-Code sạch khỏi biến state nội bộ.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân trang | Giao diện cũ cấp quyền cho `ADMIN`, thiếu `is_mandatory`, chưa xử lý `FEE_TYPE_IN_USE` / `ALREADY_INACTIVE` và lẫn màn hình đơn giá `RatesModal` của Sprint 2. | Đồng bộ theo 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` và chỉ hiển thị thao tác ghi cho `ACCOUNTANT` trên bản ghi `ACTIVE`, bổ sung `is_mandatory`, tách rõ phạm vi trường **Modal Tạo mới** (`FeeTypeCreate`) vs **Modal Chỉnh sửa** (`FeeTypeUpdate`), xử lý hiển thị `FEE_TYPE_IN_USE` và nhà cung cấp đã ngừng hoạt động, nạp `service-providers` phân trang non-blocking, tách phần cấu hình đơn giá `RatesModal` về Sprint 2 (`FEE_RATES_EXEMPTIONS`), xử lý các mã xung đột mới (`DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE`) và chuẩn hóa văn phong Design-Before-Code sạch khỏi biến state nội bộ. | `CR-FE-01` |

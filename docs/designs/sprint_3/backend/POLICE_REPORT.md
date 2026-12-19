@@ -142,30 +142,26 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế Backend cho endpoint truy vấn lịch sử biến động cư trú phục vụ `US-11`.
-
-#### Nội dung mới
-- Thiết lập thiết kế Backend cho endpoint `GET /api/v1/residents/{resident_id:int}/events` (`operationId: listResidencyEvents`) tại `routers/residents.py`, áp dụng phân quyền `require_roles("ADMIN", "ACCOUNTANT")` và trả danh sách `ResidencyEventSchema` sắp giảm dần theo `effective_date DESC, id DESC` đồng bộ với `docs/openapi.yaml`.
-- Kết nối khai thác dữ liệu từ `models/residency.py` và các truy vấn tạm trú/tạm vắng trong `routers/temporary_stays.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Chưa có thiết kế Backend cho endpoint truy vấn lịch sử biến động cư trú phục vụ `US-11`. | Thiết lập thiết kế Backend cho endpoint `GET /api/v1/residents/{resident_id:int}/events` (`operationId: listResidencyEvents`) tại `routers/residents.py`, áp dụng phân quyền `require_roles("ADMIN", "ACCOUNTANT")` và trả danh sách `ResidencyEventSchema` sắp giảm dần theo `effective_date DESC, id DESC` đồng bộ với `docs/openapi.yaml`. | `US-11` |
+| Thay đổi #2 | — | Kết nối khai thác dữ liệu từ `models/residency.py` và các truy vấn tạm trú/tạm vắng trong `routers/temporary_stays.py`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Cần ghi nhận chính xác phạm vi thiết kế Backend của `US-11` khi đối chiếu với mô tả biểu mẫu tổng hợp `DOC-03` trong `Plan.pdf` trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3.
-- Giữ nguyên ghi chú phạm vi cụ thể: `list_residency_events` là endpoint Backend chính thức của `US-11` trong Sprint 3, chưa cài đặt service hay endpoint xuất gộp nhị phân `DOC-03` trên `routers/reports.py` hay `services/`.
-- Xác nhận đồng bộ nhất quán giữa thiết kế Backend với đặc tả `POLICE_REPORT.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Cần ghi nhận chính xác phạm vi thiết kế Backend của `US-11` khi đối chiếu với mô tả biểu mẫu tổng hợp `DOC-03` trong `Plan.pdf` trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Backend cụm Báo cáo Công an cho giai đoạn nghiệm thu cuối Sprint 3. | `US-11`, `DOC-03` |
+| Xuất báo cáo | — | Giữ nguyên ghi chú phạm vi cụ thể: `list_residency_events` là endpoint Backend chính thức của `US-11` trong Sprint 3, chưa cài đặt service hay endpoint xuất gộp nhị phân `DOC-03` trên `routers/reports.py` hay `services/`. | `US-11`, `DOC-03` |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa thiết kế Backend với đặc tả `POLICE_REPORT.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us07_11_residency_stays.py`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Backend chỉ mô tả `list_residency_events` cho `ADMIN`/`ACCOUNTANT` và ghi nhận chưa cài đặt endpoint/service xuất báo cáo `DOC-03` theo kỳ `from..to`.
-
-#### Nội dung mới
-- Bổ sung thiết kế `GET /api/v1/reports/residency` (`ReportsRouter` + `ResidencyReportService`) hỗ trợ tính tổng hợp `ResidencyReport` theo khoảng ngày `from..to` và xuất tệp `.xlsx`/`.pdf` mẫu `DOC-03` (`AC-11.1`, `AC-11.2`).
-- Thu hẹp phân quyền sang `require_roles("BQT")` theo `NFR-011` & `Ma trận R7`, và gỡ bỏ tham chiếu dead link `API_CONTRACT.md`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Thiết kế Backend chỉ mô tả `list_residency_events` cho `ADMIN`/`ACCOUNTANT` và ghi nhận chưa cài đặt endpoint/service xuất báo cáo `DOC-03` theo kỳ `from..to`. | Bổ sung thiết kế `GET /api/v1/reports/residency` (`ReportsRouter` + `ResidencyReportService`) hỗ trợ tính tổng hợp `ResidencyReport` theo khoảng ngày `from..to` và xuất tệp `.xlsx`/`.pdf` mẫu `DOC-03` (`AC-11.1`, `AC-11.2`). | `DOC-03`, `AC-11.1`, `AC-11.2` |
+| Phân quyền (RBAC) | — | Thu hẹp phân quyền sang `require_roles("BQT")` theo `NFR-011` & `Ma trận R7`, và gỡ bỏ tham chiếu dead link `API_CONTRACT.md`. | `NFR-011` |

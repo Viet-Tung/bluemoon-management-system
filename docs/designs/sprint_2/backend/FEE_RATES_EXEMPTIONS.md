@@ -178,43 +178,35 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có mô hình `FeeRate`, `FeeExemption` và các router quản lý đơn giá/miễn giảm.
-
-#### Nội dung mới
-- Thiết lập mô hình `FeeRate`, `FeeExemption` trong `models/fee.py` cùng các schema `FeeRateCreate`, `FeeRate`, `ExemptionCreate`, `FeeExemption`, `FeeExemptionPage` trong `schemas/fee.py`.
-- Triển khai `FeeRatesEndpoints` (`GET/POST /api/v1/fee-types/{id:int}/rates`) trong `routers/fee_types.py` cho `US-14` và `FeeExemptionsRouter` (`routers/fee_exemptions.py`) cho `US-15`, `US-16`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Miễn giảm | Chưa có mô hình `FeeRate`, `FeeExemption` và các router quản lý đơn giá/miễn giảm. | Thiết lập mô hình `FeeRate`, `FeeExemption` trong `models/fee.py` cùng các schema `FeeRateCreate`, `FeeRate`, `ExemptionCreate`, `FeeExemption`, `FeeExemptionPage` trong `schemas/fee.py`. | Khởi tạo phiên bản |
+| Bề mặt API | — | Triển khai `FeeRatesEndpoints` (`GET/POST /api/v1/fee-types/{id:int}/rates`) trong `routers/fee_types.py` cho `US-14` và `FeeExemptionsRouter` (`routers/fee_exemptions.py`) cho `US-15`, `US-16`. | `US-14`, `US-15`, `US-16` |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát tích hợp phát hiện `FeeType` thiếu ràng buộc khóa ngoại `ServiceProvider` (`service_providers.id`) và các router `fee_types.py`, `fee_exemptions.py` còn truyền trực tiếp `request.client.host` chưa qua `sanitize_ip_address` (`BUG_BE_US_12_PROVIDER_FK_01`).
-
-#### Nội dung mới
-- Bổ sung `ServiceProvider` ORM, khai báo khóa ngoại `FeeType.provider_id`, thêm kiểm tra tồn tại nhà cung cấp khi tạo/sửa `FeeType` và bọc `sanitize_ip_address` khi ghi `AuditLog`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Qua rà soát tích hợp phát hiện `FeeType` thiếu ràng buộc khóa ngoại `ServiceProvider` (`service_providers.id`) và các router `fee_types.py`, `fee_exemptions.py` còn truyền trực tiếp `request.client.host` chưa qua `sanitize_ip_address` (`BUG_BE_US_12_PROVIDER_FK_01`). | Bổ sung `ServiceProvider` ORM, khai báo khóa ngoại `FeeType.provider_id`, thêm kiểm tra tồn tại nhà cung cấp khi tạo/sửa `FeeType` và bọc `sanitize_ip_address` khi ghi `AuditLog`. | `BUG_BE_US_12_PROVIDER_FK_01` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Kiểm tra `provider_id` trên `FeeType` mới kiểm tra tồn tại bản ghi, chưa chặn nhà cung cấp ngừng hoạt động hoặc hỗ trợ gỡ `provider_id: null`.
-
-#### Nội dung mới
-- Trong giai đoạn Sprint 3, cập nhật `create_fee_type` và `update_fee_type` kiểm tra thêm `provider.is_active` và sử dụng `req.model_fields_set` cho phép gán `provider_id = None` đồng bộ với `docs/openapi.yaml`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Kiểm tra `provider_id` trên `FeeType` mới kiểm tra tồn tại bản ghi, chưa chặn nhà cung cấp ngừng hoạt động hoặc hỗ trợ gỡ `provider_id: null`. | Trong giai đoạn Sprint 3, cập nhật `create_fee_type` và `update_fee_type` kiểm tra thêm `provider.is_active` và sử dụng `req.model_fields_set` cho phép gán `provider_id = None` đồng bộ với `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
 
 ### v1.3
 
-#### Nội dung cũ
-- Chưa rà soát hoàn thiện tổng thể sơ đồ lớp, ràng buộc cơ sở dữ liệu và trình tự xử lý cuối Sprint.
-
-#### Nội dung mới
-- Hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ toàn bộ lớp, ràng buộc CSDL (`EXCLUDE USING gist`, khóa ngoại), trình tự xử lý, `docs/openapi.yaml` và kiểm thử tích hợp khớp với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Sơ đồ / Kiến trúc | Chưa rà soát cập nhật tổng thể sơ đồ lớp, ràng buộc cơ sở dữ liệu và trình tự xử lý cuối Sprint. | Cập nhật tài liệu thiết kế Backend cuối Sprint, đồng bộ toàn bộ lớp, ràng buộc CSDL (`EXCLUDE USING gist`, khóa ngoại), trình tự xử lý, `docs/openapi.yaml` và kiểm thử tích hợp khớp với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`). | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Backend `v1.3` gán quyền ghi cho `ADMIN`, `FeeRate` thiếu `tier_rates`, `FeeExemptionsRouter` chỉ có tạo trực tiếp `ACTIVE` và thu hồi không bắt `reason`, thiếu endpoint `/approve`, thiếu trường `created_by`/`approved_at`/`revoked_by`/`revoked_at`/`revoke_reason`, thiếu lọc `billing_period_id` và còn tham chiếu `docs/API_CONTRACT.md`.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân tách chặt **SoD** (`ACCOUNTANT` cấu hình `unit_price`/`tier_rates` và tạo miễn giảm `PENDING`; `BQT` chỉ xem đơn giá, bấm `/approve` sang `ACTIVE` và `/revoke` kèm `ExemptionRevoke.reason`; chặn `ADMIN` `403`), bổ sung `FeeTierRate`/`tier_rates` + `billing_period_id` + kiểm `EXEMPTION_OVERLAP` trên `PENDING`/`ACTIVE` + `INVALID_EXEMPTION_STATUS`, và gỡ `docs/API_CONTRACT.md`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Tham chiếu tài liệu | Thiết kế Backend `v1.3` gán quyền ghi cho `ADMIN`, `FeeRate` thiếu `tier_rates`, `FeeExemptionsRouter` chỉ có tạo trực tiếp `ACTIVE` và thu hồi không bắt `reason`, thiếu endpoint `/approve`, thiếu trường `created_by`/`approved_at`/`revoked_by`/`revoked_at`/`revoke_reason`, thiếu lọc `billing_period_id` và còn tham chiếu `docs/API_CONTRACT.md`. | Đồng bộ chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân tách chặt **SoD** (`ACCOUNTANT` cấu hình `unit_price`/`tier_rates` và tạo miễn giảm `PENDING`; `BQT` chỉ xem đơn giá, bấm `/approve` sang `ACTIVE` và `/revoke` kèm `ExemptionRevoke.reason`; chặn `ADMIN` `403`), bổ sung `FeeTierRate`/`tier_rates` + `billing_period_id` + kiểm `EXEMPTION_OVERLAP` trên `PENDING`/`ACTIVE` + `INVALID_EXEMPTION_STATUS`, và gỡ `docs/API_CONTRACT.md`. | `CR-DB-01`, `CR-BE-01` |

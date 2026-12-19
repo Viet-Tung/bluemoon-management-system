@@ -200,14 +200,16 @@ Tuân thủ đầy đủ đặc tả tại [docs/openapi.yaml](../../openapi.yam
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.5
-#### Nội dung cũ
-Đặc tả ban đầu theo mô hình 4 vai trò (`ADMIN` kiêm `BQT`), tồn tại chênh lệch giữa code và tài liệu về `UserUpdate.is_active`, mã lỗi `404 USER_NOT_FOUND` vs `NOT_FOUND` và alias `temp_password`.
-#### Nội dung mới
-Hoàn thiện luồng JWT, khóa 5 lần sai mật khẩu, thu hồi token khi `/logout`, chống tự khóa và bảo vệ cổng đăng nhập lần đầu.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Đặc tả ban đầu theo mô hình 4 vai trò (`ADMIN` kiêm `BQT`), tồn tại chênh lệch giữa code và tài liệu về `UserUpdate.is_active`, mã lỗi `404 USER_NOT_FOUND` vs `NOT_FOUND` và alias `temp_password`. | Cập nhật luồng JWT, khóa 5 lần sai mật khẩu, thu hồi token khi `/logout`, chống tự khóa và bảo vệ cổng đăng nhập lần đầu. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Đặc tả còn gộp 4 vai trò, chưa bao gồm `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, `AuditLog` khi tạo user, thu hồi phiên tức thì khi `lock`/`role`, còn ghi chú độ lệch `USER_NOT_FOUND` và còn dấu vết bug report/triển khai nội bộ trong thân tài liệu.
-#### Nội dung mới
-Nâng cấp đồng bộ theo 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): áp dụng chuẩn **5 vai trò độc lập** (`ADMIN` quản trị 4 vai trò nhân sự, tách khỏi `BQT`) kèm bảng Ma trận phân quyền `R5..R23`, đồng bộ đúng đánh số `AC-28..31`, mã lỗi `403 ADMIN_LOCKED` và `400 SAME_AS_OLD_PASSWORD`, chính sách mật khẩu `>= 8` ký tự gồm chữ và số, định tuyến mặc định cho cả 5 vai trò, `NOT_FOUND`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, `temporary_password`, `CREATE_USER` AuditLog, thu hồi phiên khi `lock` (không làm gián đoạn phiên khi đổi vai trò), và chỉnh quyền hiển thị Omnibox trên giao diện về `BQT` & `ACCOUNTANT`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Đặc tả còn gộp 4 vai trò, chưa bao gồm `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, `AuditLog` khi tạo user, thu hồi phiên tức thì khi `lock`/`role`, còn ghi chú độ lệch `USER_NOT_FOUND` và còn dấu vết bug report/triển khai nội bộ trong thân tài liệu. | Nâng cấp đồng bộ theo 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): áp dụng chuẩn **5 vai trò độc lập** (`ADMIN` quản trị 4 vai trò nhân sự, tách khỏi `BQT`) kèm bảng Ma trận phân quyền `R5..R23`, đồng bộ đúng đánh số `AC-28..31`, mã lỗi `403 ADMIN_LOCKED` và `400 SAME_AS_OLD_PASSWORD`, chính sách mật khẩu `>= 8` ký tự gồm chữ và số, định tuyến mặc định cho cả 5 vai trò, `NOT_FOUND`, `ROLE_TYPE_MISMATCH`, `DUPLICATE_EMAIL`, `temporary_password`, `CREATE_USER` AuditLog, thu hồi phiên khi `lock` (không làm gián đoạn phiên khi đổi vai trò), và chỉnh quyền hiển thị Omnibox trên giao diện về `BQT` & `ACCOUNTANT`. | `CR-DB-01`, `CR-BE-01`, `CR-FE-01` |

@@ -247,37 +247,31 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế Backend cho quản lý xe và chỉ số tiện ích.
-
-#### Nội dung mới
-- Thiết kế mô hình `Vehicle`, schema `vehicles` và `VehiclesRouter` (`routers/vehicles.py`) cho nghiệp vụ đăng ký, cập nhật và hủy đăng ký phương tiện.
-- Thiết kế phần tổng hợp tính phí gửi xe và mô hình/endpoint `UtilityReading` (`UtilityReadingsEndpoints` trong `routers/billing.py`) phục vụ ghi nhận và chỉnh sửa chỉ số công tơ điện nước.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Chưa có thiết kế Backend cho quản lý xe và chỉ số tiện ích. | Thiết kế mô hình `Vehicle`, schema `vehicles` và `VehiclesRouter` (`routers/vehicles.py`) cho nghiệp vụ đăng ký, cập nhật và hủy đăng ký phương tiện. | Khởi tạo phiên bản |
+| Bề mặt API | — | Thiết kế phần tổng hợp tính phí gửi xe và mô hình/endpoint `UtilityReading` (`UtilityReadingsEndpoints` trong `routers/billing.py`) phục vụ ghi nhận và chỉnh sửa chỉ số công tơ điện nước. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp phát hiện lỗi chuẩn hóa biển số mới bỏ khoảng trắng dẫn tới trùng biến thể biển số khác dấu `'-'`/`. '` (`BUG_BE_US_36_PLATE_NORM_02`), sai thuộc tính `UtilityReading.apartment_code` trỏ tới `self.apartment`, thiếu kiểm tra `METERED`/`PER_INDEX` khi tạo reading và chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán (`BUG_BE_US_38_UTILITY_GUARD_03`), kèm thiếu `sanitize_ip_address`.
-
-#### Nội dung mới
-- Bổ sung `_canonical_plate` và `_sql_canonical_plate` chuẩn hóa bỏ `' '`, `'-'`, `'.'`, đồng thời chuẩn hóa `sanitize_ip_address` khi ghi `AuditLog`.
-- Sửa thuộc tính `UtilityReading.apartment_code` truy xuất qua `household.occupancies`, cập nhật `billing_period_id` nullable trên ORM, bổ sung kiểm tra `METERED`/`PER_INDEX` khi tạo và chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật chỉ số.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử tích hợp phát hiện lỗi chuẩn hóa biển số mới bỏ khoảng trắng dẫn tới trùng biến thể biển số khác dấu `'-'`/`. '` (`BUG_BE_US_36_PLATE_NORM_02`), sai thuộc tính `UtilityReading.apartment_code` trỏ tới `self.apartment`, thiếu kiểm tra `METERED`/`PER_INDEX` khi tạo reading và chưa chặn sửa chỉ số khi hóa đơn đã có thanh toán (`BUG_BE_US_38_UTILITY_GUARD_03`), kèm thiếu `sanitize_ip_address`. | Bổ sung `_canonical_plate` và `_sql_canonical_plate` chuẩn hóa bỏ `' '`, `'-'`, `'.'`, đồng thời chuẩn hóa `sanitize_ip_address` khi ghi `AuditLog`. | `BUG_BE_US_36_PLATE_NORM_02`, `BUG_BE_US_38_UTILITY_GUARD_03` |
+| Xuất báo cáo | — | Sửa thuộc tính `UtilityReading.apartment_code` truy xuất qua `household.occupancies`, cập nhật `billing_period_id` nullable trên ORM, bổ sung kiểm tra `METERED`/`PER_INDEX` khi tạo và chặn `409 PERIOD_HAS_PAYMENTS` khi cập nhật chỉ số. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Hợp đồng OpenAPI `GET /vehicles` chưa khai báo bộ lọc `plate_number` và `vehicle_type`.
-
-#### Nội dung mới
-- Bổ sung các tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml` khớp với thiết kế `VehiclesRouter`.
-- Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), lược đồ CSDL (`vehicles`, `utility_readings`) và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Hợp đồng OpenAPI `GET /vehicles` chưa khai báo bộ lọc `plate_number` và `vehicle_type`. | Bổ sung các tham số lọc `plate_number` và `vehicle_type` vào `docs/openapi.yaml` khớp với thiết kế `VehiclesRouter`. | Đồng bộ theo phiên bản |
+| Phạm vi kiểm thử | — | Rà soát cập nhật tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), lược đồ CSDL (`vehicles`, `utility_readings`) và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Backend `v1.2` gán quyền phương tiện/chỉ số cho `ADMIN`, bắt buộc biển số cho mọi loại xe, gắn `utility_readings` với `billing_period_id` trong `routers/billing.py`, chặn sửa chỉ số bằng `PERIOD_CLOSED`/`PERIOD_HAS_PAYMENTS`, thiếu `tier_breakdown`, thiếu toàn bộ `utility_subscriptions` và `utility_bills`, còn tham chiếu `docs/API_CONTRACT.md` và hàm helper nội bộ.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền **`BQT`** quản lý xe (`ACCOUNTANT` chỉ xem) và **`ACCOUNTANT`** quản lý tiện ích (`BQT` chỉ xem, `TREASURER` xem `utility_bills`), cho phép `BICYCLE` không biển số, tách cụm thu hộ ra `routers/utilities.py` theo `billing_month` hỗ trợ bậc thang `tier_breakdown`, bổ sung `UtilitySubscription` và `UtilityBill` (`409 UTILITY_BILL_ALREADY_PAID`, `TARIFF_NOT_CONFIGURED`, `INVALID_FEE_TYPE_METHOD`, `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`), và gỡ `API_CONTRACT.md`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế Backend `v1.2` gán quyền phương tiện/chỉ số cho `ADMIN`, bắt buộc biển số cho mọi loại xe, gắn `utility_readings` với `billing_period_id` trong `routers/billing.py`, chặn sửa chỉ số bằng `PERIOD_CLOSED`/`PERIOD_HAS_PAYMENTS`, thiếu `tier_breakdown`, thiếu toàn bộ `utility_subscriptions` và `utility_bills`, còn tham chiếu `docs/API_CONTRACT.md` và hàm helper nội bộ. | Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền **`BQT`** quản lý xe (`ACCOUNTANT` chỉ xem) và **`ACCOUNTANT`** quản lý tiện ích (`BQT` chỉ xem, `TREASURER` xem `utility_bills`), cho phép `BICYCLE` không biển số, tách cụm thu hộ ra `routers/utilities.py` theo `billing_month` hỗ trợ bậc thang `tier_breakdown`, bổ sung `UtilitySubscription` và `UtilityBill` (`409 UTILITY_BILL_ALREADY_PAID`, `TARIFF_NOT_CONFIGURED`, `INVALID_FEE_TYPE_METHOD`, `SUBSCRIPTION_ALREADY_EXISTS`, `DUPLICATE_UTILITY_BILL`), và gỡ `API_CONTRACT.md`. | `CR-DB-01`, `CR-BE-01` |

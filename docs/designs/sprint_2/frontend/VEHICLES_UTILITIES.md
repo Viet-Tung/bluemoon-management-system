@@ -57,28 +57,24 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có giao diện Frontend quản lý phương tiện và chỉ số công tơ điện nước.
-
-#### Nội dung mới
-- Thiết kế và hoàn thiện màn hình `VehiclesPage.tsx` (`/vehicles`) hỗ trợ tra cứu, đăng ký, cập nhật và hủy đăng ký phương tiện theo phân quyền `ADMIN`/`ACCOUNTANT`.
-- Triển khai tab `utilities` trong `BillingPage.tsx` (`/billing`) phục vụ lọc, nhập mới và chỉnh sửa chỉ số công tơ điện nước (`UtilityReading`) kết nối đầy đủ tới API Sprint 2.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Chưa có giao diện Frontend quản lý phương tiện và chỉ số công tơ điện nước. | Thiết kế và cập nhật màn hình `VehiclesPage.tsx` (`/vehicles`) hỗ trợ tra cứu, đăng ký, cập nhật và hủy đăng ký phương tiện theo phân quyền `ADMIN`/`ACCOUNTANT`. | Khởi tạo phiên bản |
+| Thay đổi #2 | — | Triển khai tab `utilities` trong `BillingPage.tsx` (`/billing`) phục vụ lọc, nhập mới và chỉnh sửa chỉ số công tơ điện nước (`UtilityReading`) kết nối đầy đủ tới API Sprint 2. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Thanh tìm kiếm Omnibox trên `Header.tsx` khi điều hướng sang `/vehicles?q=...` còn giữ tiền tố `Biển số ` khiến ô lọc `plateSearch` trên `/vehicles` không tự khớp biển số xe.
-
-#### Nội dung mới
-- Chuẩn hóa cơ chế bóc tách tiền tố nhãn từ Omnibox (`extractSearchKeyword`), bảo đảm luồng tìm kiếm chuyển thẳng sang `/vehicles?q=...` điền đúng biển số vào `plateSearch`.
-- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), thiết kế Backend (`v1.2`), `docs/openapi.yaml` và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Thanh tìm kiếm Omnibox trên `Header.tsx` khi điều hướng sang `/vehicles?q=...` còn giữ tiền tố `Biển số ` khiến ô lọc `plateSearch` trên `/vehicles` không tự khớp biển số xe. | Chuẩn hóa cơ chế bóc tách tiền tố nhãn từ Omnibox (`extractSearchKeyword`), bảo đảm luồng tìm kiếm chuyển thẳng sang `/vehicles?q=...` điền đúng biển số vào `plateSearch`. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Cập nhật rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `VEHICLES_UTILITIES.md` (`v1.3`), thiết kế Backend (`v1.2`), `docs/openapi.yaml` và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Frontend `v1.1` gán quyền phương tiện/kỳ thu cho `ADMIN`, yêu cầu biển số mọi xe, gắn tab chỉ số điện nước vào `billing_period_id`, thiếu gói cước Internet (`/utility-subscriptions`) và hóa đơn thu hộ riêng (`/utility-bills`), đồng thời chứa tên biến state nội bộ, số dòng code và thuật ngữ `hộ gia đình`.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` ghi phương tiện, `ACCOUNTANT` ghi chỉ số/gói cước/hóa đơn thu hộ), hỗ trợ `BICYCLE` không bắt buộc biển số (`AC-36.3`), chuyển luồng chỉ số sang `billing_month` kèm hiển thị `tier_breakdown`, bổ sung giao diện quản lý gói cước cố định và hóa đơn thu hộ riêng (`AC-38.4`), chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Tách luồng dữ liệu | Thiết kế Frontend `v1.1` gán quyền phương tiện/kỳ thu cho `ADMIN`, yêu cầu biển số mọi xe, gắn tab chỉ số điện nước vào `billing_period_id`, thiếu gói cước Internet (`/utility-subscriptions`) và hóa đơn thu hộ riêng (`/utility-bills`), đồng thời chứa tên biến state nội bộ, số dòng code và thuật ngữ `hộ gia đình`. | Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` ghi phương tiện, `ACCOUNTANT` ghi chỉ số/gói cước/hóa đơn thu hộ), hỗ trợ `BICYCLE` không bắt buộc biển số (`AC-36.3`), chuyển luồng chỉ số sang `billing_month` kèm hiển thị `tier_breakdown`, bổ sung giao diện quản lý gói cước cố định và hóa đơn thu hộ riêng (`AC-38.4`), chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code. | `CR-FE-01`, `AC-36.3`, `AC-38.4` |

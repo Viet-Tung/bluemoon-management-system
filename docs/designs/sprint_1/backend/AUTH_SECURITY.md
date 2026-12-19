@@ -231,14 +231,16 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.3
-#### Nội dung cũ
-Thiết kế ban đầu cho lớp lõi bảo mật, mô hình 4 vai trò (`ADMIN` kiêm `BQT`), và 2 endpoint `/system/backups` thủ công.
-#### Nội dung mới
-Hoàn thiện cấu trúc `.env`, kiểu IP `INET`, blacklist thu hồi JWT, `sanitize_ip_address` và tiến trình nền `pg_dump`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Thiết kế ban đầu cho lớp lõi bảo mật, mô hình 4 vai trò (`ADMIN` kiêm `BQT`), và 2 endpoint `/system/backups` thủ công. | Cập nhật cấu trúc `.env`, kiểu IP `INET`, blacklist thu hồi JWT, `sanitize_ip_address` và tiến trình nền `pg_dump`. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Thiết kế theo mô hình 4 vai trò, `main.py` còn route thử nghiệm `/test/*` và mount trùng không `/api/v1`, thiếu `BackupPolicy`, chi tiết `BackupJob` mở rộng và quy trình `restore` bảo vệ `document_counters`.
-#### Nội dung mới
-Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): đồng bộ **5 vai trò RBAC**, chuẩn hóa `ADMIN_LOCKED`/`FORBIDDEN`/`INTERNAL_ERROR`, quy định mật khẩu chữ+số, `Idempotency-Key`, cơ chế `AuditLog (ACCESS_DENIED)` độc lập session, connection pool `>= 20` users, dọn thiết kế `main.py` sạch `/api/v1`, bổ sung thiết kế `backup_policies` (cập nhật scheduler động), `BackupJob` (`job_type`, `trigger_type`, `source_backup_id`, `storage_location`, `expires_at`, `created_at`), sao lưu nguyên tử (`.partial` + `.sha256`, cron `02:00`) và thao tác `restore` sang DB mới (`bluemoon_restored`) kèm lưu mốc `prior` + `sync_document_counters`, gỡ tham chiếu `docs/API_CONTRACT.md`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế theo mô hình 4 vai trò, `main.py` còn route thử nghiệm `/test/*` và mount trùng không `/api/v1`, thiếu `BackupPolicy`, chi tiết `BackupJob` mở rộng và quy trình `restore` bảo vệ `document_counters`. | Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): đồng bộ **5 vai trò RBAC**, chuẩn hóa `ADMIN_LOCKED`/`FORBIDDEN`/`INTERNAL_ERROR`, quy định mật khẩu chữ+số, `Idempotency-Key`, cơ chế `AuditLog (ACCESS_DENIED)` độc lập session, connection pool `>= 20` users, dọn thiết kế `main.py` sạch `/api/v1`, bổ sung thiết kế `backup_policies` (cập nhật scheduler động), `BackupJob` (`job_type`, `trigger_type`, `source_backup_id`, `storage_location`, `expires_at`, `created_at`), sao lưu nguyên tử (`.partial` + `.sha256`, cron `02:00`) và thao tác `restore` sang DB mới (`bluemoon_restored`) kèm lưu mốc `prior` + `sync_document_counters`, gỡ tham chiếu `docs/API_CONTRACT.md`. | `CR-DB-01`, `CR-BE-01` |

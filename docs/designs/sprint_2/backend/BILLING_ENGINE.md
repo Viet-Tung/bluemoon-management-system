@@ -228,54 +228,44 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có kiến trúc động cơ tính phí tổng hợp và sổ cái số dư có.
-
-#### Nội dung mới
-- Thiết lập kiến trúc gói `models/billing.py`, `schemas/billing.py`, `routers/billing.py` cùng các mô hình `BillingPeriod`, `Invoice`, `InvoiceItem`.
-- Xây dựng quy trình tổng hợp tính phí bước đầu (`generate_invoices`) và các endpoint tra cứu hóa đơn chi tiết (`GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Chưa có kiến trúc động cơ tính phí tổng hợp và sổ cái số dư có. | Thiết lập kiến trúc gói `models/billing.py`, `schemas/billing.py`, `routers/billing.py` cùng các mô hình `BillingPeriod`, `Invoice`, `InvoiceItem`. | Khởi tạo phiên bản |
+| Bề mặt API | — | Xây dựng quy trình tổng hợp tính phí bước đầu (`generate_invoices`) và các endpoint tra cứu hóa đơn chi tiết (`GET /api/v1/invoices`, `GET /api/v1/invoices/{id}`). | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử động cơ tính phí (`BUG_BE_US_17_BILLING_GAPS_04`), phát hiện các lỗ hổng công thức và thiếu `HouseholdCreditLedger` ORM: `generate_invoices` còn gán cứng `credit_applied = 0`, thiếu kiểm tra chu kỳ `QUARTERLY`/`YEARLY`, chưa tính nhánh `PER_PERSON`, ghi đè map nhiều phí xe và thiếu lọc `apartment_area > 0`.
-
-#### Nội dung mới
-- Bổ sung mô hình `HouseholdCreditLedger`, hạch toán bút toán âm `APPLIED` khi khấu trừ số dư có và hoàn tác các dòng `APPLIED` cũ khi chạy lại tính phí.
-- Bổ sung `_is_fee_applicable_for_period` lọc chu kỳ khoản thu, thêm nhánh tính phí `PER_PERSON` và đổi `parking_fee_types` thành `Dict[str, List[FeeType]]`.
-- Lọc occupancy hợp lệ (`apartment_area > 0`, `start_date <= period_end_date`) và chuẩn hóa gọi `sanitize_ip_address` khi ghi `AuditLog`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử động cơ tính phí (`BUG_BE_US_17_BILLING_GAPS_04`), phát hiện các lỗ hổng công thức và thiếu `HouseholdCreditLedger` ORM: `generate_invoices` còn gán cứng `credit_applied = 0`, thiếu kiểm tra chu kỳ `QUARTERLY`/`YEARLY`, chưa tính nhánh `PER_PERSON`, ghi đè map nhiều phí xe và thiếu lọc `apartment_area > 0`. | Bổ sung mô hình `HouseholdCreditLedger`, hạch toán bút toán âm `APPLIED` khi khấu trừ số dư có và hoàn tác các dòng `APPLIED` cũ khi chạy lại tính phí. | `BUG_BE_US_17_BILLING_GAPS_04` |
+| Chu kỳ / Hạn nộp | — | Bổ sung `_is_fee_applicable_for_period` lọc chu kỳ khoản thu, thêm nhánh tính phí `PER_PERSON` và đổi `parking_fee_types` thành `Dict[str, List[FeeType]]`. | Đồng bộ theo phiên bản |
+| Thay đổi #3 | — | Lọc occupancy hợp lệ (`apartment_area > 0`, `start_date <= period_end_date`) và chuẩn hóa gọi `sanitize_ip_address` khi ghi `AuditLog`. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Hợp đồng OpenAPI chưa khai báo bộ lọc `year` cho endpoint `GET /api/v1/billing-periods`.
-
-#### Nội dung mới
-- Đồng bộ tham số lọc `year` vào `docs/openapi.yaml` khớp với thiết kế `BillingRouter.list_billing_periods`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Hợp đồng OpenAPI chưa khai báo bộ lọc `year` cho endpoint `GET /api/v1/billing-periods`. | Đồng bộ tham số lọc `year` vào `docs/openapi.yaml` khớp với thiết kế `BillingRouter.list_billing_periods`. | Đồng bộ theo phiên bản |
 
 ### v1.3
 
-#### Nội dung cũ
-- Chưa kiểm chứng đồng bộ khấu trừ `credit_applied` cùng luồng thu tiền mặt/chuyển khoản và hoàn trả hóa đơn khi hủy biên lai ở Sprint 3.
-
-#### Nội dung mới
-- Hoàn tất kiểm chứng tương tác ACID với phân hệ Thu ngân khi thanh toán và hủy biên lai, bảo toàn thiết kế cốt lõi động cơ tính phí Sprint 2.
-- Rà soát hoàn thiện tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `BILLING_ENGINE.md` (`v1.3`), `docs/openapi.yaml`, lược đồ CSDL và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Chưa kiểm chứng đồng bộ khấu trừ `credit_applied` cùng luồng thu tiền mặt/chuyển khoản và hoàn trả hóa đơn khi hủy biên lai ở Sprint 3. | Hoàn tất kiểm chứng tương tác ACID với phân hệ Thu ngân khi thanh toán và hủy biên lai, bảo toàn thiết kế cốt lõi động cơ tính phí Sprint 2. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Rà soát cập nhật tài liệu thiết kế Backend cuối Sprint, đồng bộ với đặc tả `BILLING_ENGINE.md` (`v1.3`), `docs/openapi.yaml`, lược đồ CSDL và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Backend `v1.3` gộp `UtilityReading` vào `generate_invoices`, thiếu `BillingPeriod.cycle`, đặt `Invoice.billing_period_id` là `nullable=True`, thiếu `credit_applied`/`exemption_reason` trên `InvoiceItem`, thiếu trạng thái `OVERDUE`/`days_overdue`, thiếu dịch vụ xuất giấy báo đơn lẻ & hàng loạt (`/notice`, `/notices`), còn `docs/API_CONTRACT.md` và hàm helper nội bộ.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền `ACCOUNTANT` ghi / `BQT` chỉ xem (chặn `ADMIN` `403`), loại hoàn toàn thu hộ tiện ích & tự nguyện khỏi `generate_invoices`, bổ sung `cycle` & `due_date`, đặt `Invoice.billing_period_id NOT NULL`, bổ sung `credit_applied`/`exemption_reason` xuống `InvoiceItem`, trạng thái `OVERDUE` + `days_overdue`, dịch vụ xuất giấy báo đơn lẻ (`/invoices/{id}/notice`) & hàng loạt tối đa `1.000` hộ (`/billing-periods/{id}/notices` PDF/Excel), gỡ `API_CONTRACT.md` và thuật ngữ `hộ gia đình`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế Backend `v1.3` gộp `UtilityReading` vào `generate_invoices`, thiếu `BillingPeriod.cycle`, đặt `Invoice.billing_period_id` là `nullable=True`, thiếu `credit_applied`/`exemption_reason` trên `InvoiceItem`, thiếu trạng thái `OVERDUE`/`days_overdue`, thiếu dịch vụ xuất giấy báo đơn lẻ & hàng loạt (`/notice`, `/notices`), còn `docs/API_CONTRACT.md` và hàm helper nội bộ. | Đồng bộ chuẩn 4 SSOT & *Phương án A* (`CR-DB-01`, `CR-BE-01`): phân quyền `ACCOUNTANT` ghi / `BQT` chỉ xem (chặn `ADMIN` `403`), loại bỏ thu hộ tiện ích & tự nguyện khỏi `generate_invoices`, bổ sung `cycle` & `due_date`, đặt `Invoice.billing_period_id NOT NULL`, bổ sung `credit_applied`/`exemption_reason` xuống `InvoiceItem`, trạng thái `OVERDUE` + `days_overdue`, dịch vụ xuất giấy báo đơn lẻ (`/invoices/{id}/notice`) & hàng loạt tối đa `1.000` hộ (`/billing-periods/{id}/notices` PDF/Excel), gỡ `API_CONTRACT.md` và thuật ngữ `hộ gia đình`. | `CR-DB-01`, `CR-BE-01` |
 
 ### v2.1
 
-#### Nội dung cũ
-- Phần Kiến trúc gói và Class Diagram trong bản `v2.0` ghi tên file dự kiến `services/notice_service.py` và phương thức `export_invoice_notice` / `export_period_notices`.
-
-#### Nội dung mới
-- Đồng bộ ngược theo mã nguồn thực tế (`3bdb557`): sử dụng hàm dùng chung `render_invoice_notice_pdf` tại `services/receipt_pdf.py` và `build_tabular_xlsx` tại `services/report_export.py`, đồng bộ tên handler thật `get_invoice_notice_pdf` và `export_billing_period_notices` trên `routers/billing.py` để tránh trùng lặp tầng kết xuất PDF/Excel.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Phần Kiến trúc gói và Class Diagram trong bản `v2.0` ghi tên file dự kiến `services/notice_service.py` và phương thức `export_invoice_notice` / `export_period_notices`. | Đồng bộ ngược theo mã nguồn thực tế (`3bdb557`): sử dụng hàm dùng chung `render_invoice_notice_pdf` tại `services/receipt_pdf.py` và `build_tabular_xlsx` tại `services/report_export.py`, đồng bộ tên handler thật `get_invoice_notice_pdf` và `export_billing_period_notices` trên `routers/billing.py` để tránh trùng lặp tầng kết xuất PDF/Excel. | `3bdb557` |

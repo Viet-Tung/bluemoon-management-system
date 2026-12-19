@@ -126,18 +126,16 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Backend cụm Báo cáo Điều hành ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh thiết kế gói, sơ đồ lớp, sơ đồ trình tự và thiết kế truy vấn cho `US-24`, `US-25`, `US-26`, `US-27` và `US-43` đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Sơ đồ / Kiến trúc | Tài liệu Thiết kế Backend cụm Báo cáo Điều hành ở dạng khung trống chưa điền nội dung cho Sprint 4. | Thiết lập thiết kế gói, sơ đồ lớp, sơ đồ trình tự và thiết kế truy vấn cho `US-24`, `US-25`, `US-26`, `US-27` và `US-43` đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql). | `US-24`, `US-25`, `US-26`, `US-27`, `US-43` |
 
 ### v2.1
 
-#### Nội dung cũ
-- Bản `v2.0` dự kiến tách `routers/dashboard.py` (`DashboardRouter`) và `schemas/dashboard.py` cùng hàm xuất riêng trên từng service.
-
-#### Nội dung mới
-- Đồng bộ ngược theo cài đặt thực tế (`3bdb557`): đặt `get_dashboard` trực tiếp trên `routers/reports.py`, gộp `Dashboard` vào `schemas/report.py` và dùng chung bộ kết xuất `services/report_export.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Bản `v2.0` dự kiến tách `routers/dashboard.py` (`DashboardRouter`) và `schemas/dashboard.py` cùng hàm xuất riêng trên từng service. | Đồng bộ ngược theo cài đặt thực tế (`3bdb557`): đặt `get_dashboard` trực tiếp trên `routers/reports.py`, gộp `Dashboard` vào `schemas/report.py` và dùng chung bộ kết xuất `services/report_export.py`. | `3bdb557` |

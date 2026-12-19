@@ -113,48 +113,40 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có đặc tả chính thức cho cổng thông tin cư dân và luồng phê duyệt yêu cầu chỉnh sửa thông tin; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
-
-#### Nội dung mới
-- Thiết lập đặc tả ban đầu cho cụm Cổng Cư dân và Hồ sơ (`US-33`, `US-34`), quy định cơ chế xác định hộ duy nhất từ JWT token (`_require_resident_household`) nhằm ngăn ngừa lỗ hổng IDOR.
-- Định nghĩa các thành phần Backend `models/portal.py`, `schemas/portal.py`, `routers/portal.py` cùng hai màn hình `PortalPage.tsx` (dành cho `RESIDENT`) và `ChangeRequestsReviewPage.tsx` (dành cho `ADMIN`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Chưa có đặc tả chính thức cho cổng thông tin cư dân và luồng phê duyệt yêu cầu chỉnh sửa thông tin; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API. | Thiết lập đặc tả ban đầu cho cụm Cổng Cư dân và Hồ sơ (`US-33`, `US-34`), quy định cơ chế xác định hộ duy nhất từ JWT token (`_require_resident_household`) nhằm ngăn ngừa lỗ hổng IDOR. | `US-33`, `US-34` |
+| Thay đổi #2 | — | Định nghĩa các thành phần Backend `models/portal.py`, `schemas/portal.py`, `routers/portal.py` cùng hai màn hình `PortalPage.tsx` (dành cho `RESIDENT`) và `ChangeRequestsReviewPage.tsx` (dành cho `ADMIN`). | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các ràng buộc hộ hoạt động (`INACTIVE`), trạng thái nhân khẩu cư trú (`DA_CHUYEN_DI`/`DA_QUA_DOI`) và thiếu cơ chế khóa đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời luồng xuất biên lai cho cư dân chưa giữ khóa dòng xuyên suốt lúc dựng PDF.
-
-#### Nội dung mới
-- Bổ sung hàm chuẩn hóa `_is_head_relationship` để ngăn cư dân tự gán hoặc gỡ nhãn quan hệ `'CHỦ HỘ'` trái luồng nghiệp vụ Đổi chủ hộ.
-- Bổ sung kiểm tra hộ `ACTIVE` và nhân khẩu thuộc trạng thái `THUONG_TRU`/`TAM_VANG` ở cả bước tạo lẫn duyệt đề nghị, kết hợp khóa dòng `.with_for_update()` để tránh phê duyệt/từ chối trùng lặp.
-- Quy định giữ khóa dòng `FOR UPDATE` xuyên suốt quá trình dựng PDF trong `get_portal_payment_receipt` nhằm bảo toàn chính xác số lần in và watermark `BẢN SAO`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Qua rà soát bảo mật và kiểm thử tích hợp Backend, phát hiện thiếu các ràng buộc hộ hoạt động (`INACTIVE`), trạng thái nhân khẩu cư trú (`DA_CHUYEN_DI`/`DA_QUA_DOI`) và thiếu cơ chế khóa đổi quan hệ `'CHỦ HỘ'` qua `proposed_data` (`BUG_BE_US_34_PORTAL_ROLE_GUARD_03`), đồng thời luồng xuất biên lai cho cư dân chưa giữ khóa dòng xuyên suốt lúc dựng PDF. | Bổ sung hàm chuẩn hóa `_is_head_relationship` để ngăn cư dân tự gán hoặc gỡ nhãn quan hệ `'CHỦ HỘ'` trái luồng nghiệp vụ Đổi chủ hộ. | `BUG_BE_US_34_PORTAL_ROLE_GUARD_03` |
+| Nghiệp vụ hộ / cư dân | — | Bổ sung kiểm tra hộ `ACTIVE` và nhân khẩu thuộc trạng thái `THUONG_TRU`/`TAM_VANG` ở cả bước tạo lẫn duyệt đề nghị, kết hợp khóa dòng `.with_for_update()` để tránh phê duyệt/từ chối trùng lặp. | Đồng bộ theo phiên bản |
+| Thay đổi #3 | — | Quy định giữ khóa dòng `FOR UPDATE` xuyên suốt quá trình dựng PDF trong `get_portal_payment_receipt` nhằm bảo toàn chính xác số lần in và watermark `BẢN SAO`. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện hệ thống bắt buộc kiểm tra `CCCD` theo điều kiện tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, bỏ sót chuỗi minh chứng chưa bấm thêm trong `evidenceInput`, hiển thị thiếu badge 4 trạng thái cư trú và thiếu nhãn Việt hóa cho `vehicle_type` (`BUG_FE_US_34_PORTAL_EVIDENCE_02`).
-
-#### Nội dung mới
-- Điều chỉnh logic kiểm chuẩn trên biểu mẫu chỉ bắt buộc `CCCD` tuổi `>= 14` khi `(dobChanged || cccdChanged)` nhằm cho phép cập nhật bình thường các trường thông tin khác.
-- Tự động gộp `evidenceInput.trim()` vào danh sách minh chứng lúc gửi đề nghị để không làm thất thoát tệp đang nhập, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện hệ thống bắt buộc kiểm tra `CCCD` theo điều kiện tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, bỏ sót chuỗi minh chứng chưa bấm thêm trong `evidenceInput`, hiển thị thiếu badge 4 trạng thái cư trú và thiếu nhãn Việt hóa cho `vehicle_type` (`BUG_FE_US_34_PORTAL_EVIDENCE_02`). | Điều chỉnh logic kiểm chuẩn trên biểu mẫu chỉ bắt buộc `CCCD` tuổi `>= 14` khi `(dobChanged \|\| cccdChanged)` nhằm cho phép cập nhật bình thường các trường thông tin khác. | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| Thay đổi #2 | — | Tự động gộp `evidenceInput.trim()` vào danh sách minh chứng lúc gửi đề nghị để không làm thất thoát tệp đang nhập, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`. | Đồng bộ theo phiên bản |
 
 ### v1.3
 
-#### Nội dung cũ
-- Đặc tả cần được rà soát thống nhất giữa Backend, Frontend và ranh giới phạm vi Sprint 3 (`US-33`/`US-34` tách bạch với `US-35` Sprint 4) trước khi nghiệm thu.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` (cùng các endpoint liên thông `US-20`, `US-40`) tách biệt khỏi `US-35` thuộc Sprint 4.
-- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc chống IDOR/whitelist và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Bề mặt API | Đặc tả cần được rà soát thống nhất giữa Backend, Frontend và ranh giới phạm vi Sprint 3 (`US-33`/`US-34` tách bạch với `US-35` Sprint 4) trước khi nghiệm thu. | chốt phiên bản tài liệu Đặc tả cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3, giữ rõ ranh giới `US-33`/`US-34` (cùng các endpoint liên thông `US-20`, `US-40`) tách biệt khỏi `US-35` thuộc Sprint 4. | `US-33`, `US-34`, `US-35`, `US-20`, `US-40` |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ, hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc chống IDOR/whitelist và bộ kiểm thử tích hợp `test_us33_34_resident_portal.py`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Giao thẩm quyền xét duyệt `/change-requests*` cho `ADMIN`, mô tả `PortalHousehold` chỉ gồm `household`, `residents` và `vehicles`, chưa nêu endpoint `POST /portal/change-requests/evidence`, trả `404` cho truy cập chéo hộ và có thông tin code-first cùng thuật ngữ cũ.
-
-#### Nội dung mới
-- Chuyển thẩm quyền `/change-requests*` sang riêng **`BQT`** (`403 FORBIDDEN` cho `ADMIN`), mở rộng `PortalHousehold` gồm đủ `temporary_stays`, `temporary_absences`, `residency_events` (`AC-33.1`).
-- Bổ sung `POST /portal/change-requests/evidence` (`AC-34.1`), quy định trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` khi truy cập chéo hộ (`AC-33.2`), cấm sửa trường tính phí (`AC-34.4`), kiểm tra `DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`) và dọn nội dung code-first/thuật ngữ cũ.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Bề mặt API | Giao thẩm quyền xét duyệt `/change-requests*` cho `ADMIN`, mô tả `PortalHousehold` chỉ gồm `household`, `residents` và `vehicles`, chưa nêu endpoint `POST /portal/change-requests/evidence`, trả `404` cho truy cập chéo hộ và có thông tin code-first cùng thuật ngữ cũ. | Chuyển thẩm quyền `/change-requests*` sang riêng **`BQT`** (`403 FORBIDDEN` cho `ADMIN`), mở rộng `PortalHousehold` gồm đủ `temporary_stays`, `temporary_absences`, `residency_events` (`AC-33.1`). | `AC-33.1` |
+| Nghiệp vụ hộ / cư dân | — | Bổ sung `POST /portal/change-requests/evidence` (`AC-34.1`), quy định trả `403 FORBIDDEN` + `AuditLog (ACCESS_DENIED)` khi truy cập chéo hộ (`AC-33.2`), cấm sửa trường tính phí (`AC-34.4`), kiểm tra `DUPLICATE_CCCD` ở bước `BQT` duyệt (`AC-34.5`) và dọn nội dung code-first/thuật ngữ cũ. | `AC-34.1`, `AC-33.2`, `AC-34.4`, `AC-34.5` |

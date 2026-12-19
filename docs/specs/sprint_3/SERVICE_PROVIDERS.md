@@ -89,46 +89,38 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Đã có thực thể `ServiceProvider` cơ bản từ Sprint 2, nhưng chưa có đặc tả cho router quản lý nhà cung cấp thu hộ, bảng đối soát chuyển trả theo kỳ `provider_settlements` và giao diện nghiệp vụ đi kèm.
-
-#### Nội dung mới
-- Thiết lập đặc tả ban đầu cho cụm Nhà cung cấp Thu hộ (`US-39`), bổ sung thực thể `ProviderSettlement`, router `routers/service_providers.py` và kiểm tra ràng buộc `provider.is_active` trong `routers/fee_types.py`.
-- Quy định màn hình quản lý đối soát `ServiceProvidersPage.tsx` và tích hợp chọn nhà cung cấp thu hộ trên `FeeCatalogPage.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Đối soát thu hộ | Đã có thực thể `ServiceProvider` cơ bản từ Sprint 2, nhưng chưa có đặc tả cho router quản lý nhà cung cấp thu hộ, bảng đối soát chuyển trả theo kỳ `provider_settlements` và giao diện nghiệp vụ đi kèm. | Thiết lập đặc tả ban đầu cho cụm Nhà cung cấp Thu hộ (`US-39`), bổ sung thực thể `ProviderSettlement`, router `routers/service_providers.py` và kiểm tra ràng buộc `provider.is_active` trong `routers/fee_types.py`. | `US-39` |
+| Đối soát thu hộ | — | Quy định màn hình quản lý đối soát `ServiceProvidersPage.tsx` và tích hợp chọn nhà cung cấp thu hộ trên `FeeCatalogPage.tsx`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát hạch toán đối soát và kiểm thử tích hợp Backend, phát hiện `sync_provider_settlements` chỉ cộng `InvoiceItem.paid_amount`, dẫn đến thiếu phần công nợ thu hộ đã được bù trừ từ `Invoice.credit_applied` (`BUG_BE_US_19_CREDIT_FIFO_01`).
-
-#### Nội dung mới
-- Tách hàm trợ giúp `compute_pass_through_collections` gọi `compute_item_credit_breakdowns` từ `services/credit_allocation.py` dùng chung cho cả `sync_provider_settlements` và `reconcile_provider_settlement`, đảm bảo phản ánh đúng tổng thực thu gồm cả tiền mặt và khấu trừ số dư có theo FIFO.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua rà soát hạch toán đối soát và kiểm thử tích hợp Backend, phát hiện `sync_provider_settlements` chỉ cộng `InvoiceItem.paid_amount`, dẫn đến thiếu phần công nợ thu hộ đã được bù trừ từ `Invoice.credit_applied` (`BUG_BE_US_19_CREDIT_FIFO_01`). | Tách hàm trợ giúp `compute_pass_through_collections` gọi `compute_item_credit_breakdowns` từ `services/credit_allocation.py` dùng chung cho cả `sync_provider_settlements` và `reconcile_provider_settlement`, đảm bảo phản ánh đúng tổng thực thu gồm cả tiền mặt và khấu trừ số dư có theo FIFO. | `BUG_BE_US_19_CREDIT_FIFO_01` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp đầu-cuối, phát hiện `FeeCatalogPage.tsx` còn hiển thị nhà cung cấp ngừng hoạt động, chưa đặt lại đầy đủ trạng thái biểu mẫu tạo mới, đồng thời Backend và hợp đồng OpenAPI chưa hỗ trợ gỡ liên kết `provider_id: null` (`BUG_FE_US_39_PROVIDER_RESET_05`, `BUG_BE_US_39_PROVIDER_UNLINK_01`).
-
-#### Nội dung mới
-- Cập nhật giao diện `FeeCatalogPage.tsx` chỉ lọc hiển thị `activeProviders`, đặt lại sạch trạng thái biểu mẫu tạo mới và gửi tường minh `provider_id: null` khi bỏ chọn nhà cung cấp.
-- Điều chỉnh endpoint `PATCH /api/v1/fee-types/{id}` kiểm tra `req.model_fields_set` để cho phép gỡ liên kết `provider_id: null`, đồng thời bổ sung `nullable: true` trong `docs/openapi.yaml` để đồng bộ hợp đồng API.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Qua kiểm thử tích hợp đầu-cuối, phát hiện `FeeCatalogPage.tsx` còn hiển thị nhà cung cấp ngừng hoạt động, chưa đặt lại đầy đủ trạng thái biểu mẫu tạo mới, đồng thời Backend và hợp đồng OpenAPI chưa hỗ trợ gỡ liên kết `provider_id: null` (`BUG_FE_US_39_PROVIDER_RESET_05`, `BUG_BE_US_39_PROVIDER_UNLINK_01`). | Cập nhật giao diện `FeeCatalogPage.tsx` chỉ lọc hiển thị `activeProviders`, đặt lại sạch trạng thái biểu mẫu tạo mới và gửi tường minh `provider_id: null` khi bỏ chọn nhà cung cấp. | `BUG_FE_US_39_PROVIDER_RESET_05`, `BUG_BE_US_39_PROVIDER_UNLINK_01` |
+| Hợp đồng OpenAPI | — | Điều chỉnh endpoint `PATCH /api/v1/fee-types/{id}` kiểm tra `req.model_fields_set` để cho phép gỡ liên kết `provider_id: null`, đồng thời bổ sung `nullable: true` trong `docs/openapi.yaml` để đồng bộ hợp đồng API. | Đồng bộ theo phiên bản |
 
 ### v1.3
 
-#### Nội dung cũ
-- Đặc tả cần được rà soát toàn diện về hạch toán thu hộ bù trừ số dư có, ngữ nghĩa gỡ liên kết và luồng giao diện trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-39`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc đối soát và bộ kiểm thử tích hợp `test_us39_service_providers.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Đặc tả cần được rà soát về hạch toán thu hộ bù trừ số dư có, ngữ nghĩa gỡ liên kết và luồng giao diện trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Đặc tả cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-39`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc đối soát và bộ kiểm thử tích hợp `test_us39_service_providers.py`. | `US-39` |
 
 ### v2.0
 
-#### Nội dung cũ
-- Gắn thu hộ và `provider_settlements` vào `billing_period_id` và `invoices`/`payment_allocations` chung kỳ thu bắt buộc, giao quyền `ADMIN`, thiếu toàn bộ phân hệ `/utility-payments*` (thu hộ, in biên lai `TH...`, hủy giao dịch) và chức năng xuất Excel/PDF đối soát theo `billing_month`.
-
-#### Nội dung mới
-- Chuyển hoàn toàn theo mô hình tách biệt thu hộ (*Phương án A*): tách `utility_payments` & `utility_payment_allocations` khỏi `invoices`/`payments`/`household_credit_ledger`, gắn `provider_settlements` theo `billing_month` kèm tạo bảng đối soát (`POST /provider-settlements`) và xuất Excel/PDF (`GET /provider-settlements?format=xlsx|pdf`).
-- Áp dụng RBAC chuẩn 5 vai trò (chặn `ADMIN` `403`, `BQT` chỉ xem/xuất đối soát, `ACCOUNTANT` chỉ thu `BANK_TRANSFER` và giữ quyền hủy + tạo/chốt đối soát, `TREASURER` thu hộ & in PDF `TH...`), bổ sung `409 ALREADY_RECONCILED`, gỡ nội dung code-first.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Gắn thu hộ và `provider_settlements` vào `billing_period_id` và `invoices`/`payment_allocations` chung kỳ thu bắt buộc, giao quyền `ADMIN`, thiếu toàn bộ phân hệ `/utility-payments*` (thu hộ, in biên lai `TH...`, hủy giao dịch) và chức năng xuất Excel/PDF đối soát theo `billing_month`. | chuyển theo mô hình tách biệt thu hộ (*Phương án A*): tách `utility_payments` & `utility_payment_allocations` khỏi `invoices`/`payments`/`household_credit_ledger`, gắn `provider_settlements` theo `billing_month` kèm tạo bảng đối soát (`POST /provider-settlements`) và xuất Excel/PDF (`GET /provider-settlements?format=xlsx\|pdf`). | Đồng bộ theo phiên bản |
+| Phân quyền (RBAC) | — | Áp dụng RBAC chuẩn 5 vai trò (chặn `ADMIN` `403`, `BQT` chỉ xem/xuất đối soát, `ACCOUNTANT` chỉ thu `BANK_TRANSFER` và giữ quyền hủy + tạo/chốt đối soát, `TREASURER` thu hộ & in PDF `TH...`), bổ sung `409 ALREADY_RECONCILED`, gỡ nội dung code-first. | Đồng bộ theo phiên bản |

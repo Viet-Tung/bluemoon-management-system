@@ -66,14 +66,16 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Khung định tuyến `App.tsx`, `ApiClient` và trang `/admin/backups` phiên bản 4 vai trò chỉ hỗ trợ tạo/xem danh sách sao lưu thủ công.
-#### Nội dung mới
-Hoàn thiện `ProtectedRoute`, `RoleRoute`, xử lý `401`, phân trang `PAGE_SIZE = 20` và badge trạng thái trên `SystemBackupPage`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Khung định tuyến `App.tsx`, `ApiClient` và trang `/admin/backups` phiên bản 4 vai trò chỉ hỗ trợ tạo/xem danh sách sao lưu thủ công. | Cập nhật `ProtectedRoute`, `RoleRoute`, xử lý `401`, phân trang `PAGE_SIZE = 20` và badge trạng thái trên `SystemBackupPage`. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Giao diện mới chỉ theo 4 vai trò (`ADMIN` kiêm `BQT`), `SystemBackupPage` chưa có biểu mẫu cấu hình `backup-policy`, xem chi tiết từng job và thao tác `restore`; mô tả còn chứa tên biến nội bộ.
-#### Nội dung mới
-Đồng bộ theo chuẩn 4 SSOT (`CR-FE-01`): mở rộng `RoleCode` **5 vai trò** (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) với fallback điều hướng đúng cho từng vai trò, nâng timeout `ApiClient` đáp ứng `NFR-005` + hỗ trợ `Idempotency-Key`, mở rộng `SystemBackupPage` quản lý `BackupPolicy`, polling chi tiết job (`backups/{id}`) và luồng xác nhận `restore`, phủ `NFR-006`/`NFR-007` và gỡ tên biến/hàm nội bộ.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Giao diện mới chỉ theo 4 vai trò (`ADMIN` kiêm `BQT`), `SystemBackupPage` chưa có biểu mẫu cấu hình `backup-policy`, xem chi tiết từng job và thao tác `restore`; mô tả còn chứa tên biến nội bộ. | Đồng bộ theo chuẩn 4 SSOT (`CR-FE-01`): mở rộng `RoleCode` **5 vai trò** (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`) với fallback điều hướng đúng cho từng vai trò, nâng timeout `ApiClient` đáp ứng `NFR-005` + hỗ trợ `Idempotency-Key`, mở rộng `SystemBackupPage` quản lý `BackupPolicy`, polling chi tiết job (`backups/{id}`) và luồng xác nhận `restore`, phủ `NFR-006`/`NFR-007` và gỡ tên biến/hàm nội bộ. | `CR-FE-01`, `NFR-005`, `NFR-006`, `NFR-007` |

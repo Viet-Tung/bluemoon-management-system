@@ -62,28 +62,24 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế giao diện chính thức cho phân hệ quản lý quỹ đóng góp tự nguyện; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
-
-#### Nội dung mới
-- Thiết lập thiết kế Frontend ban đầu cho cụm Quỹ Đóng góp Tự nguyện gồm màn hình quản trị `DonationsPage.tsx` (2 tab `campaigns` và `donations` kèm `createPortal` `.print-portal-root` in phiếu thu `QT...`), tab `campaigns` xem tổng hợp công khai trong `PortalPage.tsx`, và cấu hình tuyến đường phân quyền tại `App.tsx`/`Sidebar.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Chưa có thiết kế giao diện chính thức cho phân hệ quản lý quỹ đóng góp tự nguyện; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API. | Thiết lập thiết kế Frontend ban đầu cho cụm Quỹ Đóng góp Tự nguyện gồm màn hình quản trị `DonationsPage.tsx` (2 tab `campaigns` và `donations` kèm `createPortal` `.print-portal-root` in phiếu thu `QT...`), tab `campaigns` xem tổng hợp công khai trong `PortalPage.tsx`, và cấu hình tuyến đường phân quyền tại `App.tsx`/`Sidebar.tsx`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Thiết kế Frontend cần được rà soát đối chiếu đầy đủ trạng thái màn hình, phân quyền hiển thị và tích hợp API giữa `DonationsPage.tsx` và `PortalPage.tsx` trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa thiết kế giao diện (`DonationsPage.tsx`, `PortalPage.tsx`) với đặc tả `DONATIONS.md`, thiết kế Backend tương ứng, hợp đồng API `docs/openapi.yaml` và yêu cầu tách biệt dữ liệu riêng tư `WL-026`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế Frontend cần được rà soát đối chiếu đầy đủ trạng thái màn hình, phân quyền hiển thị và tích hợp API giữa `DonationsPage.tsx` và `PortalPage.tsx` trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Frontend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa thiết kế giao diện (`DonationsPage.tsx`, `PortalPage.tsx`) với đặc tả `DONATIONS.md`, thiết kế Backend tương ứng, hợp đồng API `docs/openapi.yaml` và yêu cầu tách biệt dữ liệu riêng tư `WL-026`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Giao quyền tuyến `/donations` cho `ADMIN`, chưa phân tách thao tác theo từng vai trò (`ACCOUNTANT` tạo/đóng/hủy & chỉ thu `BANK_TRANSFER`; `TREASURER` chỉ thấy đợt `ACTIVE` & không hủy phiếu; `BQT` chỉ xem), giữ trạng thái `DRAFT`, chưa tích hợp API tải PDF `/donations/{id}/receipt` & `/portal/donations*` và liệt kê tên biến state/số dòng code-first, dùng `hộ gia đình`.
-
-#### Nội dung mới
-- Cập nhật `RoleRoute(['BQT', 'ACCOUNTANT', 'TREASURER'])` và ẩn/hiện thao tác đúng phân quyền SoD (`AC-41.5`), bỏ bộ lọc `DRAFT`, tích hợp tải PDF phiếu xác nhận cho cả nhân sự và cư dân (`AC-41.2`, `AC-41.6`) cùng lịch sử đóng góp của riêng hộ trên Portal (`AC-41.3`).
-- Chuẩn hóa thuật ngữ SSOT (`hộ`) và gỡ bỏ tên biến state/số dòng code-first.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Giao quyền tuyến `/donations` cho `ADMIN`, chưa phân tách thao tác theo từng vai trò (`ACCOUNTANT` tạo/đóng/hủy & chỉ thu `BANK_TRANSFER`; `TREASURER` chỉ thấy đợt `ACTIVE` & không hủy phiếu; `BQT` chỉ xem), giữ trạng thái `DRAFT`, chưa tích hợp API tải PDF `/donations/{id}/receipt` & `/portal/donations*` và liệt kê tên biến state/số dòng code-first, dùng `hộ gia đình`. | Cập nhật `RoleRoute(['BQT', 'ACCOUNTANT', 'TREASURER'])` và ẩn/hiện thao tác đúng phân quyền SoD (`AC-41.5`), bỏ bộ lọc `DRAFT`, tích hợp tải PDF phiếu xác nhận cho cả nhân sự và cư dân (`AC-41.2`, `AC-41.6`) cùng lịch sử đóng góp của riêng hộ trên Portal (`AC-41.3`). | `AC-41.5`, `AC-41.2`, `AC-41.6`, `AC-41.3` |
+| Nghiệp vụ hộ / cư dân | — | Chuẩn hóa thuật ngữ SSOT (`hộ`) và gỡ bỏ tên biến state/số dòng code-first. | Đồng bộ theo phiên bản |

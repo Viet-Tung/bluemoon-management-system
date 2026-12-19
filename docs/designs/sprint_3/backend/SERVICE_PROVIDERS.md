@@ -191,53 +191,43 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế router nhà cung cấp thu hộ và bảng đối soát theo kỳ `provider_settlements`.
-
-#### Nội dung mới
-- Thiết lập thiết kế Backend ban đầu cho cụm Nhà cung cấp Thu hộ gồm `ProviderSettlement` trong `models/fee.py`, schema `schemas/service_provider.py`, router `routers/service_providers.py` và kiểm tra ràng buộc `provider.is_active` trong `routers/fee_types.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Đối soát thu hộ | Chưa có thiết kế router nhà cung cấp thu hộ và bảng đối soát theo kỳ `provider_settlements`. | Thiết lập thiết kế Backend ban đầu cho cụm Nhà cung cấp Thu hộ gồm `ProviderSettlement` trong `models/fee.py`, schema `schemas/service_provider.py`, router `routers/service_providers.py` và kiểm tra ràng buộc `provider.is_active` trong `routers/fee_types.py`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát hạch toán đối soát và kiểm thử tích hợp Backend, phát hiện hàm `sync_provider_settlements` và `reconcile_provider_settlement` chỉ cộng `InvoiceItem.paid_amount`, làm thiếu phần công nợ thu hộ đã được bù trừ bởi `Invoice.credit_applied` (`BUG_BE_US_19_CREDIT_FIFO_01`).
-
-#### Nội dung mới
-- Bổ sung `compute_pass_through_collections` gọi hàm dùng chung `compute_item_credit_breakdowns` từ `services/credit_allocation.py` để cộng chính xác cả tiền mặt thu qua biên lai lẫn phần thu hộ khấu trừ từ số dư có theo thứ tự FIFO.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua rà soát hạch toán đối soát và kiểm thử tích hợp Backend, phát hiện hàm `sync_provider_settlements` và `reconcile_provider_settlement` chỉ cộng `InvoiceItem.paid_amount`, làm thiếu phần công nợ thu hộ đã được bù trừ bởi `Invoice.credit_applied` (`BUG_BE_US_19_CREDIT_FIFO_01`). | Bổ sung `compute_pass_through_collections` gọi hàm dùng chung `compute_item_credit_breakdowns` từ `services/credit_allocation.py` để cộng chính xác cả tiền mặt thu qua biên lai lẫn phần thu hộ khấu trừ từ số dư có theo thứ tự FIFO. | `BUG_BE_US_19_CREDIT_FIFO_01` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp cấu hình khoản thu hộ, phát hiện endpoint `PATCH /api/v1/fee-types/{id}` bỏ qua giá trị `provider_id: null` và `docs/openapi.yaml` thiếu thuộc tính `nullable: true` (`BUG_BE_US_39_PROVIDER_UNLINK_01`).
-
-#### Nội dung mới
-- Cập nhật `routers/fee_types.py` kiểm tra tường minh `if "provider_id" in req.model_fields_set` để phân biệt trường không truyền với giá trị `provider_id: null` khi gỡ liên kết nhà cung cấp.
-- Bổ sung `nullable: true` cho thuộc tính `FeeTypeUpdate.provider_id` trong `docs/openapi.yaml` để đồng bộ hợp đồng API.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Qua kiểm thử tích hợp cấu hình khoản thu hộ, phát hiện endpoint `PATCH /api/v1/fee-types/{id}` bỏ qua giá trị `provider_id: null` và `docs/openapi.yaml` thiếu thuộc tính `nullable: true` (`BUG_BE_US_39_PROVIDER_UNLINK_01`). | Cập nhật `routers/fee_types.py` kiểm tra tường minh `if "provider_id" in req.model_fields_set` để phân biệt trường không truyền với giá trị `provider_id: null` khi gỡ liên kết nhà cung cấp. | `BUG_BE_US_39_PROVIDER_UNLINK_01` |
+| Hợp đồng OpenAPI | — | Bổ sung `nullable: true` cho thuộc tính `FeeTypeUpdate.provider_id` trong `docs/openapi.yaml` để đồng bộ hợp đồng API. | Đồng bộ theo phiên bản |
 
 ### v1.3
 
-#### Nội dung cũ
-- Thiết kế Backend cần được rà soát toàn diện về hạch toán thu hộ, khóa đối soát `.with_for_update()` và ngữ nghĩa gỡ liên kết trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `SERVICE_PROVIDERS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us39_service_providers.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Đối soát thu hộ | Thiết kế Backend cần được rà soát về hạch toán thu hộ, khóa đối soát `.with_for_update()` và ngữ nghĩa gỡ liên kết trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Backend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `SERVICE_PROVIDERS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql` và bộ kiểm thử tích hợp `test_us39_service_providers.py`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Backend gộp thu hộ qua `compute_pass_through_collections` từ `InvoiceItem`/`billing_period_id`, phân quyền `ADMIN`/`ACCOUNTANT`, thiếu toàn bộ phân hệ `UtilityPayment` (`TH...`), xuất báo cáo đối soát Excel/PDF và chứa dead link `API_CONTRACT.md` cùng hash commit Git.
-
-#### Nội dung mới
-- Thiết kế lại chuẩn *Phương án A*: bổ sung `UtilityPayment`, `UtilityPaymentAllocation`, `utility_receipt_pdf.py` (`TH...`) và `settlement_export.py` (`GET /provider-settlements?format=xlsx|pdf`), tách hoàn toàn khỏi `invoices`/`billing_periods`/`credit_allocation`.
-- Cập nhật `provider_settlements` theo `billing_month`, bổ sung `POST /provider-settlements`, kiểm soát `409 ALREADY_RECONCILED` khi hủy giao dịch thu hộ, chuẩn hóa RBAC 5 vai trò (chặn `ADMIN`) và gỡ dead link `API_CONTRACT.md` / hash Git.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế Backend gộp thu hộ qua `compute_pass_through_collections` từ `InvoiceItem`/`billing_period_id`, phân quyền `ADMIN`/`ACCOUNTANT`, thiếu toàn bộ phân hệ `UtilityPayment` (`TH...`), xuất báo cáo đối soát Excel/PDF và chứa dead link `API_CONTRACT.md` cùng hash commit Git. | Thiết kế lại chuẩn *Phương án A*: bổ sung `UtilityPayment`, `UtilityPaymentAllocation`, `utility_receipt_pdf.py` (`TH...`) và `settlement_export.py` (`GET /provider-settlements?format=xlsx\|pdf`), tách khỏi `invoices`/`billing_periods`/`credit_allocation`. | Đồng bộ theo phiên bản |
+| Phân quyền (RBAC) | — | Cập nhật `provider_settlements` theo `billing_month`, bổ sung `POST /provider-settlements`, kiểm soát `409 ALREADY_RECONCILED` khi hủy giao dịch thu hộ, chuẩn hóa RBAC 5 vai trò (chặn `ADMIN`) và gỡ dead link `API_CONTRACT.md` / hash Git. | Đồng bộ theo phiên bản |
 
 ### v2.1
 
-#### Nội dung cũ
-- Phần Kiến trúc gói bản `v2.0` liệt kê tên file dự kiến `models/utility_payment.py`, `services/utility_receipt_pdf.py`, `services/settlement_export.py` và gộp toàn bộ phương thức vào `ServiceProvidersRouter`.
-
-#### Nội dung mới
-- Đồng bộ ngược theo cài đặt thực tế (`51d0fe7`): tách rõ `models/utility.py`, `schemas/utility.py`, `routers/utilities.py` (`UtilitiesRouter` quản lý subscription/bills/payments `TH...`) khỏi `routers/service_providers.py`, đồng thời tái sử dụng `services/utility_service.py`, `services/receipt_pdf.py` (`render_utility_payment_receipt_pdf`) và `services/report_export.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Phần Kiến trúc gói bản `v2.0` liệt kê tên file dự kiến `models/utility_payment.py`, `services/utility_receipt_pdf.py`, `services/settlement_export.py` và gộp toàn bộ phương thức vào `ServiceProvidersRouter`. | Đồng bộ ngược theo cài đặt thực tế (`51d0fe7`): tách rõ `models/utility.py`, `schemas/utility.py`, `routers/utilities.py` (`UtilitiesRouter` quản lý subscription/bills/payments `TH...`) khỏi `routers/service_providers.py`, đồng thời tái sử dụng `services/utility_service.py`, `services/receipt_pdf.py` (`render_utility_payment_receipt_pdf`) và `services/report_export.py`. | `51d0fe7` |

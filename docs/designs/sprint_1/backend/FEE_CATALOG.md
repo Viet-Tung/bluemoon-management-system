@@ -146,14 +146,16 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.3
-#### Nội dung cũ
-Thiết kế ban đầu cho phép cả `ADMIN` và `ACCOUNTANT` ghi, thiếu `is_mandatory`, thiếu kiểm tra trùng `name` và `FEE_TYPE_IN_USE`, `deactivate` cho phép gọi lặp không báo `ALREADY_INACTIVE`, và router còn alias ngoài `/api/v1`.
-#### Nội dung mới
-Hoàn thiện `{id:int}`, kiểm tra `provider.is_active == True`, gỡ `provider_id: null` qua `model_fields_set` và property `current_unit_price`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Thiết kế ban đầu cho phép cả `ADMIN` và `ACCOUNTANT` ghi, thiếu `is_mandatory`, thiếu kiểm tra trùng `name` và `FEE_TYPE_IN_USE`, `deactivate` cho phép gọi lặp không báo `ALREADY_INACTIVE`, và router còn alias ngoài `/api/v1`. | Cập nhật `{id:int}`, kiểm tra `provider.is_active == True`, gỡ `provider_id: null` qua `model_fields_set` và property `current_unit_price`. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Thiết kế chưa tách quyền `BQT` (chỉ xem) khỏi `ACCOUNTANT` (ghi), thiếu `is_mandatory`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE` và còn tham chiếu `docs/API_CONTRACT.md` / alias router.
-#### Nội dung mới
-Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền chuẩn SoD (`ACCOUNTANT` ghi / `BQT` chỉ xem), bổ sung cột `is_mandatory`, sửa kiểu trả về `Optional~int~` cho `current_unit_price`, làm rõ kiểm tra duy nhất `name` ở tầng ứng dụng (`409 DUPLICATE_FEE_NAME` chuẩn hóa + loại trừ chính bản ghi khi `PATCH`), đồng bộ đủ 8 trường trên `FeeTypeUpdate` và chỉ chặn `409 FEE_TYPE_IN_USE` khi `code`/`calc_method` thực sự đổi khác trên khoản đã phát sinh hóa đơn bắt buộc/thu hộ, bổ sung `404 NOT_FOUND` cho `deactivate_fee_type` (`409 ALREADY_INACTIVE`), bỏ alias ẩn khỏi `main.py` và bỏ tham chiếu `API_CONTRACT.md`.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế chưa tách quyền `BQT` (chỉ xem) khỏi `ACCOUNTANT` (ghi), thiếu `is_mandatory`, `DUPLICATE_FEE_NAME`, `FEE_TYPE_IN_USE`, `ALREADY_INACTIVE` và còn tham chiếu `docs/API_CONTRACT.md` / alias router. | Cập nhật theo chuẩn 4 SSOT (`CR-DB-01`, `CR-BE-01`): phân quyền chuẩn SoD (`ACCOUNTANT` ghi / `BQT` chỉ xem), bổ sung cột `is_mandatory`, sửa kiểu trả về `Optional~int~` cho `current_unit_price`, làm rõ kiểm tra duy nhất `name` ở tầng ứng dụng (`409 DUPLICATE_FEE_NAME` chuẩn hóa + loại trừ chính bản ghi khi `PATCH`), đồng bộ đủ 8 trường trên `FeeTypeUpdate` và chỉ chặn `409 FEE_TYPE_IN_USE` khi `code`/`calc_method` thực sự đổi khác trên khoản đã phát sinh hóa đơn bắt buộc/thu hộ, bổ sung `404 NOT_FOUND` cho `deactivate_fee_type` (`409 ALREADY_INACTIVE`), bỏ alias ẩn khỏi `main.py` và bỏ tham chiếu `API_CONTRACT.md`. | `CR-DB-01`, `CR-BE-01` |

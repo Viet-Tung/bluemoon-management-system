@@ -193,50 +193,42 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có đặc tả chính thức cho phân hệ Quầy thu ngân, sinh số biên lai, xuất PDF biểu mẫu `DOC-02` và báo cáo nợ đọng; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
-
-#### Nội dung mới
-- Thiết lập đặc tả ban đầu cho cụm Thu ngân, Biên lai Điện tử và Công nợ (`US-18`, `US-19`, `US-20`, `US-21`, `US-22`), chuẩn hóa luồng nghiệp vụ, hợp đồng API và cấu trúc dữ liệu trên `document_counters`, `payments`, `payment_allocations` và `household_credit_ledger`.
-- Xác định giao diện thao tác trên `CashierPage.tsx` cùng các thành phần Backend `models/payment.py`, `routers/cashier.py`, `routers/reports.py`, `services/debt_report.py` và `services/receipt_pdf.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Chưa có đặc tả chính thức cho phân hệ Quầy thu ngân, sinh số biên lai, xuất PDF biểu mẫu `DOC-02` và báo cáo nợ đọng; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API. | Thiết lập đặc tả ban đầu cho cụm Thu ngân, Biên lai Điện tử và Công nợ (`US-18`, `US-19`, `US-20`, `US-21`, `US-22`), chuẩn hóa luồng nghiệp vụ, hợp đồng API và cấu trúc dữ liệu trên `document_counters`, `payments`, `payment_allocations` và `household_credit_ledger`. | `DOC-02`, `US-18`, `US-19`, `US-20`, `US-21` |
+| Thay đổi #2 | — | Xác định giao diện thao tác trên `CashierPage.tsx` cùng các thành phần Backend `models/payment.py`, `routers/cashier.py`, `routers/reports.py`, `services/debt_report.py` và `services/receipt_pdf.py`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát thiết kế và kiểm thử tích hợp Backend trên quầy thu, báo cáo nợ và xuất PDF, phát hiện 4 nhóm khiếm khuyết (`BUG_BE_US_19_CREDIT_FIFO_01`..`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`): chưa khấu trừ `Invoice.credit_applied` vào công nợ từng dòng, dùng `with_for_update()` chung outer join, thiếu kiểm tra `CREDIT_ALREADY_APPLIED` khi hủy và tái kiểm tra idempotency sau khi khóa dòng, lệch múi giờ lọc ngày `+07:00`, chưa giữ khóa khi dựng PDF và đặt sai vị trí cột nhãn `SPAN` trong ReportLab.
-
-#### Nội dung mới
-- Bổ sung `services/credit_allocation.py` (`compute_item_credit_breakdowns`) làm nguồn tính chung phần công nợ sau khấu trừ `credit_applied` theo FIFO nhằm đảm bảo nhất quán giữa quầy thu ngân, gạch nợ và báo cáo nợ.
-- Siết bắt buộc header `Idempotency-Key` độ dài `8..100` ký tự kèm tái kiểm tra sau bước khóa dòng `with_for_update(of=InvoiceItem)`, tránh xung đột outer join trên PostgreSQL và ngăn thu trùng dưới tải đồng thời.
-- Bổ sung chốt bảo vệ `CREDIT_ALREADY_APPLIED` khi hủy biên lai có số dư có đã tiêu thụ, và chuẩn hóa múi giờ `_VN_TZ` (`+07:00`) trong `list_payments` để lọc ngày chính xác.
-- Quy định giữ khóa dòng khi dựng PDF qua `render_payment_receipt_pdf` kèm `print_count_override` để đồng bộ số lần in và dấu `BẢN SAO`, mở `expose_headers` trên `main.py`, và đặt nhãn tổng cộng tại cột `0` của vùng `SPAN` trên biểu mẫu PDF.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Idempotency | Qua rà soát thiết kế và kiểm thử tích hợp Backend trên quầy thu, báo cáo nợ và xuất PDF, phát hiện 4 nhóm khiếm khuyết (`BUG_BE_US_19_CREDIT_FIFO_01`..`BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04`): chưa khấu trừ `Invoice.credit_applied` vào công nợ từng dòng, dùng `with_for_update()` chung outer join, thiếu kiểm tra `CREDIT_ALREADY_APPLIED` khi hủy và tái kiểm tra idempotency sau khi khóa dòng, lệch múi giờ lọc ngày `+07:00`, chưa giữ khóa khi dựng PDF và đặt sai vị trí cột nhãn `SPAN` trong ReportLab. | Bổ sung `services/credit_allocation.py` (`compute_item_credit_breakdowns`) làm nguồn tính chung phần công nợ sau khấu trừ `credit_applied` theo FIFO nhằm đảm bảo nhất quán giữa quầy thu ngân, gạch nợ và báo cáo nợ. | `BUG_BE_US_19_CREDIT_FIFO_01`, `BUG_BE_US_20_PDF_SNAPSHOT_SPAN_04` |
+| Idempotency | — | Siết bắt buộc header `Idempotency-Key` độ dài `8..100` ký tự kèm tái kiểm tra sau bước khóa dòng `with_for_update(of=InvoiceItem)`, tránh xung đột outer join trên PostgreSQL và ngăn thu trùng dưới tải đồng thời. | Đồng bộ theo phiên bản |
+| Thay đổi #3 | — | Bổ sung chốt bảo vệ `CREDIT_ALREADY_APPLIED` khi hủy biên lai có số dư có đã tiêu thụ, và chuẩn hóa múi giờ `_VN_TZ` (`+07:00`) trong `list_payments` để lọc ngày chính xác. | Đồng bộ theo phiên bản |
+| Thay đổi #4 | — | Quy định giữ khóa dòng khi dựng PDF qua `render_payment_receipt_pdf` kèm `print_count_override` để đồng bộ số lần in và dấu `BẢN SAO`, mở `expose_headers` trên `main.py`, và đặt nhãn tổng cộng tại cột `0` của vùng `SPAN` trên biểu mẫu PDF. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp giao diện `CashierPage.tsx`, phát hiện hiển thị sai nhãn `(Bản sao)` ở lần in `print_count >= 1`, không tự đặt lại `allocationMode`, đồng bộ nợ hộ chưa dùng tham chiếu ổn định và sau hủy biên lai chưa ưu tiên tìm theo mã căn/mã hộ (`BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_18_CANCEL_SYNC_KW_02`).
-
-#### Nội dung mới
-- Điều chỉnh điều kiện nhãn bản sao thành `p.print_count > 1` để phân biệt đúng bản gốc lần đầu và bản in lại từ lần thứ 2 trở đi.
-- Đồng bộ trạng thái qua `allocationMode` và `selectedHouseholdRef`, bổ sung `preferredHidRef` khi chuyển từ danh sách nợ sang quầy thu nhằm giữ đúng hộ đang chọn.
-- Ưu tiên từ khóa `apartment_code || household_code` khi làm mới công nợ sau hủy biên lai để tải đúng hộ vừa thao tác.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử tích hợp giao diện `CashierPage.tsx`, phát hiện hiển thị sai nhãn `(Bản sao)` ở lần in `print_count >= 1`, không tự đặt lại `allocationMode`, đồng bộ nợ hộ chưa dùng tham chiếu ổn định và sau hủy biên lai chưa ưu tiên tìm theo mã căn/mã hộ (`BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_18_CANCEL_SYNC_KW_02`). | Điều chỉnh điều kiện nhãn bản sao thành `p.print_count > 1` để phân biệt đúng bản gốc lần đầu và bản in lại từ lần thứ 2 trở đi. | `BUG_FE_US_20_PRINT_COPY_BADGE_01`, `BUG_FE_US_18_CANCEL_SYNC_KW_02` |
+| Nghiệp vụ hộ / cư dân | — | Đồng bộ trạng thái qua `allocationMode` và `selectedHouseholdRef`, bổ sung `preferredHidRef` khi chuyển từ danh sách nợ sang quầy thu nhằm giữ đúng hộ đang chọn. | Đồng bộ theo phiên bản |
+| Nghiệp vụ hộ / cư dân | — | Ưu tiên từ khóa `apartment_code \|\| household_code` khi làm mới công nợ sau hủy biên lai để tải đúng hộ vừa thao tác. | Đồng bộ theo phiên bản |
 
 ### v1.3
 
-#### Nội dung cũ
-- Đặc tả cần được rà soát toàn diện về khả năng xuất tệp `XLSX`/`PDF` báo cáo công nợ ở Backend (tách bạch với chế độ `format=json` trên giao diện) và đối chiếu các quy tắc nghiệp vụ trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Đặc tả cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-18`..`US-22`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc hạch toán/khóa giao dịch và bộ kiểm thử tích hợp (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Đặc tả cần được rà soát về khả năng xuất tệp `XLSX`/`PDF` báo cáo công nợ ở Backend (tách bạch với chế độ `format=json` trên giao diện) và đối chiếu các quy tắc nghiệp vụ trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Đặc tả cụm Thu ngân Biên lai Công nợ cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa đặc tả nghiệp vụ (`US-18`..`US-22`), hợp đồng API `docs/openapi.yaml`, lược đồ cơ sở dữ liệu `database/01_schema.sql`, quy tắc hạch toán/khóa giao dịch và bộ kiểm thử tích hợp (`test_us18_19_22_cashier_payments.py`, `test_us20_21_receipt_debt.py`). | `US-18`, `US-22` |
 
 ### v2.0
 
-#### Nội dung cũ
-- Cấp quyền `ADMIN` trên lịch sử biên lai, báo cáo công nợ và hủy biên lai, chưa giới hạn `ACCOUNTANT` chỉ nhập `BANK_TRANSFER`, thiếu bước xác nhận nộp thừa (`confirm_overpayment`), thiếu bộ lọc `fee_type_id`/`overdue_only`/`status` & `OVERDUE` ở báo cáo công nợ, trả `404` cho truy cập chéo biên lai Portal và chưa tách `TD-01`/`TD-02`, lẫn nội dung code-first và thuật ngữ cũ.
-
-#### Nội dung mới
-- Chuẩn hóa RBAC 5 vai trò: chặn `ADMIN` toàn cụm (`403`), tách kênh `ACCOUNTANT` chỉ nhập `BANK_TRANSFER` (`AC-19.8`) và chỉ `ACCOUNTANT` được hủy biên lai (`AC-22.2`), bổ sung `BQT` xem Số dư có & báo cáo công nợ.
-- Bổ sung `confirm_overpayment` / `409 OVERPAYMENT_CONFIRMATION_REQUIRED` (`AC-19.5`), `409 PAYMENT_CANCELLED`, trả `403 FORBIDDEN` + `AuditLog` khi cư dân truy cập biên lai hộ khác (`AC-33.2`), mở rộng bộ lọc `OVERDUE`/`days_overdue` trên `DebtRow` & `DebtItem` (`AC-21.1`, `AC-21.2`), liên kết `TD-01`/`TD-03` tại `TECHNICAL_DEBT.md` và dọn sạch chi tiết code-first/thuật ngữ cũ.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Cấp quyền `ADMIN` trên lịch sử biên lai, báo cáo công nợ và hủy biên lai, chưa giới hạn `ACCOUNTANT` chỉ nhập `BANK_TRANSFER`, thiếu bước xác nhận nộp thừa (`confirm_overpayment`), thiếu bộ lọc `fee_type_id`/`overdue_only`/`status` & `OVERDUE` ở báo cáo công nợ, trả `404` cho truy cập chéo biên lai Portal và chưa tách `TD-01`/`TD-02`, lẫn nội dung code-first và thuật ngữ cũ. | Chuẩn hóa RBAC 5 vai trò: chặn `ADMIN` toàn cụm (`403`), tách kênh `ACCOUNTANT` chỉ nhập `BANK_TRANSFER` (`AC-19.8`) và chỉ `ACCOUNTANT` được hủy biên lai (`AC-22.2`), bổ sung `BQT` xem Số dư có & báo cáo công nợ. | `TD-01`, `TD-02`, `AC-19.8`, `AC-22.2` |
+| Nghiệp vụ hộ / cư dân | — | Bổ sung `confirm_overpayment` / `409 OVERPAYMENT_CONFIRMATION_REQUIRED` (`AC-19.5`), `409 PAYMENT_CANCELLED`, trả `403 FORBIDDEN` + `AuditLog` khi cư dân truy cập biên lai hộ khác (`AC-33.2`), mở rộng bộ lọc `OVERDUE`/`days_overdue` trên `DebtRow` & `DebtItem` (`AC-21.1`, `AC-21.2`), liên kết `TD-01`/`TD-03` tại `TECHNICAL_DEBT.md` và dọn sạch chi tiết code-first/thuật ngữ cũ. | `AC-19.5`, `AC-33.2`, `AC-21.1`, `AC-21.2`, `TD-01` |

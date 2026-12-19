@@ -106,18 +106,16 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Backend cụm Cổng Cư dân Tài chính ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh thiết kế gói, sơ đồ lớp, sơ đồ trình tự và bảo mật IDOR trả `403 FORBIDDEN` + `AuditLog` cho `US-35` đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Sơ đồ / Kiến trúc | Tài liệu Thiết kế Backend cụm Cổng Cư dân Tài chính ở dạng khung trống chưa điền nội dung cho Sprint 4. | Thiết lập thiết kế gói, sơ đồ lớp, sơ đồ trình tự và bảo mật IDOR trả `403 FORBIDDEN` + `AuditLog` cho `US-35` đồng bộ với [openapi.yaml](../../../openapi.yaml) và [01_schema.sql](../../../../database/01_schema.sql). | `US-35` |
 
 ### v2.1
 
-#### Nội dung cũ
-- Bản `v2.0` tham chiếu hai file dự kiến riêng `services/invoice_notice_pdf.py` và `services/utility_receipt_pdf.py`.
-
-#### Nội dung mới
-- Đồng bộ ngược theo cài đặt thực tế (`3bdb557`): toàn bộ hàm kết xuất PDF giấy báo phí, biên lai `BL...`, đóng góp `QT...` và thu hộ `TH...` đều dùng chung tại `services/receipt_pdf.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Bản `v2.0` tham chiếu hai file dự kiến riêng `services/invoice_notice_pdf.py` và `services/utility_receipt_pdf.py`. | Đồng bộ ngược theo cài đặt thực tế (`3bdb557`): toàn bộ hàm kết xuất PDF giấy báo phí, biên lai `BL...`, đóng góp `QT...` và thu hộ `TH...` đều dùng chung tại `services/receipt_pdf.py`. | `3bdb557` |

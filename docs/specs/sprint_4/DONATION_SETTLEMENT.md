@@ -80,10 +80,10 @@ Tuân thủ [openapi.yaml](../../openapi.yaml):
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Đặc tả cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung đặc tả cho Sprint 4.
-
-#### Nội dung mới
-- Khởi tạo đặc tả hoàn chỉnh cho `US-42` (`GET /api/v1/reports/donation-settlements`) đồng bộ với [openapi.yaml](../../openapi.yaml), [Nhóm_18_Epic_User_story.md](../../Nhóm_18_Epic_User_story.md), [Plan.pdf](../../Plan.pdf) và [01_schema.sql](../../../database/01_schema.sql).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Tài liệu Đặc tả cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung đặc tả cho Sprint 4. | Khởi tạo đặc tả cho `US-42` (`GET /api/v1/reports/donation-settlements`) đồng bộ với [openapi.yaml](../../openapi.yaml), [Nhóm_18_Epic_User_story.md](../../Nhóm_18_Epic_User_story.md), [Plan.pdf](../../Plan.pdf) và [01_schema.sql](../../../database/01_schema.sql). | `US-42` |

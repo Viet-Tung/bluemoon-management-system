@@ -62,36 +62,30 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế giao diện Frontend quản lý biến động cư trú, tạm trú và tạm vắng.
-
-#### Nội dung mới
-- Thiết lập thiết kế Frontend ban đầu cho cụm Biến động Cư trú gồm màn hình `TemporaryStaysPage.tsx` (3 tab `expiring`, `stays`, `absences` cùng 3 modal nghiệp vụ), phần mở rộng modal ghi nhận biến động nhân khẩu trên `ResidentsPage.tsx`, và tích hợp tuyến đường `/temporary-stays` (`ADMIN`) vào `App.tsx`, `Sidebar.tsx` và `DashboardPage.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Chưa có thiết kế giao diện Frontend quản lý biến động cư trú, tạm trú và tạm vắng. | Thiết lập thiết kế Frontend ban đầu cho cụm Biến động Cư trú gồm màn hình `TemporaryStaysPage.tsx` (3 tab `expiring`, `stays`, `absences` cùng 3 modal nghiệp vụ), phần mở rộng modal ghi nhận biến động nhân khẩu trên `ResidentsPage.tsx`, và tích hợp tuyến đường `/temporary-stays` (`ADMIN`) vào `App.tsx`, `Sidebar.tsx` và `DashboardPage.tsx`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp trên `ResidentsPage.tsx`, phát hiện nút lịch sử/biến động vẫn hiển thị đối với các bản ghi `is_deleted = true`, dẫn đến thao tác gọi API gặp lỗi `404` (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`).
-
-#### Nội dung mới
-- Bổ sung điều kiện hiển thị `!r.is_deleted` để ẩn nút thao tác biến động cư trú cho nhân khẩu đã xóa mềm trên `ResidentsPage.tsx`, bảo đảm nhất quán với quy tắc truy vấn của Backend.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử tích hợp trên `ResidentsPage.tsx`, phát hiện nút lịch sử/biến động vẫn hiển thị đối với các bản ghi `is_deleted = true`, dẫn đến thao tác gọi API gặp lỗi `404` (`BUG_FE_US_07_RESIDENT_EVENTS_BTN_03`). | Bổ sung điều kiện hiển thị `!r.is_deleted` để ẩn nút thao tác biến động cư trú cho nhân khẩu đã xóa mềm trên `ResidentsPage.tsx`, bảo đảm nhất quán với quy tắc truy vấn của Backend. | `BUG_FE_US_07_RESIDENT_EVENTS_BTN_03` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Thiết kế Frontend cần được rà soát toàn diện về quản lý trạng thái 3 tab, bộ lọc hộ gia đình và tích hợp API trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa `TemporaryStaysPage.tsx` và `ResidentsPage.tsx` với đặc tả `RESIDENCY_STAYS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Thiết kế Frontend cần được rà soát về quản lý trạng thái 3 tab, bộ lọc hộ gia đình và tích hợp API trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Frontend cụm Biến động Cư trú cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa `TemporaryStaysPage.tsx` và `ResidentsPage.tsx` với đặc tả `RESIDENCY_STAYS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Tuyến `/temporary-stays` và menu gán `RoleRoute(['ADMIN'])`, chưa có luồng gia hạn (`PATCH`), chưa hỗ trợ bỏ trống CCCD kèm `no_cccd_reason`, chưa có xem lịch sử biến động cả hộ (`GET /households/{id}/events`), cảnh báo quá hạn (`is_overdue`/`days_overdue`) và liệt kê tên biến state React cùng số dòng code-first.
-
-#### Nội dung mới
-- Cập nhật `RoleRoute(['BQT'])` trên tuyến `/temporary-stays` và ẩn thao tác cư trú khỏi `ADMIN`/`ACCOUNTANT`.
-- Bổ sung giao diện gia hạn tạm trú/tạm vắng (`PATCH`), trường `no_cccd_reason`, xem lịch sử biến động toàn hộ (`GET /households/{id}/events`), đánh dấu `is_overdue`/`days_overdue`, giới hạn form biến động còn 4 loại `CHUYEN_DEN`/`CHUYEN_DI`/`SINH`/`QUA_DOI`, chuẩn hóa thuật ngữ SSOT và gỡ bỏ tên biến state/số dòng code-first.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Tuyến `/temporary-stays` và menu gán `RoleRoute(['ADMIN'])`, chưa có luồng gia hạn (`PATCH`), chưa hỗ trợ bỏ trống CCCD kèm `no_cccd_reason`, chưa có xem lịch sử biến động cả hộ (`GET /households/{id}/events`), cảnh báo quá hạn (`is_overdue`/`days_overdue`) và liệt kê tên biến state React cùng số dòng code-first. | Cập nhật `RoleRoute(['BQT'])` trên tuyến `/temporary-stays` và ẩn thao tác cư trú khỏi `ADMIN`/`ACCOUNTANT`. | Đồng bộ theo phiên bản |
+| Nghiệp vụ hộ / cư dân | — | Bổ sung giao diện gia hạn tạm trú/tạm vắng (`PATCH`), trường `no_cccd_reason`, xem lịch sử biến động toàn hộ (`GET /households/{id}/events`), đánh dấu `is_overdue`/`days_overdue`, giới hạn form biến động còn 4 loại `CHUYEN_DEN`/`CHUYEN_DI`/`SINH`/`QUA_DOI`, chuẩn hóa thuật ngữ SSOT và gỡ bỏ tên biến state/số dòng code-first. | Đồng bộ theo phiên bản |

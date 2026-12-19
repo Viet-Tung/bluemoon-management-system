@@ -65,10 +65,10 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Frontend cụm Báo cáo Điều hành ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh kiến trúc thành phần, sơ đồ chuyển màn hình, bố cục tách quyền `BQT` vs `ACCOUNTANT` và tích hợp API cho `US-24`, `US-25`, `US-26`, `US-27` và `US-43` đồng bộ với [REPORTS_DASHBOARD.md](../../../specs/sprint_4/REPORTS_DASHBOARD.md) và [openapi.yaml](../../../openapi.yaml).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Sơ đồ / Kiến trúc | Tài liệu Thiết kế Frontend cụm Báo cáo Điều hành ở dạng khung trống chưa điền nội dung cho Sprint 4. | Thiết lập kiến trúc thành phần, sơ đồ chuyển màn hình, bố cục tách quyền `BQT` vs `ACCOUNTANT` và tích hợp API cho `US-24`, `US-25`, `US-26`, `US-27` và `US-43` đồng bộ với [REPORTS_DASHBOARD.md](../../../specs/sprint_4/REPORTS_DASHBOARD.md) và [openapi.yaml](../../../openapi.yaml). | `US-24`, `US-25`, `US-26`, `US-27`, `US-43` |

@@ -59,37 +59,31 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế giao diện chính thức cho Portal Cư dân và màn hình Xét duyệt hồ sơ; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API.
-
-#### Nội dung mới
-- Thiết lập thiết kế Frontend ban đầu cho cụm Cổng Cư dân và Hồ sơ gồm màn hình `PortalPage.tsx` (3 tab `household`, `requests`, `campaigns` cho `RESIDENT`), màn hình xét duyệt `ChangeRequestsReviewPage.tsx` (cho `ADMIN`), các hàm chuẩn hóa hiển thị tại `utils/format.ts` và cấu hình phân quyền route trong `App.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Chưa có thiết kế giao diện chính thức cho Portal Cư dân và màn hình Xét duyệt hồ sơ; trước đó chỉ có giao diện phác thảo cục bộ ban đầu chưa kết nối API. | Thiết lập thiết kế Frontend ban đầu cho cụm Cổng Cư dân và Hồ sơ gồm màn hình `PortalPage.tsx` (3 tab `household`, `requests`, `campaigns` cho `RESIDENT`), màn hình xét duyệt `ChangeRequestsReviewPage.tsx` (cho `ADMIN`), các hàm chuẩn hóa hiển thị tại `utils/format.ts` và cấu hình phân quyền route trong `App.tsx`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện lỗi kiểm tra `CCCD` theo tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, rớt tệp minh chứng đang gõ dở trong `evidenceInput`, thiếu màu badge 4 trạng thái cư trú và thiếu tên loại xe tiếng Việt (`BUG_FE_US_34_PORTAL_EVIDENCE_02`).
-
-#### Nội dung mới
-- Bổ sung điều kiện kiểm tra `(dobChanged || cccdChanged)` trước khi áp dụng quy tắc `CCCD >= 14` tuổi để không chặn nhầm các yêu cầu chỉnh sửa trường thông tin khác.
-- Tự động gộp `pendingEvidence` (`evidenceInput.trim()`) vào `finalEvidenceFiles` lúc gửi biểu mẫu để không mất minh chứng đang nhập dở, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử tích hợp Frontend trên `PortalPage.tsx`, phát hiện lỗi kiểm tra `CCCD` theo tuổi `14` ngay cả khi không sửa ngày sinh/CCCD, rớt tệp minh chứng đang gõ dở trong `evidenceInput`, thiếu màu badge 4 trạng thái cư trú và thiếu tên loại xe tiếng Việt (`BUG_FE_US_34_PORTAL_EVIDENCE_02`). | Bổ sung điều kiện kiểm tra `(dobChanged \|\| cccdChanged)` trước khi áp dụng quy tắc `CCCD >= 14` tuổi để không chặn nhầm các yêu cầu chỉnh sửa trường thông tin khác. | `BUG_FE_US_34_PORTAL_EVIDENCE_02` |
+| Thay đổi #2 | — | Tự động gộp `pendingEvidence` (`evidenceInput.trim()`) vào `finalEvidenceFiles` lúc gửi biểu mẫu để không mất minh chứng đang nhập dở, đồng thời bổ sung `RESIDENCE_STATUS_VARIANTS` và `VEHICLE_TYPE_LABELS`. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Thiết kế Frontend cần được rà soát đối chiếu đầy đủ quản lý trạng thái, phân quyền `RESIDENT`/`ADMIN` và ranh giới phạm vi Sprint 3 trước khi nghiệm thu.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa `PortalPage.tsx` và `ChangeRequestsReviewPage.tsx` với đặc tả `RESIDENT_PORTAL_PROFILE.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế Frontend cần được rà soát đối chiếu đầy đủ quản lý trạng thái, phân quyền `RESIDENT`/`ADMIN` và ranh giới phạm vi Sprint 3 trước khi nghiệm thu. | chốt phiên bản tài liệu Thiết kế Frontend cụm Cổng Cư dân Hồ sơ cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa `PortalPage.tsx` và `ChangeRequestsReviewPage.tsx` với đặc tả `RESIDENT_PORTAL_PROFILE.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Tuyến xét duyệt gắn cho `RoleRoute(['ADMIN'])`, tab hồ sơ chưa hiển thị tạm trú/tạm vắng/biến động cư trú, chưa có upload tệp minh chứng và liệt kê tên biến state React cùng số dòng code-first, dùng cụm `hộ gia đình`/`thành viên`.
-
-#### Nội dung mới
-- Cập nhật `RoleRoute(['BQT'])` cho màn hình xét duyệt, mở rộng giao diện Portal hiển thị đầy đủ tạm trú/tạm vắng/biến động cư trú (`AC-33.1`), bổ sung upload tệp minh chứng (`POST /portal/change-requests/evidence`) và khóa trường tính phí (`AC-34.4`).
-- Chuẩn hóa thuật ngữ SSOT (`hộ`, `nhân khẩu`) và gỡ bỏ tên biến state/số dòng code-first.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Tuyến xét duyệt gắn cho `RoleRoute(['ADMIN'])`, tab hồ sơ chưa hiển thị tạm trú/tạm vắng/biến động cư trú, chưa có upload tệp minh chứng và liệt kê tên biến state React cùng số dòng code-first, dùng cụm `hộ gia đình`/`thành viên`. | Cập nhật `RoleRoute(['BQT'])` cho màn hình xét duyệt, mở rộng giao diện Portal hiển thị đầy đủ tạm trú/tạm vắng/biến động cư trú (`AC-33.1`), bổ sung upload tệp minh chứng (`POST /portal/change-requests/evidence`) và khóa trường tính phí (`AC-34.4`). | `AC-33.1`, `AC-34.4` |
+| Nghiệp vụ hộ / cư dân | — | Chuẩn hóa thuật ngữ SSOT (`hộ`, `nhân khẩu`) và gỡ bỏ tên biến state/số dòng code-first. | Đồng bộ theo phiên bản |

@@ -60,14 +60,16 @@ flowchart TD
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Giao diện ban đầu gán quyền `ADMIN` cho thao tác ghi, thiếu trường `address` trên căn hộ, modal chuyển nhượng dùng ID hộ có sẵn (2 bước) và mô tả còn chứa tên biến nội bộ.
-#### Nội dung mới
-Hoàn thiện nhập diện tích thập phân, mở rộng tải bộ lọc tầng cho `ACCOUNTANT` và tích hợp điều hướng tìm kiếm.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Giao diện ban đầu gán quyền `ADMIN` cho thao tác ghi, thiếu trường `address` trên căn hộ, modal chuyển nhượng dùng ID hộ có sẵn (2 bước) và mô tả còn chứa tên biến nội bộ. | Cập nhật nhập diện tích thập phân, mở rộng tải bộ lọc tầng cho `ACCOUNTANT` và tích hợp điều hướng tìm kiếm. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Giao diện cũ cấp quyền ghi cho `ADMIN`, thiếu `address`, modal chuyển nhượng chọn hộ có sẵn, modal ngừng hộ chưa xử lý `confirm_with_balance` và modal đổi chủ hộ thiếu `member_relationship_updates`.
-#### Nội dung mới
-Đồng bộ theo 4 SSOT (`CR-FE-01`): chuyển `RoleRoute` và quyền ghi sang **`BQT`** (`ACCOUNTANT` chỉ xem, tuân thủ `NFR-011`), chuẩn hóa thuật ngữ `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), bổ sung `address`, trường bắt buộc của chủ hộ (`D-08`) và thông báo lỗi theo trường/trùng mã căn/trùng CCCD, nâng cấp modal **Chuyển nhượng 1 bước** tạo hộ mới tại chỗ kèm xử lý `DEBT_NOT_SETTLED`, thống nhất tên hàm `transferHousehold`, bổ sung cảnh báo/xác nhận `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`) khi ngừng hộ, thêm cập nhật & nhắc rà soát quan hệ nhân khẩu khi đổi chủ hộ và gỡ biểu thức code/tên biến state nội bộ khỏi tài liệu thiết kế.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Giao diện cũ cấp quyền ghi cho `ADMIN`, thiếu `address`, modal chuyển nhượng chọn hộ có sẵn, modal ngừng hộ chưa xử lý `confirm_with_balance` và modal đổi chủ hộ thiếu `member_relationship_updates`. | Đồng bộ theo 4 SSOT (`CR-FE-01`): chuyển `RoleRoute` và quyền ghi sang **`BQT`** (`ACCOUNTANT` chỉ xem, tuân thủ `NFR-011`), chuẩn hóa thuật ngữ `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), bổ sung `address`, trường bắt buộc của chủ hộ (`D-08`) và thông báo lỗi theo trường/trùng mã căn/trùng CCCD, nâng cấp modal **Chuyển nhượng 1 bước** tạo hộ mới tại chỗ kèm xử lý `DEBT_NOT_SETTLED`, thống nhất tên hàm `transferHousehold`, bổ sung cảnh báo/xác nhận `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`) khi ngừng hộ, thêm cập nhật & nhắc rà soát quan hệ nhân khẩu khi đổi chủ hộ và gỡ biểu thức code/tên biến state nội bộ khỏi tài liệu thiết kế. | `CR-FE-01`, `NFR-011` |

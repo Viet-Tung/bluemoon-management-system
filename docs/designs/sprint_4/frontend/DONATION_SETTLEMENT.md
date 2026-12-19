@@ -52,10 +52,10 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v2.0
 
-#### Nội dung cũ
-- Tài liệu Thiết kế Frontend cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung cho Sprint 4.
-
-#### Nội dung mới
-- Thiết lập hoàn chỉnh kiến trúc thành phần, sơ đồ chuyển màn hình, bố cục giao diện và tích hợp API cho `US-42` đồng bộ với [DONATION_SETTLEMENT.md](../../../specs/sprint_4/DONATION_SETTLEMENT.md) và [openapi.yaml](../../../openapi.yaml).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Sơ đồ / Kiến trúc | Tài liệu Thiết kế Frontend cụm Quyết toán Quỹ ở dạng khung trống chưa điền nội dung cho Sprint 4. | Thiết lập kiến trúc thành phần, sơ đồ chuyển màn hình, bố cục giao diện và tích hợp API cho `US-42` đồng bộ với [DONATION_SETTLEMENT.md](../../../specs/sprint_4/DONATION_SETTLEMENT.md) và [openapi.yaml](../../../openapi.yaml). | `US-42` |

@@ -77,14 +77,16 @@ flowchart TD
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.2
-#### Nội dung cũ
-Giao diện đăng nhập, đổi mật khẩu và quản trị người dùng theo cấu trúc 4 vai trò (`ADMIN` kiêm `BQT`), dùng biến state nội bộ trong mô tả thiết kế và cho phép `TREASURER`/`ADMIN` dùng Omnibox trên `Header`.
-#### Nội dung mới
-Hoàn thiện khôi phục phiên qua `/auth/me`, khóa modal đổi mật khẩu lần đầu, lọc `UsersManagementPage` phía server và khóa Omnibox khi chưa đổi mật khẩu.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Mô hình vai trò | Giao diện đăng nhập, đổi mật khẩu và quản trị người dùng theo cấu trúc 4 vai trò (`ADMIN` kiêm `BQT`), dùng biến state nội bộ trong mô tả thiết kế và cho phép `TREASURER`/`ADMIN` dùng Omnibox trên `Header`. | Cập nhật khôi phục phiên qua `/auth/me`, khóa modal đổi mật khẩu lần đầu, lọc `UsersManagementPage` phía server và khóa Omnibox khi chưa đổi mật khẩu. | Khởi tạo phiên bản |
 
 ### v2.0
-#### Nội dung cũ
-Thiết kế Frontend mới chỉ bám 4 vai trò (`ADMIN` thấy cả menu cư dân/tài chính), chọn `temporary_password` kèm alias cũ và phân quyền thanh tìm kiếm `Header` chưa khớp `US-23`.
-#### Nội dung mới
-Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): mở rộng `RoleCode` **5 vai trò** (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), bổ sung định tuyến mặc định đủ 5 vai trò, luồng đăng xuất `AC-28.5`, thông báo `401 INVALID_CREDENTIALS`/`403 ADMIN_LOCKED`/`400 SAME_AS_OLD_PASSWORD`, quy tắc mật khẩu `>= 8` ký tự chữ và số, chi tiết menu `Sidebar` 5 vai trò, bộ lọc đủ 5 vai trò & chặn đổi vai trò cho `RESIDENT` trong `UsersManagementPage`, giới hạn hiển thị Omnibox theo `US-23` (`BQT`, `ACCOUNTANT`) và bỏ tên biến state nội bộ khỏi tài liệu thiết kế.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Thiết kế Frontend mới chỉ bám 4 vai trò (`ADMIN` thấy cả menu cư dân/tài chính), chọn `temporary_password` kèm alias cũ và phân quyền thanh tìm kiếm `Header` chưa khớp `US-23`. | Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): mở rộng `RoleCode` **5 vai trò** (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), bổ sung định tuyến mặc định đủ 5 vai trò, luồng đăng xuất `AC-28.5`, thông báo `401 INVALID_CREDENTIALS`/`403 ADMIN_LOCKED`/`400 SAME_AS_OLD_PASSWORD`, quy tắc mật khẩu `>= 8` ký tự chữ và số, chi tiết menu `Sidebar` 5 vai trò, bộ lọc đủ 5 vai trò & chặn đổi vai trò cho `RESIDENT` trong `UsersManagementPage`, giới hạn hiển thị Omnibox theo `US-23` (`BQT`, `ACCOUNTANT`) và bỏ tên biến state nội bộ khỏi tài liệu thiết kế. | `US-23`, `CR-FE-01`, `AC-28.5` |

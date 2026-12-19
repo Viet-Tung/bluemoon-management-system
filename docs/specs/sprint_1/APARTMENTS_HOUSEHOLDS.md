@@ -157,14 +157,16 @@ Tuân thủ đầy đủ đặc tả tại [docs/openapi.yaml](../../openapi.yam
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0..v1.4
-#### Nội dung cũ
-Đặc tả ban đầu cho `US-01`, `US-02`, `US-03` theo vai trò `ADMIN`, `apartments` thiếu `address`, `PUT /head` chặn `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` của hộ tạo sẵn, `deactivate` chặn cứng công nợ bằng `DEBT_NOT_SETTLED`, còn note lệch OpenAPI và chi tiết biến UI/lỗi cũ.
-#### Nội dung mới
-Thiết lập tách biệt căn hộ-hộ, GIST khoảng nửa mở `[)` cho chuyển nhượng cùng ngày và hoàn thiện luồng căn hộ/hộ trên giao diện.
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Đặc tả ban đầu cho `US-01`, `US-02`, `US-03` theo vai trò `ADMIN`, `apartments` thiếu `address`, `PUT /head` chặn `DEBT_NOT_SETTLED`, `transfer` nhận `new_household_id` của hộ tạo sẵn, `deactivate` chặn cứng công nợ bằng `DEBT_NOT_SETTLED`, còn note lệch OpenAPI và chi tiết biến UI/lỗi cũ. | Thiết lập tách biệt căn hộ-hộ, GIST khoảng nửa mở `[)` cho chuyển nhượng cùng ngày và cập nhật luồng căn hộ/hộ trên giao diện. | `US-01`, `US-02`, `US-03` |
 
 ### v2.0
-#### Nội dung cũ
-Đặc tả cũ gán quyền cho `ADMIN`, thiếu `address` trên căn hộ, chặn nợ khi đổi chủ hộ, tách chuyển nhượng thành 2 bước và chưa phản ánh đóng `utility_subscriptions` hay cảnh báo `confirm_with_balance` khi ngừng hộ.
-#### Nội dung mới
-Cập nhật đồng bộ 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): chuyển thẩm quyền ghi về **`BQT`** (`ACCOUNTANT` chỉ xem đúng phạm vi `NFR-011`, chặn `ADMIN`/`TREASURER`/`RESIDENT`), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), sắp xếp đúng nhãn `AC-01.1..01.2` và đưa Chuyển nhượng 1 bước về `US-02`/`UC-02` (`US-03` chỉ còn Ngừng quản lý hộ), bổ sung `apartments.address`, bỏ `DEBT_NOT_SETTLED` tại `PUT /head` (thêm `member_relationship_updates`, nhắc rà soát quan hệ, cập nhật đại diện `RESIDENT`), chuyển `POST /transfer` sang giao dịch nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate` dùng `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`), bổ sung đóng `utility_subscriptions` + `fee_exemptions (REVOKED)` + `profile_change_requests (REJECTED)` khi `transfer`/`deactivate`, mở `GET /credit` cho `BQT`, và ghi nhận 3 biên nghiệp vụ hoãn sau Sprint 4 (`v1.1`).
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Đặc tả cũ gán quyền cho `ADMIN`, thiếu `address` trên căn hộ, chặn nợ khi đổi chủ hộ, tách chuyển nhượng thành 2 bước và chưa phản ánh đóng `utility_subscriptions` hay cảnh báo `confirm_with_balance` khi ngừng hộ. | Cập nhật đồng bộ 4 SSOT (`CR-DB-01`, `CR-BE-01`, `CR-FE-01`): chuyển thẩm quyền ghi về **`BQT`** (`ACCOUNTANT` chỉ xem đúng phạm vi `NFR-011`, chặn `ADMIN`/`TREASURER`/`RESIDENT`), đồng bộ thuật ngữ chuẩn `Hộ`/`Nhân khẩu`/`Mã căn hộ` (`T-01..T-05`), sắp xếp đúng nhãn `AC-01.1..01.2` và đưa Chuyển nhượng 1 bước về `US-02`/`UC-02` (`US-03` chỉ còn Ngừng quản lý hộ), bổ sung `apartments.address`, bỏ `DEBT_NOT_SETTLED` tại `PUT /head` (thêm `member_relationship_updates`, nhắc rà soát quan hệ, cập nhật đại diện `RESIDENT`), chuyển `POST /transfer` sang giao dịch nguyên tử 1 bước trả `HouseholdCreated`, cập nhật `deactivate` dùng `DEBT_CONFIRMATION_REQUIRED` (`confirm_with_debt`, `confirm_with_balance`), bổ sung đóng `utility_subscriptions` + `fee_exemptions (REVOKED)` + `profile_change_requests (REJECTED)` khi `transfer`/`deactivate`, mở `GET /credit` cho `BQT`, và ghi nhận 3 biên nghiệp vụ hoãn sau Sprint 4 (`v1.1`). | `CR-DB-01`, `CR-BE-01`, `CR-FE-01`, `NFR-011`, `AC-01.1..01.2` |

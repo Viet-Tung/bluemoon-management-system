@@ -57,35 +57,29 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Giao diện phác thảo cục bộ ban đầu (`FeeCatalogPage.tsx`) mới sử dụng dữ liệu tĩnh cục bộ, chưa có modal lịch sử đơn giá và chưa có màn hình `FeeExemptionsPage.tsx`.
-
-#### Nội dung mới
-- Triển khai hoàn chỉnh modal lịch sử đơn giá trong `FeeCatalogPage.tsx` và xây dựng màn hình `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`), thay thế giao diện phác thảo cục bộ ban đầu.
-- Kết nối trực tiếp các endpoint `/api/v1/fee-types/{id}/rates` và `/api/v1/fee-exemptions` thông qua `ApiClient`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Giao diện phác thảo cục bộ ban đầu (`FeeCatalogPage.tsx`) mới sử dụng dữ liệu tĩnh cục bộ, chưa có modal lịch sử đơn giá và chưa có màn hình `FeeExemptionsPage.tsx`. | Triển khai modal lịch sử đơn giá trong `FeeCatalogPage.tsx` và xây dựng màn hình `FeeExemptionsPage.tsx` (`PAGE_SIZE = 20`), thay thế giao diện phác thảo cục bộ ban đầu. | Khởi tạo phiên bản |
+| Bề mặt API | — | Kết nối trực tiếp các endpoint `/api/v1/fee-types/{id}/rates` và `/api/v1/fee-exemptions` thông qua `ApiClient`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Màn hình `FeeCatalogPage.tsx` chưa chọn nhà cung cấp thu hộ và khi đóng form tạo mới không đặt lại đầy đủ các trường chọn mặc định.
-
-#### Nội dung mới
-- Trong giai đoạn Sprint 3, bổ sung danh sách `activeProviders` cho khoản thu hộ, đặt lại đầy đủ các trường form tạo mới khi đóng và cho phép gửi `provider_id: null` khi chỉnh sửa, giữ ổn định hoàn toàn phần modal lịch sử đơn giá và `FeeExemptionsPage.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Màn hình `FeeCatalogPage.tsx` chưa chọn nhà cung cấp thu hộ và khi đóng form tạo mới không đặt lại đầy đủ các trường chọn mặc định. | Trong giai đoạn Sprint 3, bổ sung danh sách `activeProviders` cho khoản thu hộ, đặt lại đầy đủ các trường form tạo mới khi đóng và cho phép gửi `provider_id: null` khi chỉnh sửa, giữ ổn định phần modal lịch sử đơn giá và `FeeExemptionsPage.tsx`. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Chưa rà soát hoàn thiện phiên bản thiết kế Frontend cuối Sprint đồng bộ với đặc tả và hợp đồng API.
-
-#### Nội dung mới
-- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `FeeCatalogPage.tsx` và `FeeExemptionsPage.tsx` khớp hoàn toàn với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml`, CSDL và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Hợp đồng OpenAPI | Chưa rà soát cập nhật phiên bản thiết kế Frontend cuối Sprint đồng bộ với đặc tả và hợp đồng API. | Cập nhật rà soát tài liệu thiết kế Frontend cuối Sprint, xác nhận `FeeCatalogPage.tsx` và `FeeExemptionsPage.tsx` khớp với đặc tả `FEE_RATES_EXEMPTIONS.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml`, CSDL và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Frontend `v1.2` gán `RoleRoute(['ADMIN', 'ACCOUNTANT'])`, thiếu hỗ trợ nhập biểu giá bậc thang `tier_rates`, gộp thao tác tạo và thu hồi miễn giảm không phân tách `ACCOUNTANT` vs `BQT`, thiếu trạng thái `PENDING`/`EXPIRED`, thiếu nút Phê duyệt (`/approve`) và modal nhập lý do Thu hồi (`reason`), còn chứa tên biến state nội bộ và thuật ngữ `hộ gia đình`.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` & `ACCOUNTANT`), tách quyền tạo/duyệt/thu hồi SoD (`ACCOUNTANT` lập đề xuất `PENDING`, `BQT` Phê duyệt / Thu hồi kèm lý do), hỗ trợ `FeeTierRate[]` trong Modal đơn giá (`BQT` chỉ xem), bổ sung lọc `billing_period_id`, chuẩn hóa thuật ngữ `Hộ` và gỡ biến state nội bộ khỏi tài liệu thiết kế.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Thiết kế Frontend `v1.2` gán `RoleRoute(['ADMIN', 'ACCOUNTANT'])`, thiếu hỗ trợ nhập biểu giá bậc thang `tier_rates`, gộp thao tác tạo và thu hồi miễn giảm không phân tách `ACCOUNTANT` vs `BQT`, thiếu trạng thái `PENDING`/`EXPIRED`, thiếu nút Phê duyệt (`/approve`) và modal nhập lý do Thu hồi (`reason`), còn chứa tên biến state nội bộ và thuật ngữ `hộ gia đình`. | Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): cập nhật `RoleRoute(['BQT', 'ACCOUNTANT'])` (chỉ `BQT` & `ACCOUNTANT`), tách quyền tạo/duyệt/thu hồi SoD (`ACCOUNTANT` lập đề xuất `PENDING`, `BQT` Phê duyệt / Thu hồi kèm lý do), hỗ trợ `FeeTierRate[]` trong Modal đơn giá (`BQT` chỉ xem), bổ sung lọc `billing_period_id`, chuẩn hóa thuật ngữ `Hộ` và gỡ biến state nội bộ khỏi tài liệu thiết kế. | `CR-FE-01` |

@@ -164,37 +164,31 @@ erDiagram
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế mô hình, schema và API Backend quản lý đợt vận động và phiếu đóng góp tự nguyện.
-
-#### Nội dung mới
-- Thiết lập thiết kế Backend ban đầu cho cụm Quỹ Đóng góp Tự nguyện với `models/donation.py`, `schemas/donation.py`, `routers/donations.py` và hàm `load_campaigns_page(..., exclude_draft=True)` phục vụ `list_portal_campaigns` trong `routers/portal.py`.
-- Thiết kế tách biệt dữ liệu `donation_campaigns`/`donations` khỏi bảng công nợ và tích hợp bộ sinh số chứng từ `DocumentCounter` (`counter_code="DONATION"`, `prefix="QT"`).
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Chưa có thiết kế mô hình, schema và API Backend quản lý đợt vận động và phiếu đóng góp tự nguyện. | Thiết lập thiết kế Backend ban đầu cho cụm Quỹ Đóng góp Tự nguyện với `models/donation.py`, `schemas/donation.py`, `routers/donations.py` và hàm `load_campaigns_page(..., exclude_draft=True)` phục vụ `list_portal_campaigns` trong `routers/portal.py`. | Khởi tạo phiên bản |
+| Thay đổi #2 | — | Thiết kế tách biệt dữ liệu `donation_campaigns`/`donations` khỏi bảng công nợ và tích hợp bộ sinh số chứng từ `DocumentCounter` (`counter_code="DONATION"`, `prefix="QT"`). | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua rà soát xử lý ngoại lệ và kiểm thử tích hợp Backend, phát hiện hàm `create_donation` chưa bắt `IntegrityError` quanh thao tác `flush()`, ghi `AuditLog` và hoàn tất giao dịch CSDL (`BUG_BE_US_41_DONATION_CONFLICT_04`).
-
-#### Nội dung mới
-- Bổ sung khối `try/except IntegrityError` bao quanh thao tác `flush()`, `_write_audit_log` và hoàn tất giao dịch trong `routers/donations.py` để hoàn tác an toàn và trả về `409 CONFLICT` khi phát sinh xung đột dữ liệu.
-- Bổ sung kịch bản kiểm thử xung đột đồng thời tương ứng trong `test_us40_41_donations.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nhật ký kiểm toán | Qua rà soát xử lý ngoại lệ và kiểm thử tích hợp Backend, phát hiện hàm `create_donation` chưa bắt `IntegrityError` quanh thao tác `flush()`, ghi `AuditLog` và hoàn tất giao dịch CSDL (`BUG_BE_US_41_DONATION_CONFLICT_04`). | Bổ sung khối `try/except IntegrityError` bao quanh thao tác `flush()`, `_write_audit_log` và hoàn tất giao dịch trong `routers/donations.py` để hoàn tác an toàn và trả về `409 CONFLICT` khi phát sinh xung đột dữ liệu. | `BUG_BE_US_41_DONATION_CONFLICT_04` |
+| Phạm vi kiểm thử | — | Bổ sung kịch bản kiểm thử xung đột đồng thời tương ứng trong `test_us40_41_donations.py`. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- Thiết kế Backend cần được rà soát đối chiếu toàn diện với đặc tả tính năng và hợp đồng API trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Backend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `DONATIONS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | Thiết kế Backend cần được rà soát đối chiếu với đặc tả tính năng và hợp đồng API trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Backend cụm Quỹ Đóng góp Tự nguyện cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Bảo mật | — | Xác nhận đồng bộ nhất quán giữa thiết kế lớp/trình tự/CSDL với đặc tả `DONATIONS.md`, hợp đồng API `docs/openapi.yaml`, lược đồ `database/01_schema.sql`, quy tắc bảo mật `WL-026` và bộ kiểm thử tích hợp `test_us40_41_donations.py`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Phân quyền dùng chung `_STAFF_ROLES = ("ADMIN", "ACCOUNTANT", "TREASURER")` cho mọi endpoint, giữ trạng thái `DRAFT`, chưa có kiểm tra kênh `BANK_TRANSFER`, `HOUSEHOLD_INACTIVE`, `end_date`, `Idempotency-Key`, chưa có PDF `/donations/{id}/receipt` và `/portal/donations*`, liên kết dead link `API_CONTRACT.md`.
-
-#### Nội dung mới
-- Chuyển phân quyền chi tiết theo từng endpoint SSOT (chặn `ADMIN`, lọc `ACTIVE` cho `TREASURER`, giới hạn hủy cho riêng `ACCOUNTANT`, giới hạn `ACCOUNTANT` thu `BANK_TRANSFER`), bỏ trạng thái `DRAFT`, bổ sung xuất PDF `/donations/{id}/receipt` & `/portal/donations*`, `print_count`, `Idempotency-Key` và cập nhật sơ đồ lớp/CSDL đồng bộ `database/01_schema.sql`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân quyền (RBAC) | Phân quyền dùng chung `_STAFF_ROLES = ("ADMIN", "ACCOUNTANT", "TREASURER")` cho mọi endpoint, giữ trạng thái `DRAFT`, chưa có kiểm tra kênh `BANK_TRANSFER`, `HOUSEHOLD_INACTIVE`, `end_date`, `Idempotency-Key`, chưa có PDF `/donations/{id}/receipt` và `/portal/donations*`, liên kết dead link `API_CONTRACT.md`. | Chuyển phân quyền chi tiết theo từng endpoint SSOT (chặn `ADMIN`, lọc `ACTIVE` cho `TREASURER`, giới hạn hủy cho riêng `ACCOUNTANT`, giới hạn `ACCOUNTANT` thu `BANK_TRANSFER`), bỏ trạng thái `DRAFT`, bổ sung xuất PDF `/donations/{id}/receipt` & `/portal/donations*`, `print_count`, `Idempotency-Key` và cập nhật sơ đồ lớp/CSDL đồng bộ `database/01_schema.sql`. | Đồng bộ theo phiên bản |

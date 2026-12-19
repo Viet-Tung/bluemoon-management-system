@@ -61,37 +61,31 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Giao diện phác thảo cục bộ ban đầu (`ResidentsPage.tsx`) sử dụng lời gọi hàm chưa chuẩn `getResidents()` thay vì endpoint phân trang nhân khẩu theo hộ gia đình.
-
-#### Nội dung mới
-- Xây dựng hoàn chỉnh màn hình hai cột `ResidentsPage.tsx` (`/residents`) và modal tái sử dụng `ExcelImportModal.tsx` thay thế giao diện phác thảo cục bộ ban đầu.
-- Tích hợp thanh tìm kiếm toàn cục Omnibox trên `Header.tsx` kết nối `ApiClient.globalSearch` với debounce `300ms` và modal xem nhanh cho vai trò `TREASURER`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phân trang | Giao diện phác thảo cục bộ ban đầu (`ResidentsPage.tsx`) sử dụng lời gọi hàm chưa chuẩn `getResidents()` thay vì endpoint phân trang nhân khẩu theo hộ gia đình. | Xây dựng màn hình hai cột `ResidentsPage.tsx` (`/residents`) và modal tái sử dụng `ExcelImportModal.tsx` thay thế giao diện phác thảo cục bộ ban đầu. | Khởi tạo phiên bản |
+| Thay đổi #2 | — | Tích hợp thanh tìm kiếm toàn cục Omnibox trên `Header.tsx` kết nối `ApiClient.globalSearch` với debounce `300ms` và modal xem nhanh cho vai trò `TREASURER`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử giao diện phát hiện 3 vấn đề: `Header` truyền nguyên chuỗi tiêu đề kèm tiền tố nhãn vào query `?q=` khi điều hướng (`BUG_FE_US_23_OMNIBOX_PREFIX_01`), Omnibox vẫn hoạt động khi `must_change_password = true` (`BUG_FE_US_29_OMNIBOX_PW_LOCK_02`), và `ResidenceStatus` thiếu giá trị `DA_QUA_DOI` (`BUG_FE_US_05_DA_QUA_DOI_03`).
-
-#### Nội dung mới
-- Bổ sung hàm `extractSearchKeyword` trong `Header.tsx` để loại bỏ tiền tố nhãn trước khi điều hướng `?q=`, đồng thời bổ sung điều kiện `!user?.must_change_password` cho `canSearch`.
-- Thêm giá trị `DA_QUA_DOI` vào `ResidenceStatus` trong `types/index.ts`, cùng bộ lọc và badge hiển thị trên `ResidentsPage.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử giao diện phát hiện 3 vấn đề: `Header` truyền nguyên chuỗi tiêu đề kèm tiền tố nhãn vào query `?q=` khi điều hướng (`BUG_FE_US_23_OMNIBOX_PREFIX_01`), Omnibox vẫn hoạt động khi `must_change_password = true` (`BUG_FE_US_29_OMNIBOX_PW_LOCK_02`), và `ResidenceStatus` thiếu giá trị `DA_QUA_DOI` (`BUG_FE_US_05_DA_QUA_DOI_03`). | Bổ sung hàm `extractSearchKeyword` trong `Header.tsx` để loại bỏ tiền tố nhãn trước khi điều hướng `?q=`, đồng thời bổ sung điều kiện `!user?.must_change_password` cho `canSearch`. | `BUG_FE_US_23_OMNIBOX_PREFIX_01`, `BUG_FE_US_29_OMNIBOX_PW_LOCK_02`, `BUG_FE_US_05_DA_QUA_DOI_03` |
+| Thay đổi #2 | — | Thêm giá trị `DA_QUA_DOI` vào `ResidenceStatus` trong `types/index.ts`, cùng bộ lọc và badge hiển thị trên `ResidentsPage.tsx`. | Đồng bộ theo phiên bản |
 
 ### v1.2
 
-#### Nội dung cũ
-- `ResidentsPage` chưa hiển thị tab/modal ghi nhận biến động cư trú và modal xem nhanh Omnibox của `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả không có `household_id`.
-
-#### Nội dung mới
-- Trong giai đoạn Sprint 3, mở rộng `ResidentsPage.tsx` với modal biến động cư trú và ẩn nút thao tác trên dòng đã xóa mềm, đồng thời siết điều kiện `canOpenCashierFromPreview` theo `household_id` trên `Header.tsx`.
-- Hoàn thiện rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Thay đổi #1 | `ResidentsPage` chưa hiển thị tab/modal ghi nhận biến động cư trú và modal xem nhanh Omnibox của `TREASURER` hiển thị nút chuyển quầy thu ngay cả khi kết quả không có `household_id`. | Trong giai đoạn Sprint 3, mở rộng `ResidentsPage.tsx` với modal biến động cư trú và ẩn nút thao tác trên dòng đã xóa mềm, đồng thời siết điều kiện `canOpenCashierFromPreview` theo `household_id` trên `Header.tsx`. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Cập nhật rà soát tài liệu thiết kế Frontend cuối Sprint, đồng bộ với đặc tả `RESIDENTS_SEARCH.md` (`v1.3`), thiết kế Backend, `docs/openapi.yaml` và kiểm thử tích hợp. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Thiết kế Frontend `v1.2` cho `ADMIN` và `ACCOUNTANT` truy cập `/residents`, `ExcelImportModal` mới chỉ import 1 bước, thiếu trường `permanent_address`/`no_cccd_reason`/`created_accounts`, thanh Omnibox mở cả cho `ADMIN`/`TREASURER` và thiếu `FEE_TYPE`, còn chứa tên biến state nội bộ và thuật ngữ `Hộ gia đình`.
-
-#### Nội dung mới
-- Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): đặt `RoleRoute(['BQT'])` cho `/residents`, nâng cấp `ExcelImportModal` sang quy trình 2 bước (`previewImportExcel` $\rightarrow$ `importExcel` hiển thị `created_accounts`), bổ sung `permanent_address` & `no_cccd_reason`, thu hẹp Omnibox về `BQT` & `ACCOUNTANT` có thêm `FEE_TYPE` và ẩn PII cho `ACCOUNTANT` (`NFR-011`), hiển thị `"Không tìm thấy kết quả"`, chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Thiết kế Frontend `v1.2` cho `ADMIN` và `ACCOUNTANT` truy cập `/residents`, `ExcelImportModal` mới chỉ import 1 bước, thiếu trường `permanent_address`/`no_cccd_reason`/`created_accounts`, thanh Omnibox mở cả cho `ADMIN`/`TREASURER` và thiếu `FEE_TYPE`, còn chứa tên biến state nội bộ và thuật ngữ `Hộ gia đình`. | Đồng bộ chuẩn 4 SSOT (`CR-FE-01`): đặt `RoleRoute(['BQT'])` cho `/residents`, nâng cấp `ExcelImportModal` sang quy trình 2 bước (`previewImportExcel` $\rightarrow$ `importExcel` hiển thị `created_accounts`), bổ sung `permanent_address` & `no_cccd_reason`, thu hẹp Omnibox về `BQT` & `ACCOUNTANT` có thêm `FEE_TYPE` và ẩn PII cho `ACCOUNTANT` (`NFR-011`), hiển thị `"Không tìm thấy kết quả"`, chuẩn hóa thuật ngữ `Hộ` và văn phong Design-Before-Code. | `CR-FE-01`, `NFR-011` |

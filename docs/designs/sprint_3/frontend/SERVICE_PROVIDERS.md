@@ -60,36 +60,30 @@ flowchart LR
 
 ## Danh sách chỉnh sửa
 
+> Ghi chú quy chuẩn: trình bày đối xứng theo từng hạng mục thay đổi (`Trước` → `Sau` → `Lý do / Căn cứ`), dùng văn phong mô tả trung tính.
+
 ### v1.0
 
-#### Nội dung cũ
-- Chưa có thiết kế giao diện Frontend quản lý nhà cung cấp thu hộ và đối soát theo kỳ.
-
-#### Nội dung mới
-- Thiết lập thiết kế Frontend ban đầu cho cụm Nhà cung cấp Thu hộ gồm màn hình `ServiceProvidersPage.tsx` (2 tab `providers` và `settlements`), tích hợp chọn/gỡ nhà cung cấp trên `FeeCatalogPage.tsx` và cấu hình tuyến `/service-providers` (`ADMIN`, `ACCOUNTANT`) tại `App.tsx` và `Sidebar.tsx`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Đối soát thu hộ | Chưa có thiết kế giao diện Frontend quản lý nhà cung cấp thu hộ và đối soát theo kỳ. | Thiết lập thiết kế Frontend ban đầu cho cụm Nhà cung cấp Thu hộ gồm màn hình `ServiceProvidersPage.tsx` (2 tab `providers` và `settlements`), tích hợp chọn/gỡ nhà cung cấp trên `FeeCatalogPage.tsx` và cấu hình tuyến `/service-providers` (`ADMIN`, `ACCOUNTANT`) tại `App.tsx` và `Sidebar.tsx`. | Khởi tạo phiên bản |
 
 ### v1.1
 
-#### Nội dung cũ
-- Qua kiểm thử tích hợp trên `FeeCatalogPage.tsx`, phát hiện danh sách chọn hiển thị cả nhà cung cấp ngừng hoạt động, thiếu đặt lại đầy đủ trạng thái biểu mẫu tạo mới và chưa gửi `provider_id: null` khi bỏ chọn nhà cung cấp thu hộ (`BUG_FE_US_39_PROVIDER_RESET_05`).
-
-#### Nội dung mới
-- Lọc chỉ hiển thị `activeProviders` (`is_active = true`) trong danh sách chọn của biểu mẫu khoản thu, đặt lại toàn bộ các trường tạo mới để tránh sót dữ liệu cũ và gửi tường minh `provider_id: null` khi gỡ liên kết.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phạm vi kiểm thử | Qua kiểm thử tích hợp trên `FeeCatalogPage.tsx`, phát hiện danh sách chọn hiển thị cả nhà cung cấp ngừng hoạt động, thiếu đặt lại đầy đủ trạng thái biểu mẫu tạo mới và chưa gửi `provider_id: null` khi bỏ chọn nhà cung cấp thu hộ (`BUG_FE_US_39_PROVIDER_RESET_05`). | Lọc chỉ hiển thị `activeProviders` (`is_active = true`) trong danh sách chọn của biểu mẫu khoản thu, đặt lại toàn bộ các trường tạo mới để tránh sót dữ liệu cũ và gửi tường minh `provider_id: null` khi gỡ liên kết. | `BUG_FE_US_39_PROVIDER_RESET_05` |
 
 ### v1.2
 
-#### Nội dung cũ
-- Thiết kế Frontend cần được rà soát đối chiếu đầy đủ trạng thái màn hình, kiểm tra nhà cung cấp ngừng hoạt động và tích hợp API trước khi nghiệm thu cuối Sprint 3.
-
-#### Nội dung mới
-- Hoàn thiện và đóng băng tài liệu Thiết kế Frontend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3.
-- Xác nhận đồng bộ nhất quán giữa `ServiceProvidersPage.tsx` và `FeeCatalogPage.tsx` với đặc tả `SERVICE_PROVIDERS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Nghiệp vụ hộ / cư dân | Thiết kế Frontend cần được rà soát đối chiếu đầy đủ trạng thái màn hình, kiểm tra nhà cung cấp ngừng hoạt động và tích hợp API trước khi nghiệm thu cuối Sprint 3. | chốt phiên bản tài liệu Thiết kế Frontend cụm Nhà cung cấp Thu hộ cho giai đoạn nghiệm thu cuối Sprint 3. | Đồng bộ theo phiên bản |
+| Hợp đồng OpenAPI | — | Xác nhận đồng bộ nhất quán giữa `ServiceProvidersPage.tsx` và `FeeCatalogPage.tsx` với đặc tả `SERVICE_PROVIDERS.md`, thiết kế Backend tương ứng và hợp đồng API `docs/openapi.yaml`. | Đồng bộ theo phiên bản |
 
 ### v2.0
 
-#### Nội dung cũ
-- Tuyến `/service-providers` cấp quyền `ADMIN`, bộ lọc đối soát gắn với `billing_period_id`, thiếu giao diện quản lý `utility-payments` (thu hộ, in biên lai PDF `TH...`, hủy), tạo bảng đối soát và xuất Excel/PDF theo `billing_month`, liệt kê tên biến state React cùng số dòng code-first.
-
-#### Nội dung mới
-- Chuyển hoàn toàn theo *Phương án A* (tách khỏi `billing_periods` sang `billing_month`), bổ sung giao diện giao dịch thu hộ `UtilityPayment`, tải PDF `TH...`, nút hủy chỉ cho `ACCOUNTANT`, tạo & xuất báo cáo đối soát Excel/PDF (`AC-39.2`).
-- Áp dụng RBAC `BQT`/`ACCOUNTANT`/`TREASURER` (chặn `ADMIN`) và gỡ tên biến state/số dòng code-first.
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Xuất báo cáo | Tuyến `/service-providers` cấp quyền `ADMIN`, bộ lọc đối soát gắn với `billing_period_id`, thiếu giao diện quản lý `utility-payments` (thu hộ, in biên lai PDF `TH...`, hủy), tạo bảng đối soát và xuất Excel/PDF theo `billing_month`, liệt kê tên biến state React cùng số dòng code-first. | chuyển theo *Phương án A* (tách khỏi `billing_periods` sang `billing_month`), bổ sung giao diện giao dịch thu hộ `UtilityPayment`, tải PDF `TH...`, nút hủy chỉ cho `ACCOUNTANT`, tạo & xuất báo cáo đối soát Excel/PDF (`AC-39.2`). | `AC-39.2` |
+| Phân quyền (RBAC) | — | Áp dụng RBAC `BQT`/`ACCOUNTANT`/`TREASURER` (chặn `ADMIN`) và gỡ tên biến state/số dòng code-first. | Đồng bộ theo phiên bản |
