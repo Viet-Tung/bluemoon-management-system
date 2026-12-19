@@ -8,33 +8,35 @@ Tài liệu này giúp 5 thành viên hiểu thống nhất về cấu trúc k�
 
 Để đáp ứng yêu cầu `NFR-009` (dễ dàng mở rộng sang v2.0 cho Phí gửi xe `EP-06` và Điện nước `EP-07`) đồng thời phù hợp với quy mô nhóm 5 sinh viên làm việc trong 4 tháng, hệ thống sử dụng kiến trúc **Phân tầng theo Module (Modular Layered Architecture)**:
 
+```mermaid
+flowchart TD
+    subgraph Client["Trình duyệt (React 19 SPA)"]
+        UI["Pages / Components"]
+        Route["Router & RoleRoute"]
+        API["ApiClient (fetch + JWT)"]
+        UI --> Route --> API
+    end
+
+    subgraph Server["Backend (FastAPI)"]
+        MW["CORS / Auth & RBAC Middleware"]
+        R["Routers (/api/v1) + Pydantic Schemas"]
+        S["Services (nghiệp vụ, PDF, Excel)"]
+        M["SQLAlchemy ORM Models"]
+        MW --> R --> S --> M
+    end
+
+    subgraph Data["Lưu trữ (PostgreSQL 15+)"]
+        DB["CSDL quan hệ (33 bảng, Triggers, Views)"]
+        BK["pg_dump / pg_restore (bán tự động)"]
+    end
+
+    API -- "REST JSON / HTTPS" --> MW
+    M --> DB
+    S -. "backup_service" .-> BK
+    BK -.-> DB
 ```
-[ Trình duyệt Web (Chrome / Edge - NFR-006) ]
-                     │
-                     ▼ (HTTPS / RESTful JSON API)
-┌─────────────────────────────────────────────────────────────┐
-│                   FRONTEND (React 19 SPA)                   │
-│  [Vite 8 Dev/Proxy] -> [Router/RoleRoute] -> [ApiClient]    │
-└─────────────────────────────────────────────────────────────┘
-                     │
-                     ▼
-┌─────────────────────────────────────────────────────────────┐
-│                BACKEND (FastAPI / Modular Monolith)         │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │ CORS -> JWT Auth -> RBAC Guard -> Exception Handlers  │  │
-│  └───────────────────────────────────────────────────────┘  │
-│  ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌─────────────┐  │
-│  │  Routers  │ │  Schemas  │ │  Services │ │ ORM Models  │  │
-│  │ (21 mods) │ │(Pydantic) │ │ (PDF/XLS) │ │  (33 bảng)  │  │
-│  └───────────┘ └───────────┘ └───────────┘ └─────────────┘  │
-└─────────────────────────────────────────────────────────────┘
-                     │
-                     ▼
-┌─────────────────────────────────────────────────────────────┐
-│        POSTGRESQL 15+ (ACID, AuditLog bất biến, Triggers)   │
-│     + Sao lưu/Phục hồi bán tự động (pg_dump / pg_restore)   │
-└─────────────────────────────────────────────────────────────┘
-```
+
+*(Ở môi trường dev, Vite `8` chỉ đóng vai trò dev server phục vụ bundle SPA và proxy `/api` sang `:8000`.)*
 
 ### 1.1. Stack công nghệ (Tech Stack)
 
