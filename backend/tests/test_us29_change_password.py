@@ -1,6 +1,6 @@
 """
 Unit & Integration Tests for US-29: Đổi mật khẩu cá nhân (Change Password).
-Black-Box Testing Specification according to AC-29.1, docs/openapi.yaml & docs/API_CONTRACT.md:
+Black-Box Testing Specification according to AC-29.1, docs/openapi.yaml & docs/openapi.yaml:
 - Endpoint: POST /api/v1/auth/change-password
 - Authentication: Yêu cầu Bearer JWT Token hợp lệ (tất cả vai trò: ADMIN, ACCOUNTANT, TREASURER, RESIDENT).
 - Phản hồi thành công: HTTP 204 No Content.
@@ -758,10 +758,9 @@ def test_reusing_initial_old_password_fails_after_change(client):
 
 def test_change_password_to_identical_password(client, db_session):
     """
-    Đổi mật khẩu mới giống hệt mật khẩu hiện tại (new_password == old_password):
-    - Đạt chuẩn độ mạnh -> Hệ thống cho phép thành công (HTTP 204).
-    - Tạo ra mã băm mới (khác mã băm cũ do muối salt bcrypt ngẫu nhiên).
-    - Vẫn đăng nhập thành công bình thường.
+    AC-29.3: Đổi mật khẩu mới giống hệt mật khẩu hiện tại (new_password == old_password):
+    - Bắt buộc từ chối với HTTP 400 và mã lỗi SAME_AS_OLD_PASSWORD.
+    - Không thay đổi password_hash trong CSDL.
     """
     headers = make_auth_header(1, "admin_test", "ADMIN")
     old_user = db_session.get(User, 1)
@@ -772,18 +771,12 @@ def test_change_password_to_identical_password(client, db_session):
         headers=headers,
         json={"old_password": "AdminPass123!", "new_password": "AdminPass123!"},
     )
-    assert res.status_code == 204
+    assert res.status_code == 400
+    assert res.json()["code"] == "SAME_AS_OLD_PASSWORD"
 
     db_session.refresh(old_user)
-    assert old_user.password_hash != old_hash  # Muối bcrypt mới sinh ra chuỗi hash khác
+    assert old_user.password_hash == old_hash
     assert verify_password("AdminPass123!", old_user.password_hash) is True
-
-    # Đăng nhập vẫn hợp lệ
-    login_res = client.post(
-        ENDPOINT_LOGIN,
-        json={"username": "admin_test", "password": "AdminPass123!"},
-    )
-    assert login_res.status_code == 200
 
 
 def test_change_password_preserves_other_user_attributes(client, db_session):

@@ -20,9 +20,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from types import SimpleNamespace
 import unicodedata
 
-from hypothesis import HealthCheck, assume, given, settings, strategies as st
 from pydantic import ValidationError
 import pytest
+
+hypothesis = pytest.importorskip("hypothesis")
+from hypothesis import HealthCheck, assume, given, settings, strategies as st
 
 from app.core.rbac_middleware import AppAPIException
 from app.models.billing import BillingPeriod, Invoice, InvoiceItem

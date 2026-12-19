@@ -5,7 +5,7 @@ Specification & Standards:
 - docs/openapi.yaml:
   - GET /invoices (listInvoices, US-17, US-47)
   - GET /invoices/{id} (getInvoice, US-47)
-- docs/API_CONTRACT.md (Sections 3.14.6, 3.14.7)
+- docs/openapi.yaml (Sections 3.14.6, 3.14.7)
 - docs/PRODUCT_BACKLOG.md (F-03.1, WBS 2.3.2, AC-47.1):
   - Kế toán kết xuất / in giấy báo nộp phí hàng loạt cho các hộ gia đình.
   - Chi tiết từng khoản thu (xe, m², điện, nước, an ninh), nợ cũ, số dư có và tổng số tiền cần thanh toán của từng hộ.

@@ -199,7 +199,7 @@ def test_must_change_password_and_admin_locked_guards(client, db_session) -> Non
         assert res.status_code == 403
         assert res.json()["code"] == "PASSWORD_CHANGE_REQUIRED"
 
-    # Tài khoản bị ADMIN khóa (is_active=False): token hiện hành nhận 401 UNAUTHENTICATED & login nhận 403 ACCOUNT_DISABLED (AC-30.4)
+    # Tài khoản bị ADMIN khóa (is_active=False): token hiện hành nhận 401 UNAUTHENTICATED & login nhận 403 ADMIN_LOCKED (AC-28.4, AC-30.4)
     bqt = db_session.get(User, 5)
     bqt.is_active = False
     db_session.commit()
@@ -209,7 +209,7 @@ def test_must_change_password_and_admin_locked_guards(client, db_session) -> Non
 
     res_login_locked = client.post("/api/v1/auth/login", json={"username": "bqt_test", "password": "BqtPass123!"})
     assert res_login_locked.status_code == 403
-    assert res_login_locked.json()["code"] == "ACCOUNT_DISABLED"
+    assert res_login_locked.json()["code"] == "ADMIN_LOCKED"
 
 
 def test_accountant_cash_channel_forbidden_and_nfr011_pii_isolation(client, db_session) -> None:

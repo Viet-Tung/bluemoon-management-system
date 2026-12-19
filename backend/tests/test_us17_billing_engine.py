@@ -9,7 +9,7 @@ Specification & Standards:
   - POST /billing-periods/{id}/generate (generateInvoices, US-17, US-37)
   - POST /billing-periods/{id}/close (closeBillingPeriod, US-17)
   - GET /invoices (listInvoices, US-17, US-47)
-- docs/API_CONTRACT.md (Section 3.14)
+- docs/openapi.yaml (Section 3.14)
 - docs/PRODUCT_BACKLOG.md (F-03.1, AC-17.1, NFR-005):
   - Kế toán khởi tạo kỳ thu tháng và chạy động cơ tự động tính phí cho toàn bộ hộ gia đình.
   - Công thức chuẩn AC-17.1: Tổng phải nộp = Σ(Phí kỳ này - Miễn giảm) + Nợ cũ - Số dư có.

@@ -245,8 +245,20 @@ def create_service_provider(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("ACCOUNTANT")),
 ) -> ServiceProviderSchema:
+    normalized_name = req.name.strip()
+    existing = db.scalar(
+        select(ServiceProvider).where(func.lower(ServiceProvider.name) == normalized_name.lower())
+    )
+    if existing is not None:
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DUPLICATE_PROVIDER",
+            message=f"Nhà cung cấp '{normalized_name}' đã tồn tại trong hệ thống.",
+            details=[{"field": "name", "message": f"Tên nhà cung cấp '{normalized_name}' đã được sử dụng."}],
+        )
+
     provider = ServiceProvider(
-        name=req.name,
+        name=normalized_name,
         service_type=req.service_type.value,
         contact=req.contact,
         is_active=True,

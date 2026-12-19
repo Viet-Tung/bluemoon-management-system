@@ -3,7 +3,7 @@ User Story US-32: Nhật ký thao tác (Audit Log)
 Black-box Integration Test Suite for `GET /api/v1/audit-logs`
 
 Strict Isolation Rules:
-- Black-box testing purely against docs/API_CONTRACT.md and docs/openapi.yaml.
+- Black-box testing purely against docs/openapi.yaml.
 - Zero inspection or modifications of backend/app/** source files.
 - Testing RBAC Guard, Input Validation, Filters, Pagination, Sorting, Schema Integrity, Immutability.
 """

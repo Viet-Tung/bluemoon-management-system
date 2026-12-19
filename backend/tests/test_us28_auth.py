@@ -343,7 +343,7 @@ def test_successful_login_resets_failed_counter(client, db_session, wrong_attemp
     ("resident_102", "ResPass123!",),
 ])
 def test_login_disabled_account(client, db_session, username, password):
-    """Tài khoản có is_active = False -> Trả về HTTP 403 ACCOUNT_DISABLED."""
+    """AC-28.4: Tài khoản bị Admin khóa (is_active = False) -> Trả về HTTP 403 ADMIN_LOCKED."""
     user_db = db_session.execute(select(User).where(User.username == username)).scalar_one()
     user_db.is_active = False
     db_session.commit()
@@ -354,7 +354,7 @@ def test_login_disabled_account(client, db_session, username, password):
     )
     assert response.status_code == 403
     err = response.json()
-    assert err["code"] == "ACCOUNT_DISABLED"
+    assert err["code"] == "ADMIN_LOCKED"
 
 
 # =====================================================================

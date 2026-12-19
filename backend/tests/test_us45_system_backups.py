@@ -6,7 +6,7 @@ Endpoints:
 
 Specifications & Invariants (SSOT):
 - docs/openapi.yaml
-- docs/API_CONTRACT.md
+- docs/openapi.yaml
 - docs/backend_spec/sprint_1/SPRINT_1_BACKEND_SPEC.md (US-45, AC-45.1)
 - Minimal cluster: backup_jobs, audit_logs, users, roles
 - RBAC: ADMIN only. ACCOUNTANT, TREASURER, RESIDENT get 403 FORBIDDEN.

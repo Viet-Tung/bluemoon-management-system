@@ -10,7 +10,7 @@ Specification & Standards:
   - POST /billing-periods/{id}/close (closeBillingPeriod, US-17)
   - GET /invoices (listInvoices, US-17, US-47)
   - GET /invoices/{id} (getInvoice, US-47)
-- docs/API_CONTRACT.md (Section 3.14)
+- docs/openapi.yaml (Section 3.14)
 - docs/PRODUCT_BACKLOG.md (F-06.2, AC-37.1):
   - Given phương tiện đã đăng ký của hộ (status = 'ACTIVE')
   - When Kế toán tạo kỳ thu phí gửi xe tháng đó

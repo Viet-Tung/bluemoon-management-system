@@ -1,6 +1,6 @@
 """
 Black-box Automated Test Suite for US-31: Phân quyền & Quản lý vai trò (Role-Based Access Control & Role Management).
-Conforms strictly to docs/openapi.yaml, docs/API_CONTRACT.md, and docs/backend_spec/sprint_1/SPRINT_1_BACKEND_SPEC.md.
+Conforms strictly to docs/openapi.yaml, docs/openapi.yaml, and docs/backend_spec/sprint_1/SPRINT_1_BACKEND_SPEC.md.
 
 Scope of US-31:
 1. GET /api/v1/roles (Operation: listRoles)

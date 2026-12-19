@@ -1,7 +1,7 @@
 """
 Unit & Integration Tests for US-30: Quản lý tài khoản người dùng (User Account Management).
 Comprehensive Black-Box Automated Test Suite according to docs/openapi.yaml,
-docs/API_CONTRACT.md, and US-30 specifications.
+docs/openapi.yaml, and US-30 specifications.
 
 Coverage:
 1. Happy Paths:
@@ -725,7 +725,7 @@ def test_lock_user_audit_log_recorded(client, auth_headers_admin, db_session):
 
 
 def test_lock_user_prevents_subsequent_login(client, auth_headers_admin):
-    """Happy Path: Locked user is immediately rejected from logging in (HTTP 403 ACCOUNT_DISABLED)."""
+    """AC-28.4 / AC-30.4: Locked user is immediately rejected from logging in (HTTP 403 ADMIN_LOCKED)."""
     lock_res = client.post(f"{USERS_URL}/2/lock", headers=auth_headers_admin)
     assert lock_res.status_code == 200
 
@@ -734,7 +734,7 @@ def test_lock_user_prevents_subsequent_login(client, auth_headers_admin):
         json={"username": "accountant_test", "password": "AccPass123!"},
     )
     assert login_res.status_code == 403
-    assert login_res.json()["code"] == "ACCOUNT_DISABLED"
+    assert login_res.json()["code"] == "ADMIN_LOCKED"
 
 
 # =====================================================================

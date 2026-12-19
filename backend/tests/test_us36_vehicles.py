@@ -7,7 +7,7 @@ Standards:
   - POST /vehicles (createVehicle, US-36)
   - PATCH /vehicles/{id} (updateVehicle, US-36)
   - POST /vehicles/{id}/unregister (unregisterVehicle, US-36)
-- docs/API_CONTRACT.md (Section 3.13)
+- docs/openapi.yaml (Section 3.13)
 - docs/PRODUCT_BACKLOG.md (AC-36.1: Nhập biển số xe, loại xe, chọn hộ; chặn trùng biển số active; hủy đăng ký)
 """
 

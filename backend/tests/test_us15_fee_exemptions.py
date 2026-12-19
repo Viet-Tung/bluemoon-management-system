@@ -6,7 +6,7 @@ Standards:
   * GET /fee-exemptions (listExemptions, US-15)
   * POST /fee-exemptions (createExemption, US-15)
   * POST /fee-exemptions/{id}/revoke (revokeExemption, US-16)
-- docs/API_CONTRACT.md (Section 3.11.7, 3.11.8, 3.11.9)
+- docs/openapi.yaml (Section 3.11.7, 3.11.8, 3.11.9)
 - docs/PRODUCT_BACKLOG.md:
   * AC-15.1: Cho phép gắn mức miễn giảm theo hộ + khoản thu + thời hạn hiệu lực; số tiền miễn giảm không vượt quá phí gốc.
   * AC-16.1: Hiển thị rõ lý do miễn giảm, người phê duyệt và tổng số tiền miễn giảm trong kỳ.

@@ -3,7 +3,7 @@ Test Suite for User Story US-14: Quản lý lịch sử đơn giá khoản thu (
 
 Standards:
 - docs/openapi.yaml (/fee-types/{id}/rates: GET, POST)
-- docs/API_CONTRACT.md (Section 3.11.5, 3.11.6)
+- docs/openapi.yaml (Section 3.11.5, 3.11.6)
 - docs/PRODUCT_BACKLOG.md (AC-14.1: lưu bảng lịch sử đơn giá theo ngày hiệu lực, tự động khép đơn giá cũ, ghi Audit Log khi đổi giá)
 """
 

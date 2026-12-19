@@ -304,3 +304,21 @@ class TestProviderSettlements:
         assert client.get("/api/v1/provider-settlements?status=INVALID", headers=auth_headers_accountant).status_code == 400
         assert client.get("/service-providers", headers=auth_headers_accountant).status_code == 404
         assert client.get(f"/provider-settlements?billing_month={b_str}", headers=auth_headers_accountant).status_code == 404
+
+
+def test_create_service_provider_duplicate_name_returns_409(client, auth_headers_accountant):
+    """AC-39.1: Trùng tên nhà cung cấp (không phân biệt hoa thường) trả về 409 DUPLICATE_PROVIDER."""
+    r1 = client.post(
+        "/api/v1/service-providers",
+        json={"name": "EVN Hoan Kiem QA", "service_type": "ELECTRIC", "contact": "024-1111"},
+        headers=auth_headers_accountant,
+    )
+    assert r1.status_code == 201
+
+    r2 = client.post(
+        "/api/v1/service-providers",
+        json={"name": "  evn hoan kiem qa  ", "service_type": "ELECTRIC", "contact": "024-2222"},
+        headers=auth_headers_accountant,
+    )
+    assert r2.status_code == 409
+    assert r2.json()["code"] == "DUPLICATE_PROVIDER"

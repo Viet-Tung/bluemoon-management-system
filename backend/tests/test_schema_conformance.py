@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-import schemathesis
+schemathesis = pytest.importorskip("schemathesis")
 from schemathesis.checks import (
     content_type_conformance,
     not_a_server_error,

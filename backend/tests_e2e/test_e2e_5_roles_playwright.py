@@ -50,7 +50,9 @@ def fullstack_servers(tmp_path_factory):
 
     if not _is_url_up(f"{BACKEND_URL}/api/v1/health"):
         user = os.getenv("POSTGRES_USER", "postgres")
-        pw = os.getenv("POSTGRES_PASSWORD", "xabialonso123")
+        pw = os.getenv("POSTGRES_PASSWORD", "")
+        if not pw:
+            pytest.skip("POSTGRES_PASSWORD environment variable is required to auto-start backend for E2E tests.")
         host = os.getenv("POSTGRES_HOST", "127.0.0.1")
         port = os.getenv("POSTGRES_PORT", "5432")
         env_be = os.environ.copy()

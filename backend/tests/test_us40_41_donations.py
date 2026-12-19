@@ -428,8 +428,16 @@ class TestDonationsUS41:
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_act["id"], "household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=res_headers,
+            headers={**res_headers, "Idempotency-Key": "don-rbac-res-001"},
         ).status_code == 403
+
+        # Missing Idempotency-Key must be rejected with 400 VALIDATION_ERROR
+        r_no_idem = client.post(
+            "/api/v1/donations",
+            json={"campaign_id": c_act["id"], "household_id": hh1_id, "amount": 100000, "method": "CASH"},
+            headers=auth_headers_treasurer,
+        )
+        assert r_no_idem.status_code == 400 and r_no_idem.json()["code"] == "VALIDATION_ERROR"
 
         # Baseline valid donation to capture current QT counter sequence
         r_d1 = client.post(
@@ -441,7 +449,7 @@ class TestDonationsUS41:
                 "method": "CASH",
                 "note": "Ủng hộ đợt 1",
             },
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-idem-key-001"},
         )
         assert r_d1.status_code == 201
         d1 = r_d1.json()
@@ -456,32 +464,32 @@ class TestDonationsUS41:
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_cls["id"], "household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-err-closed-01"},
         ).json()["code"] == "CAMPAIGN_CLOSED"
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": donation_env["camp_draft_id"], "household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-err-draft-001"},
         ).status_code == 409
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": 99999999, "household_id": hh1_id, "amount": 100000, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-err-nocamp-01"},
         ).status_code == 404
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_act["id"], "household_id": 99999999, "amount": 100000, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-err-nohh-0001"},
         ).status_code == 404
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_act["id"], "household_id": hh1_id, "amount": 0, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-err-amt0-0001"},
         ).status_code == 400
         assert client.post(
             "/api/v1/donations",
             json={"campaign_id": c_act["id"], "household_id": hh1_id, "amount": 100.5, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-err-amtdec-01"},
         ).status_code == 400
 
         # Second valid donation (Idempotency-Key + DOC-02 PDF receipt check)
@@ -624,12 +632,12 @@ class TestPortalDonationCampaignsPrivacyWL026:
         d_valid = client.post(
             "/api/v1/donations",
             json={"campaign_id": camp["id"], "household_id": donation_env["hh2_id"], "amount": 450000, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-portal-valid1"},
         ).json()
         d_canc = client.post(
             "/api/v1/donations",
             json={"campaign_id": camp["id"], "household_id": donation_env["hh1_id"], "amount": 200000, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-portal-canc01"},
         ).json()
         assert client.post(
             f"/api/v1/donations/{d_canc['id']}/cancel",
@@ -707,7 +715,7 @@ class TestPortalDonationCampaignsPrivacyWL026:
         r_conflict = client.post(
             "/api/v1/donations",
             json={"campaign_id": camp["id"], "household_id": donation_env["hh1_id"], "amount": 100000, "method": "CASH"},
-            headers=auth_headers_treasurer,
+            headers={**auth_headers_treasurer, "Idempotency-Key": "don-conflict-0001"},
         )
         monkeypatch.setattr(donations_router, "_write_audit_log", orig_write_audit)
         assert r_conflict.status_code == 409
