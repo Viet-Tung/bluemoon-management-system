@@ -17,7 +17,7 @@
 - **Kết quả thực thi trên 2 hệ quản trị CSDL (sau khi vá & kiểm thử lại `BUG-S4-07`, `BUG-S4-08`):**
   - **SQLite (`pytest`):** **`18 passed, 0 failed`** (`100%` đạt trên toàn bộ `18` kịch bản hộp đen).
   - **PostgreSQL 18 (`pytest --pg`):** **`18 passed, 0 failed`** — xác minh trực tiếp trên toàn bộ trigger, view (`v_expiring_stays`, `v_household_debt`, `v_household_credit`) và ràng buộc toàn vẹn từ [01_schema.sql](../../database/01_schema.sql).
-- **Lỗi thực tế phát hiện & đã xử lý qua Kiểm thử Hộp đen:** **`2` lỗi nghiệp vụ thật** (`BUG-S4-07`, `BUG-S4-08`) thuộc phân hệ Quỹ đóng góp tự nguyện (`US-40`), đã được lập báo cáo tại [BUG_SPRINT_4.md](../bugs/BUG_SPRINT_4.md), vá trên nhánh `fix/sprint4-blackbox-donation-bugs` và kiểm thử lại đạt (`Closed`).
+- **Lỗi thực tế phát hiện & đã xử lý qua Kiểm thử Hộp đen:** **`2` lỗi nghiệp vụ thật** (`BUG-S4-07`, `BUG-S4-08`) thuộc phân hệ Quỹ đóng góp tự nguyện (`US-40`), đã được lập báo cáo tại [BUG_SPRINT_4_ROUND_1.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md), vá trên nhánh `fix/sprint4-blackbox-donation-bugs` và kiểm thử lại đạt (`Closed`).
 
 ---
 
@@ -168,7 +168,7 @@ stateDiagram-v2
 
 ### 6. Tổng hợp Phát hiện Lỗi & Kết quả Kiểm thử Hồi quy
 
-#### 6.1. Lỗi mới phát hiện từ Kiểm thử Hộp đen (đã ghi nhận tại [BUG_SPRINT_4.md](../bugs/BUG_SPRINT_4.md))
+#### 6.1. Lỗi mới phát hiện từ Kiểm thử Hộp đen (đã ghi nhận tại [BUG_SPRINT_4_ROUND_1.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md))
 
 | Mã lỗi | US / AC | Kỹ thuật phát hiện | Mức độ | Tóm tắt nguyên nhân gốc | Trạng thái |
 | :---: | :---: | :--- | :-: | :--- | :-: |

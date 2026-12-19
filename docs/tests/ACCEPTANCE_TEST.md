@@ -18,7 +18,7 @@
   2. Kiểm thử Hộp trắng, CFG & Độ phủ: [WHITEBOX_CFG_COVERAGE.md](WHITEBOX_CFG_COVERAGE.md) (`v1.0`)
   3. Kiểm thử Hộp đen (EP, BVA, DT, ST): [BLACKBOX_DESIGN.md](BLACKBOX_DESIGN.md) (`v1.1`)
   4. Kiểm thử Hệ thống (IPC, Load & E2E): [SYSTEM_TEST.md](SYSTEM_TEST.md) (`v1.1`)
-  5. Nhật ký Lỗi & Kiểm thử lại: [BUG_SPRINT_4.md](../bugs/BUG_SPRINT_4.md)
+  5. Nhật ký Lỗi & Kiểm thử lại: [BUG_SPRINT_4_ROUND_1.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md), [BUG_SPRINT_4_ROUND_2.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_2.md)
 
 ---
 
@@ -58,7 +58,7 @@
 
 ### 5. Tổng hợp Trạng thái Lỗi & Ranh giới Miễn trừ `v1.0`
 
-#### 5.1. Tổng kết `9` lỗi đã phát hiện trong đợt kiểm thử độc lập ([BUG_SPRINT_4.md](../bugs/BUG_SPRINT_4.md))
+#### 5.1. Tổng kết `9` lỗi đã phát hiện trong đợt kiểm thử độc lập ([BUG_SPRINT_4_ROUND_1.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md))
 
 | Trạng thái | Số lượng | Danh sách mã lỗi | Ghi chú |
 | :---: | :-: | :--- | :--- |

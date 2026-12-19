@@ -3,8 +3,8 @@
 Pure black-box contract validation: seeds fixtures strictly through HTTP API
 endpoints (no internal ORM imports) and validates API responses against
 `components/schemas` in `docs/openapi.yaml` via Schemathesis. Known open
-defects discovered during independent QA are recorded as `xfail(strict=True)`
-proofs linked to `BUG-S4-02..06` in `docs/bugs/BUG_SPRINT_4.md`.
+defects discovered during independent QA are linked to `BUG-S4-02..06` in
+`docs/bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md`.
 """
 
 from __future__ import annotations
