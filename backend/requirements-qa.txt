@@ -1,0 +1,8 @@
+# QA & Independent Verification Tooling (separated from production requirements.txt)
+pytest-cov==7.1.0
+radon==6.0.1
+hypothesis==6.176.1
+schemathesis==4.36.2
+locust==2.48.0
+playwright==1.66.0
+pytest-playwright==0.10.0

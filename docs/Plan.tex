@@ -1,0 +1,393 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{Arial}
+\usepackage{amsmath}
+\usepackage[top=1.6cm,bottom=1.8cm,left=1.1cm,right=1.1cm,headheight=14pt]{geometry}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+\definecolor{navy}{HTML}{1B365D}
+\definecolor{steelblue}{HTML}{2E5B88}
+\definecolor{iceblue}{HTML}{E8EEF5}
+\definecolor{zebra}{HTML}{F7F9FC}
+\definecolor{bordergray}{HTML}{CBD5E1}
+\definecolor{textdark}{HTML}{1E293B}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=steelblue,
+    urlcolor=steelblue,
+    pdftitle={Kế hoạch Dự án BlueMoon - Nhóm 18},
+    pdfauthor={Nhóm 18 - SoICT HUST}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{steelblue}\textbf{DỰ ÁN BLUEMOON (NHÓM 18 --- SOICT/HUST)}}
+\fancyhead[R]{\small\color{steelblue}Kế hoạch Dự án \& Product Backlog v1.0}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\titleformat{\section}{\Large\bfseries\color{navy}}{}{0em}{}[\titlerule]
+\titleformat{\subsection}{\large\bfseries\color{steelblue}}{}{0em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{textdark}}{}{0em}{}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\tabcolsep}{3.5pt}
+\setlist[itemize]{nosep,leftmargin=1.4em,topsep=2pt,partopsep=0pt}
+\renewcommand{\arraystretch}{1.28}
+\arrayrulecolor{bordergray}
+
+\newcolumntype{L}[1]{>{\raggedright\sloppy\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\sloppy\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\sloppy\arraybackslash}p{#1}}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE\bfseries\color{navy} KẾ HOẠCH DỰ ÁN BLUEMOON --- NHÓM 18}\\[4pt]
+    {\normalsize\color{steelblue} Hệ thống Quản lý Cư dân và Thu phí Chung cư Blue Moon (Phiên bản v1.0 --- Đồng bộ Baseline Chuẩn hóa)}\\[4pt]
+    {\small\color{textdark} Trường Công nghệ Thông tin và Truyền thông (SoICT), Đại học Bách khoa Hà Nội | Cập nhật: Tháng 12/2026}
+\end{center}
+\vspace{4pt}
+
+% ==============================================================================
+\section{I. Tuyên ngôn dự án (Project Charter)}
+% ==============================================================================
+
+\subsection{1. Thông tin chung}
+\begin{tabular}{|L{4.4cm}|L{13.4cm}|}
+\hline
+\rowcolor{iceblue}\textbf{Hạng mục} & \textbf{Nội dung} \\ \hline
+\textbf{Tên dự án} & Xây dựng phần mềm quản lý và thu phí ở chung cư Blue Moon \\ \hline
+\textbf{Nhà tài trợ dự án} & Ban Quản trị Chung cư Blue Moon \\ \hline
+\textbf{Cơ quan tài trợ} & Công ty ABC \\ \hline
+\textbf{Phiên bản phát hành} & \textbf{v1.0} (Toàn bộ 10 Epics, 31 Features, 47 User Stories, 150 AC, 150 Story Points) \\ \hline
+\textbf{Mức độ ảnh hưởng} & Phần mềm nội bộ và Cổng thông tin cư dân, phục vụ công tác quản lý căn hộ, hộ, biến động nhân khẩu, thu phí định kỳ, phương tiện, thu hộ tiện ích và quỹ vận động tự nguyện tại chung cư Blue Moon. \\ \hline
+\textbf{Cơ chế tổ chức nhóm} & \textbf{Peer-to-Peer (Bình đẳng / Đồng thuận)}: 5 thành viên làm việc ngang hàng, đồng sở hữu sản phẩm, không phân cấp thứ bậc trong đội phát triển. \\ \hline
+\end{tabular}
+
+\subsection{2. Đội ngũ thực hiện}
+{\small
+\begin{tabular}{|C{0.9cm}|L{3.3cm}|L{2.9cm}|L{5.1cm}|L{4.8cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{STT} & \color{white}\textbf{Họ và tên} & \color{white}\textbf{MSSV --- Đơn vị} & \color{white}\textbf{Email} & \color{white}\textbf{Vai trò (Peer-to-Peer)} \\ \hline
+1 & Nguyễn Thanh Hải & 202416192 --- Nhóm 18 & hai.nt2416192@sis.hust.edu.vn & Thành viên (Frontend Developer) \\ \hline
+2 & Vũ Trung Kiên & 202416253 --- Nhóm 18 & kien.vt2416253@sis.hust.edu.vn & Thành viên (Database \& OpenAPI Contract) \\ \hline
+3 & Lê Trường Giang & 202416187 --- Nhóm 18 & giang.lt2416187@sis.hust.edu.vn & Thành viên (Backend Developer) \\ \hline
+4 & Nguyễn Việt Tùng & 202416394 --- Nhóm 18 & tung.nv2416394@sis.hust.edu.vn & Thành viên (Backend Developer) \\ \hline
+5 & Lê Nguyễn Nhật Huy & 202416232 --- Nhóm 18 & huy.lnn2416232@sis.hust.edu.vn & Thành viên (Frontend Developer) \\ \hline
+\end{tabular}
+}
+
+\subsection{3. Các bên liên quan khác (Stakeholders)}
+Hệ thống phân tách chặt chẽ \textbf{5 vai trò hệ thống độc lập} (\texttt{Admin}, \texttt{BQT}, \texttt{Kế toán}, \texttt{Thủ quỹ}, \texttt{Cư dân}) bảo đảm nguyên tắc phân tách nhiệm vụ (Separation of Duties --- SoD):
+
+\begin{tabular}{|C{0.9cm}|L{3.9cm}|L{4.6cm}|L{7.8cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{STT} & \color{white}\textbf{Stakeholder} & \color{white}\textbf{Chức vụ / Đại diện} & \color{white}\textbf{Vai trò đối với hệ thống} \\ \hline
+1 & Ban quản trị (BQT) & Đại diện BQT tòa nhà (Nguyễn Văn C) & Đại diện khách hàng; vận hành nghiệp vụ dân cư, phương tiện, duyệt đề nghị cư dân, phê duyệt/thu hồi miễn giảm, thống kê nhân khẩu và giám sát báo cáo/Dashboard. \\ \hline
+2 & Kế toán & Kế toán BQT tòa nhà (Phạm Thị A) & Đại diện người dùng cuối; quản lý danh mục phí, đơn giá, chu kỳ thu, lập đề xuất miễn giảm, tạo kỳ thu, chỉ số tiện ích, đối soát nhà cung cấp, nhập giao dịch chuyển khoản, hủy giao dịch sai, tìm kiếm hộ theo mã căn/tên chủ hộ \& khoản thu (\texttt{NFR-011}), báo cáo thu/nợ, quyết toán quỹ và xem chỉ số tài chính trên Trang chủ điều hành. \\ \hline
+3 & Thủ quỹ & Nhân viên thu ngân văn phòng & Người thu tiền trực tiếp tại quầy (bao gồm khoản thu hộ tiện ích), ghi nhận nộp tiền, in biên lai điện tử và ghi nhận đóng góp quỹ tự nguyện. \\ \hline
+4 & Admin hệ thống & Quản trị viên kỹ thuật độc lập & Vai trò hệ thống tách biệt nghiệp vụ: tạo/khóa/mở khóa tài khoản nhân sự và gán trong 4 vai trò nhân sự (\texttt{D-12}), phân quyền 5 vai trò (RBAC), tra cứu nhật ký thao tác (Audit Log) và vận hành sao lưu/phục hồi. \\ \hline
+5 & Cư dân / Chủ hộ & Các hộ sinh sống tại Blue Moon & Người dùng cuối (mỗi hộ 1 tài khoản Portal); tự kiểm tra hồ sơ/tạm trú/tạm vắng/biến động/phương tiện/chỉ số tiện ích, gửi đề nghị chỉnh sửa, tra cứu công nợ, lịch sử nộp, đóng góp và tải biên lai/phiếu xác nhận hộ mình. \\ \hline
+6 & Công an khu vực / Tổ dân phố & Cán bộ quản lý cư trú địa phương & Đối tượng tiếp nhận báo cáo nhân khẩu định kỳ theo quy định cư trú (\texttt{DOC-03 / INT-04}). \\ \hline
+7 & Nhà cung cấp tiện ích & Đơn vị điện, nước, internet (v1.0) & Cung cấp chỉ số tiêu thụ định kỳ và phối hợp đối soát tiền thu hộ cuối tháng. \\ \hline
+8 & Lê Văn B & Nhân viên kinh doanh Công ty ABC & Đại diện bộ phận kinh doanh phía cơ quan tài trợ. \\ \hline
+\end{tabular}
+
+\subsection{4. Tuyên bố phạm vi dự án}
+
+\subsubsection{4.1. Bối cảnh và động cơ}
+Hiện nay Ban quản trị (BQT) tòa nhà quản lý cư dân và thu phí chủ yếu bằng nhiều file Excel rời rạc, mỗi người giữ một bản riêng nên dữ liệu thường bị trùng, lệch và sai chính tả. Khi có biến động như chuyển đến, chuyển đi, sinh, mất, BQT chỉ đổi màu ô hoặc ghi chú tay, không lưu ngày hiệu lực và không có lịch sử thay đổi. Mỗi lần công an khu vực hoặc phường yêu cầu báo cáo nhân khẩu, BQT phải ngồi lọc và đếm tay mất cả buổi.
+
+Ở khâu thu phí, kế toán tự nhân diện tích với đơn giá (7.000 đ/m$^2$) bằng công thức Excel dễ bị ghi đè; đầu năm đổi đơn giá phải sửa hàng trăm dòng. Giấy báo nộp tiền chỉ ghi tổng tiền, không ghi cách tính nên cư dân thắc mắc. Tại quầy, thủ quỹ mất 2--3 phút dò tên căn hộ trong Excel, sau đó viết biên lai giấy hai liên bằng tay nên dễ sai số tiền, sót số hoặc mất cuống. Cuối tháng, việc tổng hợp thu và lập danh sách nợ mất 1--2 ngày và số liệu dễ lệch. Thu quỹ vận động tự nguyện cũng dùng danh sách giấy chuyền tay, cộng tay hàng trăm dòng, và cư dân nhìn thấy số tiền đóng góp của nhà khác.
+
+Hệ quả rõ nhất nằm ở phía cư dân: khi kế toán chưa kịp gạch nợ trên Excel, tên căn hộ vẫn bị dán lên bảng tin nhắc nợ dù đã chuyển khoản thành công, gây bức xúc và khiếu nại. Vì vậy dự án xây dựng một phần mềm quản lý tập trung, thay thế toàn bộ quy trình thủ công trên bằng một nguồn dữ liệu duy nhất, có phân quyền 5 vai trò độc lập, có lưu vết và cho cư dân tự tra cứu.
+
+\subsubsection{4.2. Mục tiêu dự án (SMART)}
+\begin{tabular}{|C{0.9cm}|L{3.6cm}|L{4.0cm}|L{5.6cm}|L{2.9cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Mã} & \color{white}\textbf{Mục tiêu} & \color{white}\textbf{Chỉ số đo} & \color{white}\textbf{Hiện trạng $\rightarrow$ Đích} & \color{white}\textbf{Căn cứ} \\ \hline
+\textbf{M1} & Quản lý 100\% thông tin căn hộ, hộ và biến động nhân khẩu & Tỷ lệ căn hộ/nhân khẩu có hồ sơ trên hệ thống; quy mô thiết kế 1.000 hộ, 5.000 nhân khẩu & Nhiều file Excel rời rạc $\rightarrow$ một nguồn dữ liệu duy nhất, mỗi biến động có ngày hiệu lực và lịch sử & Vision A, NFR-005, D-01 \\ \hline
+\textbf{M2} & Quản lý 100\% khoản thu bắt buộc (m$^2$, đầu người, cố định, xe, tiện ích) và quỹ tự nguyện & Tỷ lệ khoản thu được cấu hình và tính tự động trên hệ thống, không tính tay & Công thức Excel và danh sách giấy $\rightarrow$ tính tự động theo kỳ, đơn giá đổi một lần & Vision B1--B2, D, E, D-05 \\ \hline
+\textbf{M3} & Giảm thời gian tra cứu và thu phí tại quầy & Thời gian thao tác từ lúc chọn hộ đến lúc lưu biên lai; thời gian tìm hộ & 2--3 phút/lượt $\rightarrow$ $\le 30$ giây/hộ; tìm kiếm hộ $\le 1$ giây & As-Is B3, Vision B3, AC-19.4, NFR-005 \\ \hline
+\textbf{M4} & Giảm thời gian lập báo cáo cư trú và tổng hợp công nợ & Thời gian từ lúc bấm tạo báo cáo đến khi xuất được Excel/PDF & Cả buổi (báo cáo cư trú) và 1--2 ngày (tổng hợp công nợ) $\rightarrow$ $\le 3$ giây xuất báo cáo ($\le 1$ phút hoàn tất quy trình) & As-Is A4, B6, Vision A5, NFR-005 \\ \hline
+\end{tabular}
+
+\vspace{4pt}
+\textit{Ghi chú:} Các mục tiêu \textbf{M3} và \textbf{M4} được đo kiểm thực tế khi nghiệm thu bằng thử tải và thử nghiệm với người dùng nội bộ (\texttt{NFR-005}, \texttt{NFR-010}); tiêu chuẩn khả dụng tiếng Việt (\texttt{NFR-007}) và tương thích trình duyệt Chrome/Edge (\texttt{NFR-006}) được kiểm soát xuyên suốt qua Definition of Done của mọi Sprint.
+
+\subsubsection{4.3. Phạm vi sản phẩm (Phiên bản v1.0 thống nhất)}
+Phiên bản \textbf{v1.0} bao phủ trọn vẹn \textbf{3 Module / 10 Epics / 31 Features / 47 User Stories (150 AC --- 150 SP)}:
+\begin{itemize}
+    \item \textbf{Module 1 --- Quản lý người dùng và Nền tảng hệ thống:}
+    \begin{itemize}
+        \item \textbf{EP-05 --- Xác thực và phân quyền (RBAC):} đăng nhập và đăng xuất an toàn, đổi mật khẩu cá nhân, vai trò độc lập \texttt{Admin} tạo/khóa/mở khóa và gán/đổi vai trò cho nhân sự trong 4 vai trò nhân sự (\texttt{D-12}), phân quyền 5 vai trò (\texttt{Admin}, \texttt{BQT}, \texttt{Kế toán}, \texttt{Thủ quỹ}, \texttt{Cư dân}), tra cứu nhật ký thao tác bất biến.
+        \item \textbf{EP-08 --- Bảo mật, sao lưu và yêu cầu phi chức năng:} mật khẩu băm có salt (\texttt{bcrypt/argon2}), truyền dữ liệu qua kênh mã hóa HTTPS, chặn truy cập trái quyền (\texttt{HTTP 403}) có ghi nhật ký bảo mật, sao lưu tự động hằng ngày lúc 02:00 và sao lưu chủ động (giữ $\ge 30$ ngày, RTO $\le 2$ giờ), chịu tải tối thiểu 20 người dùng đồng thời ($\le 3$ giây), bảo đảm giao dịch ACID, tương thích Chrome/Edge (\texttt{NFR-006}), khả dụng tiếng Việt (\texttt{NFR-007}) và kiến trúc module hóa (\texttt{NFR-009}).
+    \end{itemize}
+    \item \textbf{Module 2 --- Quản lý hộ, Nhân khẩu và Cổng thông tin cư dân:}
+    \begin{itemize}
+        \item \textbf{EP-01 --- Quản lý hộ \& nhân khẩu:} tạo mới căn hộ và hộ (tự động cấp tài khoản Cư dân đại diện); cập nhật hộ; đổi chủ hộ nội bộ (giữ nguyên công nợ và Số dư có, cập nhật đại diện tài khoản Cư dân); chuyển nhượng căn hộ (bắt buộc tất toán hết công nợ và Số dư có, đóng hồ sơ/tài khoản/phương tiện/miễn giảm/đề nghị cũ, giữ lịch sử thu phí căn hộ --- \texttt{D-06}); ngừng quản lý hộ không xóa dữ liệu; quản lý nhân khẩu (gồm nơi thường trú) và ngừng theo dõi giữ lịch sử; nhập hàng loạt từ Excel qua bước Xem trước + từ chối tệp lỗi/lưu trọn vẹn ACID; ghi nhận biến động (đến, sinh, đi, mất), quản lý tách biệt Tạm trú và Tạm vắng kèm báo về và cảnh báo sắp hết hạn ($\le 15$ ngày) hoặc đã quá hạn; xem lịch sử biến động; lập báo cáo cư trú xuất Excel theo quy định \texttt{DOC-03}.
+        \item \textbf{EP-09 --- Cổng thông tin \& Dịch vụ cư dân (\texttt{F-09.1} và \texttt{F-09.2}):} mỗi hộ một tài khoản đại diện (\texttt{D-12}), chỉ xem thông tin hộ, nhân khẩu, tạm trú/tạm vắng, biến động cư trú, phương tiện, chỉ số thu hộ tiện ích, chi tiết giấy báo nộp phí, công nợ (tự cập nhật $\le 2$ giây thành \texttt{Đã nộp đủ} hoặc \texttt{Nộp một phần}), lịch sử nộp và tải biên lai PDF của chính hộ mình (chặn chéo hộ bằng \texttt{403}), gửi đề nghị chỉnh sửa hoặc bổ sung nhân khẩu để BQT duyệt/từ chối kèm lý do.
+    \end{itemize}
+    \item \textbf{Module 3 --- Quản lý thu phí, Phương tiện, Tiện ích, Quỹ tự nguyện và Thống kê:}
+    \begin{itemize}
+        \item \textbf{EP-02 --- Quản lý danh mục khoản thu phí:} Kế toán quản lý khoản thu bắt buộc và tự nguyện (không xóa vật lý, chỉ ngừng áp dụng); cấu hình công thức tính ($\text{m}^2$, đầu người, cố định/hộ, phương tiện cho phí gửi xe trong kỳ thu, chỉ số tiêu thụ cho thu hộ điện/nước tách ngoài kỳ thu --- \texttt{D-14, AC-39.1}) và lịch sử đơn giá theo ngày hiệu lực; đặt chu kỳ thu, hạn nộp và đánh dấu trạng thái \texttt{Quá hạn}; Kế toán lập đề xuất miễn giảm và BQT phê duyệt/thu hồi kèm lý do.
+        \item \textbf{EP-03 --- Ghi nhận \& theo dõi việc thu phí:} tạo và đóng kỳ thu, tự động tính phí từng hộ (gồm nợ cũ lũy kế theo quy ước \texttt{AC-17.1} và bảo lưu Số dư có khi vượt phải nộp); in giấy báo nộp phí (đơn lẻ và hàng loạt); tìm kiếm hộ nhanh tại màn hình thu tiền; ghi nhận nộp tiền tại quầy (Thủ quỹ tiền mặt/CK $\le 3$ bước) hoặc nhập chuyển khoản kèm ghi chú (Kế toán --- \texttt{D-03}) gồm nộp đủ, một phần chọn khoản gạch nợ hoặc phân bổ nợ cũ nhất, thu vượt phải nộp tích lũy Số dư có; xuất biên lai điện tử số tăng dần (\texttt{DOC-02}, đóng dấu \texttt{BẢN SAO} khi in lại); theo dõi công nợ quá hạn; Kế toán hủy giao dịch thu nhầm kèm lý do bắt buộc và Audit Log (không sửa/xóa bản ghi gốc).
+        \item \textbf{EP-04 --- Tra cứu \& thống kê:} tìm kiếm đa tiêu chí Omnibox (BQT tìm hộ, nhân khẩu, CCCD, mã căn và khoản thu; Kế toán giới hạn tìm hộ theo mã căn/tên chủ hộ và khoản thu, không tra cứu CCCD/nhân khẩu theo \texttt{NFR-011}); báo cáo tổng thu theo tháng/khoản thu (tách phí quản lý, thu hộ và quỹ tự nguyện); thống kê tỷ lệ hoàn thành thu (\texttt{AC-17.1}) và nợ đọng; xuất Excel/PDF; BQT xem thống kê nhân khẩu thường trú theo độ tuổi và giới tính; Trang chủ điều hành (BQT xem toàn bộ KPI + cảnh báo \texttt{AC-09.1/09.2}; Kế toán chỉ xem KPI tài chính theo \texttt{NFR-011}).
+        \item \textbf{EP-06 --- Quản lý phí gửi xe (\texttt{v1.0}):} BQT đăng ký/ngừng đăng ký phương tiện theo hộ (xe máy, ô tô không trùng biển số; xe đạp không cần biển số); Kế toán tự động tính phí gửi xe vào kỳ thu hàng tháng theo biểu giá loại xe.
+        \item \textbf{EP-07 --- Quản lý thu hộ \& dịch vụ tiện ích (\texttt{v1.0}):} Kế toán cấu hình biểu giá nhà cung cấp điện/nước/internet (\texttt{D-15}) và nhập chỉ số điện/nước hàng tháng; thu hộ qua quầy thu ngân/chuyển khoản theo từng nhà cung cấp (hạch toán tách biệt hoàn toàn ngoài kỳ thu bắt buộc và công nợ phí quản lý) và Kế toán lập, xuất báo cáo đối soát cuối tháng.
+        \item \textbf{EP-10 --- Quản lý quỹ vận động tự nguyện:} Kế toán tạo/đóng đợt vận động; Thủ quỹ/Kế toán ghi nhận đóng góp tùy tâm và in phiếu xác nhận riêng tư (chỉ Kế toán được hủy phiếu sai; Cư dân xem tổng chung \& tải phiếu hộ mình); Kế toán xuất báo cáo quyết toán mẫu Phường ra Excel/PDF.
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{4.4. Phân bổ ngân sách}
+\begin{tabular}{|L{4.5cm}|L{7.5cm}|R{3.2cm}|C{2.0cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Khoản chi} & \color{white}\textbf{Nội dung} & \color{white}\textbf{Số tiền (VNĐ)} & \color{white}\textbf{Tỷ lệ} \\ \hline
+Nhân công phát triển và phân tích thiết kế & Phân tích yêu cầu, thiết kế, lập trình, kiểm thử và bàn giao & 70.000.000 & 70\% \\ \hline
+Quản lý, khảo sát và đào tạo & Họp, khảo sát, điều phối và hướng dẫn sử dụng & 10.000.000 & 10\% \\ \hline
+Hạ tầng và công cụ & Môi trường chạy thử và công cụ cần thiết & 10.000.000 & 10\% \\ \hline
+Dự phòng & Dùng khi phát sinh chi phí ngoài dự kiến & 10.000.000 & 10\% \\ \hline
+\rowcolor{iceblue}\textbf{Tổng cộng} & & \textbf{100.000.000} & \textbf{100\%} \\ \hline
+\end{tabular}
+
+\subsubsection{4.5. Giả định và ràng buộc}
+\begin{tabular}{|L{2.6cm}|L{15.2cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Loại} & \color{white}\textbf{Nội dung} \\ \hline
+Giả định & Các quyết định nghiệp vụ (\texttt{D-01..D-17}, gồm phí vệ sinh nằm trong phí dịch vụ \texttt{D-07} và đo lường mục tiêu thực tế \texttt{D-16}) đã được thống nhất và chốt áp dụng cho \textbf{v1.0}; BQT cung cấp dữ liệu cư dân mẫu (\texttt{DOC-01}). \\ \hline
+Giả định & Kế toán cung cấp mẫu biên lai (\texttt{DOC-02}) và mẫu hóa đơn/bảng kê tiện ích (\texttt{DOC-04}); Công an khu vực/Tổ trưởng dân phố xác nhận quy định báo cáo cư trú (\texttt{DOC-03}); Nhà cung cấp cung cấp biểu giá và chỉ số tiện ích. \\ \hline
+Giả định & Quản trị hệ thống vận hành bởi vai trò \texttt{Admin} độc lập với nghiệp vụ BQT và tài chính (\texttt{D-11}); người dùng văn phòng sử dụng Chrome hoặc Edge phiên bản mới nhất (\texttt{NFR-006}). \\ \hline
+Ràng buộc & Ngân sách tối đa 100.000.000 VNĐ, bao gồm 10.000.000 VNĐ dự phòng. \\ \hline
+Ràng buộc & Thời gian thực hiện dự án không quá 4 tháng (kết thúc bàn giao ngày 25/12/2026); lịch trình chi tiết bám sát phân bổ 4 Sprints tại mục II.4. \\ \hline
+Ràng buộc & \textbf{Phạm vi v1.0:} Bao gồm toàn bộ 10 Epics (47 User Stories --- 150 SP), bao gồm cả gửi xe (\texttt{EP-06}) và thu hộ tiện ích (\texttt{EP-07}). Ngoài phạm vi v1.0: cổng thanh toán trực tuyến VNPay/MoMo, camera AI nhận diện biển số, quản lý sổ chi (\texttt{D-02}), đối chiếu sao kê ngân hàng tự động (\texttt{D-03}) và truy vết tổng thể qua mã nguyên thủy (\texttt{D-17}). \\ \hline
+\end{tabular}
+
+\subsubsection{4.6. Phụ thuộc bên ngoài}
+\begin{tabular}{|L{5.2cm}|L{12.6cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Bên liên quan} & \color{white}\textbf{Nội dung cần phối hợp} \\ \hline
+Ban quản trị (BQT) & Cung cấp file Excel cư dân mẫu (\texttt{DOC-01}), rà soát quy trình xét duyệt và tham gia nghiệm thu UAT. \\ \hline
+Kế toán & Cung cấp mẫu biên lai (\texttt{DOC-02}), mẫu hóa đơn/bảng kê tiện ích (\texttt{DOC-04}), mẫu quyết toán phường và phối hợp kiểm tra động cơ tính phí, thu hộ. \\ \hline
+Công an khu vực / Tổ trưởng dân phố & Xác nhận quy định và biểu mẫu báo cáo cư trú định kỳ (\texttt{DOC-03, NFR-011}). \\ \hline
+Nhà cung cấp tiện ích & Cung cấp danh mục nhà cung cấp, mẫu đối chiếu (\texttt{DOC-04}) và chỉ số tiêu thụ điện/nước hàng tháng. \\ \hline
+\end{tabular}
+
+\subsection{5. Chiến lược truyền thông}
+\begin{tabular}{|L{2.6cm}|L{2.6cm}|L{4.8cm}|L{2.2cm}|L{1.8cm}|L{3.0cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Hoạt động} & \color{white}\textbf{Đối tượng nhận} & \color{white}\textbf{Nội dung thông tin} & \color{white}\textbf{Tần suất} & \color{white}\textbf{Kênh} & \color{white}\textbf{Người điều phối} \\ \hline
+Daily Standup & 5 thành viên nhóm & Việc đã làm, việc tiếp theo và vướng mắc kỹ thuật & Hằng ngày (15 phút sáng) & Google Meet & Luân phiên trong nhóm (Peer-to-Peer) \\ \hline
+Weekly Status Report & Nhà tài trợ và đại diện BQT & Tiến độ hoàn thành, rủi ro phát sinh và kế hoạch tuần kế tiếp & Hằng tuần (chiều Thứ Sáu) & Email & Thành viên đại diện theo tuần \\ \hline
+Sprint / Milestone Review & Nhà tài trợ, BQT và nhóm dự án & Trình bày kết quả Sprint, tiếp nhận phản hồi và xác nhận tại mốc UAT 1, UAT 2 & Cuối mỗi Sprint và các mốc UAT & Google Meet & Cả nhóm đồng trình bày (Consensus) \\ \hline
+\end{tabular}
+
+\subsection{6. Phê duyệt}
+\begin{tabular}{|L{5.2cm}|L{4.8cm}|L{4.1cm}|L{3.1cm}|}
+\hline
+\rowcolor{iceblue}\textbf{Vai trò} & \textbf{Họ và tên} & \textbf{Chữ ký} & \textbf{Ngày} \\ \hline
+Nhà tài trợ dự án & & & \\ \hline
+Cơ quan tài trợ dự án & & & \\ \hline
+Đại diện nhóm thực hiện (Nhóm 18) & & & \\ \hline
+\end{tabular}
+
+\subsection{7. Ghi chú kiểm soát phiên bản tài liệu}
+Bản kế hoạch v1.0 đã được hiệu chỉnh đồng nhất 100\% với tài liệu bậc 0 (\texttt{Nhóm\_18\_Epic\_User\_story.xlsx} --- 10 Epics, 31 Features, 47 US, 150 ACs bảo toàn 101/101 mã AC gốc): thống nhất phạm vi toàn bộ 10 Epics vào Release v1.0, chuẩn hóa 5 vai trò hệ thống độc lập (\texttt{Admin}, \texttt{BQT}, \texttt{Kế toán}, \texttt{Thủ quỹ}, \texttt{Cư dân}) với tách bạch 4 vai trò nhân sự (\texttt{D-12}) và tách biệt đổi chủ hộ nội bộ khỏi chuyển nhượng căn hộ (\texttt{D-06}), giới hạn Kế toán trên \texttt{US-23} theo \texttt{NFR-011}, làm rõ ranh giới \texttt{D-14}/\texttt{AC-39.1}, chốt quy ước \texttt{AC-17.1} cho nợ cũ lũy kế và tỷ lệ hoàn thành thu, áp dụng chuẩn thuật ngữ \texttt{T-01..T-10}, quy chuẩn \texttt{US-30/US-31}, gộp đủ tác vụ Cư dân về \texttt{US-35} và áp dụng cơ chế đội nhóm Peer-to-Peer.
+
+\newpage
+% ==============================================================================
+\section{II. Kế hoạch dự án}
+% ==============================================================================
+
+\subsection{1. Cấu trúc phân cấp công việc (WBS --- Quy tắc 100\%)}
+Cây phân rã WBS bao phủ 100\% công tác quản trị dự án, toàn bộ 47 User Stories trong \textbf{v1.0} (bao gồm \texttt{2.3.7} Gửi xe và \texttt{2.3.8} Tiện ích), kiểm thử và triển khai:
+
+\begin{tabular}{|C{1.4cm}|L{2.7cm}|L{13.5cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Mã WBS} & \color{white}\textbf{Nhánh cấp 1--2} & \color{white}\textbf{Các gói công việc (Work Packages --- Cấp 3)} \\ \hline
+\textbf{1.0} & \textbf{Quản lý dự án} &
+\begin{itemize}
+    \item \textbf{1.1 Khởi tạo \& Lập kế hoạch:} 1.1.1 Project Charter; 1.1.2 WBS \& Từ điển WBS; 1.1.3 Kế hoạch tiến độ \& Gantt; 1.1.4 Kế hoạch quản lý rủi ro; 1.1.5 Kế hoạch ngân sách.
+    \item \textbf{1.2 Giám sát \& Kiểm soát:} 1.2.1 Báo cáo tiến độ định kỳ; 1.2.2 Quản lý thay đổi \& Đánh giá chất lượng (DoD).
+    \item \textbf{1.3 Nghiệm thu \& Đóng dự án:} 1.3.1 Báo cáo tổng kết dự án; 1.3.2 Biên bản bàn giao \& Thanh lý.
+\end{itemize} \\ \hline
+\textbf{2.0} & \textbf{Xây dựng phần mềm} (47 US / 150 SP) &
+\begin{itemize}
+    \item \textbf{2.1 Nền tảng kỹ thuật \& Người dùng (\texttt{EP-05, EP-08}):}
+    2.1.1 CSDL, Kiến trúc, Bảo mật \& Sao lưu (\texttt{US-44, 45, 46}); 2.1.2 Đăng nhập, Đăng xuất \& Mật khẩu (\texttt{US-28, 29}); 2.1.3 Tài khoản nhân sự (4 vai trò \texttt{D-12}) \& Phân quyền 5 vai trò (\texttt{US-44, 30, 31}); 2.1.4 Nhật ký thao tác Audit Log (\texttt{US-32}).
+    \item \textbf{2.2 Module Hộ, Nhân khẩu \& Cổng cư dân (\texttt{EP-01, EP-09}):}
+    2.2.1 Hồ sơ căn hộ, hộ, đổi chủ hộ \& chuyển nhượng (\texttt{US-01, 02, 03}); 2.2.2 Nhập dữ liệu Excel (\texttt{US-04}); 2.2.3 Quản lý nhân khẩu trong hộ (\texttt{US-05, 06}); 2.2.4 Biến động, Tạm trú/Tạm vắng, Cảnh báo \& Lịch sử (\texttt{US-07, 08, 09, 10}); 2.2.5 Báo cáo nhân khẩu theo quy định \texttt{DOC-03} (\texttt{US-11}); 2.2.6 Cổng cư dân tra cứu hộ \& đề nghị sửa đổi (\texttt{US-33, 34}).
+    \item \textbf{2.3 Module Thu phí, Phương tiện, Tiện ích \& Quỹ (\texttt{EP-02, 03, 06, 07, 10}):}
+    2.3.1 Danh mục phí, Đơn giá, Chu kỳ/Quá hạn \& Miễn giảm (\texttt{US-12, 13, 14, 15, 16}); 2.3.2 Động cơ tính phí \& In giấy báo (\texttt{US-17, 47}); 2.3.3 Quầy thu \& Gạch nợ kể cả thu hộ (\texttt{US-18, 19, 39}); 2.3.4 Biên lai điện tử \texttt{DOC-02} (\texttt{US-20}); 2.3.5 Công nợ \& Hủy giao dịch (\texttt{US-21, 22}); 2.3.6 Quỹ tự nguyện \& Quyết toán mẫu phường (\texttt{US-40, 41, 42}); 2.3.7 Quản lý phương tiện \& Phí gửi xe (\texttt{US-36, 37}); 2.3.8 Biểu giá, Chỉ số tiện ích \& Đối soát nhà cung cấp (\texttt{US-38, 39}).
+    \item \textbf{2.4 Module Tra cứu, Thống kê \& Cổng công nợ (\texttt{EP-04, EP-09}):}
+    2.4.1 Tìm kiếm đa tiêu chí Omnibox (\texttt{US-23}); 2.4.2 Báo cáo doanh thu \& xuất Excel/PDF (\texttt{US-24, 25, 26}); 2.4.3 Thống kê nhân khẩu \& Trang chủ điều hành Dashboard (\texttt{US-27, 43}); 2.4.4 Cổng cư dân tra cứu công nợ, giấy báo, tải biên lai \& chỉ số tiện ích (\texttt{US-35}).
+\end{itemize} \\ \hline
+\textbf{3.0} & \textbf{Kiểm thử \& QA} & 3.1 Kiểm thử tích hợp hệ thống (SIT); 3.2 Kiểm thử hiệu năng \& ACID; 3.3 First UAT; 3.4 Second UAT. \\ \hline
+\textbf{4.0} & \textbf{Triển khai \& Hỗ trợ} & 4.1 Đóng gói Docker \& Tài liệu kỹ thuật; 4.2 Tài liệu HDSD (5 bộ theo 5 vai trò); 4.3 Cài đặt \& Đào tạo; 4.4 Chuyển đổi dữ liệu \& Hỗ trợ vận hành. \\ \hline
+\end{tabular}
+
+\subsection{2. Danh sách thành viên và vai trò trong đội Scrum (Peer-to-Peer)}
+Dự án vận hành theo mô hình bình đẳng hoàn toàn (Peer-to-Peer), không phân cấp thứ bậc hay tách riêng vai trò quản trị dự án trong đội; công việc phân theo chuyên môn kỹ thuật và được đánh giá chéo lẫn nhau:
+
+\begin{tabular}{|C{1.3cm}|L{4.0cm}|L{4.6cm}|L{7.3cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Mã TV} & \color{white}\textbf{Họ và tên} & \color{white}\textbf{Vai trò đội nhóm} & \color{white}\textbf{Phạm vi kỹ thuật \& WBS phụ trách} \\ \hline
+TV1 & Lê Trường Giang & Thành viên (Peer-to-Peer) & Backend Developer (Python / FastAPI --- \texttt{WBS 2.1--2.4, 3.1, 3.2, 4.1}) \\ \hline
+TV2 & Nguyễn Việt Tùng & Thành viên (Peer-to-Peer) & Backend Developer (Python / FastAPI --- \texttt{WBS 2.1--2.4, 3.1, 3.2, 4.1}) \\ \hline
+TV3 & Nguyễn Thanh Hải & Thành viên (Peer-to-Peer) & Frontend Developer (React / TypeScript --- \texttt{WBS 2.1--2.4, 3.1, 3.3, 3.4, 4.2, 4.3}) \\ \hline
+TV4 & Lê Nguyễn Nhật Huy & Thành viên (Peer-to-Peer) & Frontend Developer (React / TypeScript --- \texttt{WBS 2.1--2.4, 3.1, 3.3, 3.4, 4.2, 4.3}) \\ \hline
+TV5 & Vũ Trung Kiên & Thành viên (Peer-to-Peer) & Database (PostgreSQL) \& OpenAPI Contract (\texttt{WBS 2.1.1, 2.2--2.4, 3.2, 4.1, 4.4}) \\ \hline
+\end{tabular}
+
+\subsection{3. Tổng hợp Product Backlog theo 3 Module chính}
+{\sloppy Toàn bộ \textbf{47 User Stories (150 Story Points, 150 Acceptance Criteria)} dưới đây đồng bộ 100\% về mã định danh, tên Feature, Actor (5 vai trò độc lập), độ ưu tiên MoSCoW (\texttt{M/S/C}), Acceptance Criteria và tham chiếu (\texttt{D-xx}, \texttt{NFR-xxx}) với tài liệu bậc 0 (\texttt{Nhóm\_18\_\allowbreak Epic\_\allowbreak User\_\allowbreak story.xlsx}). \textit{(Ghi chú phân bổ hiển thị: \texttt{US-35} thuộc \texttt{EP-09 / F-09.2} cùng nhánh Cổng cư dân trong bảng Module 2 và liên kết với gói kỹ thuật WBS \texttt{2.4.4}; các quy chuẩn nền tảng \texttt{NFR-006, NFR-007, NFR-009, D-07, D-16} áp dụng xuyên suốt mọi DoD.)}\par}
+
+\subsubsection{Module 1: Quản lý người dùng \& Nền tảng hệ thống (8 US --- 27 SP)}
+{\small
+\begin{longtable}{|C{1.2cm}|L{2.1cm}|C{1.0cm}|L{4.7cm}|C{1.3cm}|C{0.7cm}|L{5.4cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Mã US} & \color{white}\textbf{Feature} & \color{white}\textbf{WBS} & \color{white}\textbf{User Story (As a... I want... So that...)} & \color{white}\textbf{Ưu tiên} & \color{white}\textbf{SP} & \color{white}\textbf{Acceptance Criteria cốt lõi} \\ \hline
+\endhead
+\textbf{US-44} & F-08.1 Bảo mật \& tuân thủ & 2.1.1, 2.1.3 & As a Đội phát triển, I want bảo vệ mật khẩu bằng băm có salt (\texttt{bcrypt/argon2}), mã hóa dữ liệu cá nhân trên HTTPS và chặn truy cập trái thẩm quyền (\texttt{403}) kèm ghi log bảo mật, so that dữ liệu cư dân và tài chính luôn an toàn. & Must (M) & 5 & \textbf{AC-44.1:} Mật khẩu băm có salt (\texttt{bcrypt/argon2}), không lưu/log rõ.\newline \textbf{AC-44.2:} Truy cập trái thẩm quyền trả \texttt{403}, ghi nhật ký bảo mật (\texttt{NFR-002}).\newline \textbf{AC-44.3:} Truyền dữ liệu qua HTTPS (\texttt{NFR-001, NFR-011}). \\ \hline
+\textbf{US-45} & F-08.2 Hiệu năng, sao lưu, toàn vẹn & 2.1.1 & As an Admin, I want thiết lập sao lưu CSDL tự động hằng ngày lúc 02:00, sao lưu chủ động và phục hồi được, so that không mất dữ liệu tài chính và cư dân. & Must (M) & 3 & \textbf{AC-45.1:} Tự động backup 02:00 hằng ngày, lưu giữ $\ge 30$ ngày tại vị trí độc lập.\newline \textbf{AC-45.2:} Phục hồi thử nghiệm đạt RTO $\le 2$ giờ (\texttt{NFR-003, D-13}).\newline \textbf{AC-45.3:} Kích hoạt sao lưu chủ động tạo bản sao đầy đủ \& thông báo hoàn tất. \\ \hline
+\textbf{US-46} & F-08.2 Hiệu năng, sao lưu, toàn vẹn & 2.1.1 & As a Đội phát triển, I want bảo đảm hiệu năng ổn định vào giờ cao điểm và toàn vẹn giao dịch khi gián đoạn kết nối, so that người dùng không chờ và không phát sinh dữ liệu dở dang hay sai số biên lai. & Must (M) & 5 & \textbf{AC-46.1:} Tải $\ge 20$ người dùng đồng thời $\le 3$ giây (\texttt{NFR-005, NFR-010, D-13}).\newline \textbf{AC-46.2:} Giao dịch chuẩn ACID, mất kết nối không để dữ liệu dở dang, số biên lai không trùng/nhảy (\texttt{NFR-008}). \\ \hline
+\textbf{US-28} & F-05.1 Đăng nhập/đăng xuất & 2.1.2 & As a Người dùng, I want đăng nhập và đăng xuất bằng tài khoản của mình, so that chỉ người có thẩm quyền mới truy cập dữ liệu tòa nhà và bảo vệ phiên làm việc. & Must (M) & 3 & \textbf{AC-28.1--28.5:} Đăng nhập JWT vào trang chủ theo vai trò; sai báo lỗi chung; sai 5 lần liên tiếp khóa 15 phút (\texttt{D-13}); từ chối tài khoản bị Admin khóa; \textbf{28.5} đăng xuất chấm dứt phiên ngay. \\ \hline
+\textbf{US-29} & F-05.2 Đổi mật khẩu & 2.1.2 & As a Người dùng, I want đổi mật khẩu của mình, so that giữ an toàn cho tài khoản cá nhân. & Must (M) & 2 & \textbf{AC-29.1--29.3:} Mật khẩu mới $\ge 8$ ký tự gồm chữ và số (\texttt{D-13}), kiểm tra mật khẩu cũ, từ chối trùng mật khẩu cũ (bắt buộc đổi lần đầu theo \texttt{US-30}). \\ \hline
+\textbf{US-30} & F-05.3 Quản lý tài khoản \& phân quyền & 2.1.3 & As an Admin, I want tạo, khóa, mở khóa tài khoản nhân sự và gán hoặc đổi vai trò trong 4 vai trò nhân sự, so that kiểm soát truy cập khi có thay đổi nhân sự. & Must (M) & 3 & \textbf{AC-30.1--30.5:} Tạo tài khoản nhân sự kèm mật khẩu tạm đổi lần đầu (\texttt{D-11}); khóa/mở khóa hiệu lực tức thì giữ lịch sử; \textbf{30.4} đổi vai trò trong 4 vai trò nhân sự có hiệu lực ngay thao tác kế tiếp + Audit Log; \textbf{30.5} chặn \texttt{409} gán \texttt{RESIDENT} cho nhân sự (\texttt{D-12}). \\ \hline
+\textbf{US-31} & F-05.3 Quản lý tài khoản \& phân quyền & 2.1.3 & As an Admin, I want phân quyền chức năng theo 5 vai trò độc lập (Admin, BQT, Kế toán, Thủ quỹ, Cư dân), so that mỗi người chỉ thấy và thực hiện đúng nhiệm vụ được giao. & Must (M) & 3 & \textbf{AC-31.1--31.3:} \textbf{31.1} ẩn menu không có quyền \& trả \texttt{403} + log bảo mật cho mọi vai trò trái thẩm quyền (\texttt{NFR-002}); \textbf{31.2} Kế toán được tạo kỳ thu; \textbf{31.3} Kế toán được hủy giao dịch thu sai theo Ma trận phân quyền. \\ \hline
+\textbf{US-32} & F-05.4 Nhật ký thao tác & 2.1.4 & As an Admin, I want xem và lọc nhật ký thao tác, so that điều tra được khi có sai lệch dữ liệu hoặc tranh chấp tài chính. & Should (S) & 3 & \textbf{AC-32.1--32.2:} Lưu thời gian, user, hành động, đối tượng, giá trị cũ/mới, lý do; lọc theo ngày/user/hành động/đối tượng; mọi người dùng (kể cả Admin) bị chặn sửa/xóa (\texttt{NFR-004}). \\ \hline
+\end{longtable}
+}
+
+\subsubsection{Module 2: Quản lý hộ, Nhân khẩu \& Cổng cư dân (14 US --- 47 SP)}
+{\small
+\begin{longtable}{|C{1.2cm}|L{2.1cm}|C{1.0cm}|L{4.7cm}|C{1.3cm}|C{0.7cm}|L{5.4cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Mã US} & \color{white}\textbf{Feature} & \color{white}\textbf{WBS} & \color{white}\textbf{User Story (As a... I want... So that...)} & \color{white}\textbf{Ưu tiên} & \color{white}\textbf{SP} & \color{white}\textbf{Acceptance Criteria cốt lõi} \\ \hline
+\endhead
+\textbf{US-01} & F-01.1 Quản lý thông tin hộ & 2.2.1 & As a BQT, I want tạo mới hồ sơ căn hộ và hộ (mã căn hộ, địa chỉ, diện tích, chủ hộ, SĐT) và tự động cấp tài khoản Cư dân đại diện cho hộ, so that mỗi căn hộ có một hồ sơ tập trung duy nhất thay cho nhiều tệp Excel. & Must (M) & 5 & \textbf{AC-01.1--01.3:} Tách biệt Căn hộ và Hộ (\texttt{T-01--T-03, D-06}); tự động sinh tài khoản Cư dân kèm mật khẩu tạm đổi lần đầu (\texttt{D-12}); không trùng mã căn; diện tích $> 0\text{ m}^2$; đủ trường bắt buộc. \\ \hline
+\textbf{US-02}  &  F-01.1 Quản lý thông tin hộ  &  2.2.1  &  As a BQT, I want cập nhật thông tin hộ, đổi chủ hộ nội bộ giữ nguyên công nợ của hộ, hoặc chuyển nhượng căn hộ sang hộ mới sau khi tất toán công nợ và số dư có, so that hồ sơ luôn đúng thực tế mà vẫn bảo toàn lịch sử thu phí.  &  Must (M)  &  3  &  \textbf{AC-02.1--02.4:} Cập nhật liên hệ + Audit Log (\textbf{02.1}); đổi chủ hộ nội bộ ($\ge 2$ nhân khẩu, giữ công nợ \& Số dư có, cập nhật đại diện tài khoản Cư dân, nhắc rà soát quan hệ --- \textbf{02.2}); chuyển nhượng đóng dữ liệu/tài khoản/xe cũ, giữ lịch sử căn hộ, tạo hộ \& tài khoản mới (\textbf{02.3}); chặn \texttt{409} chuyển nhượng nếu còn công nợ hoặc Số dư có (\textbf{02.4, D-06}). \\ \hline
+\textbf{US-03} & F-01.1 Quản lý thông tin hộ & 2.2.1 & As a BQT, I want ngừng quản lý một hộ mà không xóa dữ liệu, so that giữ lại lịch sử đóng phí và cư trú của căn hộ. & Must (M) & 3 & \textbf{AC-03.1--03.3:} Chuyển \texttt{Ngừng}, loại khỏi kỳ thu mới, đóng tài khoản/xe/miễn giảm/đề nghị cũ \& giữ lịch sử (\textbf{03.1}); còn công nợ hoặc Số dư có cảnh báo \& yêu cầu xác nhận (\textbf{03.2}); xác nhận vẫn chuyển \texttt{Ngừng} \& giữ số dư lịch sử (\textbf{03.3}). \\ \hline
+\textbf{US-04}  &  F-01.1 Quản lý thông tin hộ  &  2.2.2  &  As a BQT, I want nhập danh sách hộ và nhân khẩu từ tệp Excel hiện có, so that đưa hệ thống vào dùng nhanh mà không phải gõ lại từ đầu.  &  Must (M)  &  5  &  \textbf{AC-04.1--04.4:} Tải mẫu \texttt{DOC-01} xem trước (\texttt{Preview}) dòng hợp lệ \& lỗi dòng/cột (gồm CCCD \texttt{D-08}, \textbf{04.1}); còn lỗi từ chối toàn bộ \& xuất báo cáo lỗi (\textbf{04.2}); sạch lỗi lưu đồng bộ trọn vẹn (\textbf{04.3}); gián đoạn kết nối rollback sạch toàn lượt (\textbf{04.4}). \\ \hline
+\textbf{US-05} & F-01.2 Quản lý nhân khẩu trong hộ & 2.2.3 & As a BQT, I want thêm nhân khẩu vào hộ với các trường bắt buộc (họ tên, ngày sinh, giới tính, quan hệ với chủ hộ, nơi thường trú, CCCD --- hoặc lý do chưa cấp với trẻ nhỏ), so that quản lý chính xác từng cá nhân. & Must (M) & 5 & \textbf{AC-05.1--05.3:} Đủ trường theo Luật Cư trú (\texttt{DOC-03}); chống trùng CCCD với hộ đang hoạt động khác (\texttt{409} và báo Mã căn hộ đang giữ cho BQT); cho để trống CCCD kèm lý do đối với trẻ nhỏ (\texttt{D-08}). \\ \hline
+\textbf{US-06} & F-01.2 Quản lý nhân khẩu trong hộ & 2.2.3 & As a BQT, I want chỉnh sửa thông tin hoặc ngừng theo dõi nhân khẩu không còn thuộc hộ nhưng vẫn giữ lại lịch sử dữ liệu, so that hồ sơ nhân khẩu luôn chính xác khi có sai sót hoặc thay đổi. & Must (M) & 2 & \textbf{AC-06.1--06.3:} Cập nhật nhân khẩu kể cả chủ hộ + Audit Log (\textbf{06.1}); từ chối (\texttt{409}) ngừng theo dõi nếu đang là chủ hộ \& yêu cầu đổi chủ hộ trước (\textbf{06.2}); ngừng theo dõi nhân khẩu thường giữ lịch sử + Audit Log (\textbf{06.3}). \\ \hline
+\textbf{US-07} & F-01.3 Quản lý biến động nhân khẩu & 2.2.4 & As a BQT, I want ghi nhận biến động nhân khẩu thường trú (chuyển đến, sinh mới, chuyển đi, qua đời) kèm ngày hiệu lực và lý do, so that theo dõi lịch sử cư dân chính xác theo thời gian. & Must (M) & 3 & \textbf{AC-07.1--07.4:} Chuyển đến (\textbf{07.1}), chuyển đi/qua đời nhân khẩu thường (\textbf{07.2}), sinh mới kèm lý do chưa cấp CCCD (\textbf{07.3}), lưu trạng thái \& lịch sử; từ chối chuyển đi/qua đời trực tiếp với chủ hộ (\textbf{07.4}). \\ \hline
+\textbf{US-08}  &  F-01.3 Quản lý biến động nhân khẩu  &  2.2.4  &  As a BQT, I want quản lý riêng hồ sơ tạm trú theo căn hộ cho khách/người thuê và hồ sơ tạm vắng kèm báo về cho nhân khẩu thường trú theo thời hạn, so that nắm đúng thực tế cư trú và phục vụ khai báo công an.  &  Must (M)  &  5  &  \textbf{AC-08.1--08.5:} Tạm trú lưu tách theo căn hộ/hộ (\texttt{D-08} trẻ nhỏ, \textbf{08.1}); chặn ngày kết thúc $<$ bắt đầu (\textbf{08.2}); đăng ký tạm vắng (\textbf{08.3}); báo về khôi phục Thường trú (\textbf{08.4}); chặn trùng khoảng hiệu lực (\texttt{409}, \textbf{08.5}). \\ \hline
+\textbf{US-09} & F-01.3 Quản lý biến động nhân khẩu & 2.2.4 & As a BQT, I want nhận cảnh báo các hồ sơ tạm trú và tạm vắng sắp hết hạn hoặc đã quá hạn, so that nhắc cư dân gia hạn hoặc làm thủ tục tiếp theo kịp thời. & Should (S) & 2 & \textbf{AC-09.1--09.2:} Liệt kê trên Trang chủ điều hành BQT hồ sơ còn $\le 15$ ngày hết hạn (\textbf{09.1}) và đánh dấu nổi bật hồ sơ đã quá hạn chưa gia hạn/báo về kèm số ngày (\textbf{09.2, D-13}). \\ \hline
+\textbf{US-10} & F-01.3 Quản lý biến động nhân khẩu & 2.2.4 & As a BQT, I want xem lịch sử biến động của hộ và nhân khẩu, so that giải trình được với cơ quan chức năng khi có yêu cầu. & Should (S) & 2 & \textbf{AC-10.1:} Mở Lịch sử biến động trên hộ hoặc nhân khẩu hiển thị danh sách theo thời gian gồm loại biến động, ngày hiệu lực, lý do và người ghi nhận. \\ \hline
+\textbf{US-11} & F-01.4 Báo cáo nhân khẩu & 2.2.5 & As a BQT, I want lập báo cáo nhân khẩu thường trú, tạm trú và tạm vắng theo khoảng thời gian, so that cung cấp danh sách chính xác cho tổ dân phố và công an khu vực. & Must (M) & 3 & \textbf{AC-11.1--11.2:} Chọn kỳ \texttt{từ ngày}--\texttt{đến ngày}, thống kê số thường trú/tạm trú/tạm vắng/tăng giảm khớp danh sách chi tiết; xuất Excel theo quy định cư trú (\texttt{DOC-03}, $\le 3$ giây, \texttt{NFR-005, NFR-011}). \\ \hline
+\textbf{US-33} & F-09.1 Cổng cư dân xem/đề nghị sửa nhân khẩu & 2.2.6 & As a Cư dân, I want xem thông tin căn hộ, hộ, nhân khẩu, tạm trú, tạm vắng, lịch sử biến động và phương tiện của chính hộ mình, so that kiểm tra dữ liệu BQT quản lý đã chính xác chưa. & Should (S) & 3 & \textbf{AC-33.1--33.2:} Chỉ xem dữ liệu hồ sơ/tạm trú/vắng/biến động/phương tiện hộ mình (\texttt{D-12}); truy cập hồ sơ, căn hộ, hóa đơn hoặc biên lai hộ khác trả \texttt{403} và ghi log bảo mật. \\ \hline
+\textbf{US-34}  &  F-09.1 Cổng cư dân xem/đề nghị sửa nhân khẩu  &  2.2.6  &  As a Cư dân, I want gửi đề nghị chỉnh sửa thông tin hộ hoặc bổ sung nhân khẩu cho BQT xét duyệt, so that không phải trực tiếp lên văn phòng BQT khi có thay đổi.  &  Could (C)  &  3  &  \textbf{AC-34.1--34.5:} Gửi đề nghị + minh chứng (\texttt{Chờ duyệt}, \textbf{34.1}); BQT duyệt cập nhật + Audit Log (\texttt{Đã duyệt}, \textbf{34.2}); từ chối lý do bắt buộc (\texttt{Từ chối}, \textbf{34.3}); chặn sửa diện tích/mã căn (\textbf{34.4}); từ chối duyệt nếu trùng CCCD hộ khác (\textbf{34.5}). \\ \hline
+\textbf{US-35}  &  F-09.2 Cổng cư dân xem công nợ  &  2.4.4  &  As a Cư dân, I want xem công nợ, chi tiết giấy báo nộp phí, lịch sử thanh toán, tải biên lai và tra cứu chỉ số thu hộ tiện ích của hộ mình, so that chủ động nộp đúng hạn và đối chiếu rõ từng khoản.  &  Should (S)  &  3  &  \textbf{AC-35.1--35.5:} Chi tiết giấy báo (\textbf{35.1}); cập nhật trạng thái \texttt{Đã nộp đủ} / \texttt{Nộp một phần} $\le 2$ giây (\textbf{35.2--35.3, D-09}); tải biên lai PDF hộ mình (\textbf{35.4}); xem chỉ số tiêu thụ \& lịch sử thu hộ tiện ích hộ mình (\textbf{35.5}). \\ \hline
+\end{longtable}
+}
+
+\subsubsection{Module 3: Quản lý thu phí, Gửi xe, Tiện ích, Quỹ \& Thống kê (25 US --- 76 SP)}
+{\small
+\begin{longtable}{|C{1.2cm}|L{2.1cm}|C{1.0cm}|L{4.7cm}|C{1.3cm}|C{0.7cm}|L{5.4cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Mã US} & \color{white}\textbf{Feature} & \color{white}\textbf{WBS} & \color{white}\textbf{User Story (As a... I want... So that...)} & \color{white}\textbf{Ưu tiên} & \color{white}\textbf{SP} & \color{white}\textbf{Acceptance Criteria cốt lõi} \\ \hline
+\endhead
+\textbf{US-12}  &  F-02.1 Quản lý khoản thu  &  2.3.1  &  As a Kế toán, I want tạo khoản thu kèm tên duy nhất, loại bắt buộc hoặc tự nguyện và mô tả, so that phân biệt rõ các loại phí chung cư bắt buộc với quỹ vận động tự nguyện.  &  Must (M)  &  3  &  \textbf{AC-12.1--12.3:} Lưu tên duy nhất (\texttt{409} nếu trùng), phân biệt bắt buộc \& tự nguyện (\texttt{T-07}); khoản tự nguyện thu qua đợt vận động (\texttt{EP-10}), không vào kỳ thu bắt buộc. \\ \hline
+\textbf{US-13} & F-02.1 Quản lý khoản thu & 2.3.1 & As a Kế toán, I want chỉnh sửa hoặc ngừng áp dụng khoản thu mà vẫn bảo toàn dữ liệu đã phát sinh, so that cập nhật danh mục phí mà không làm sai lệch số liệu các kỳ trước. & Must (M) & 2 & \textbf{AC-13.1--13.5:} Sửa cho kỳ chưa phát hành + Audit Log (\textbf{13.1}); chặn xóa khoản đã phát sinh hóa đơn/giao dịch (\textbf{13.2}); khoản ngừng không vào kỳ mới (\textbf{13.3}); Ngừng giữ lịch sử + log (\textbf{13.4}); hóa đơn/biên lai cũ giữ nguyên đơn giá (\textbf{13.5}). \\ \hline
+\textbf{US-14}  &  F-02.2 Cấu hình cách tính, đơn giá, chu kỳ  &  2.3.1  &  As a Kế toán, I want cấu hình năm phương thức tính gồm theo diện tích $\text{m}^2$, đầu người, cố định/hộ, phương tiện cho phí gửi xe trong kỳ thu định kỳ và chỉ số tiêu thụ cho khoản thu hộ điện nước tách biệt kỳ thu cùng đơn giá theo ngày hiệu lực, so that hệ thống tự tính đúng công thức và phạm vi cho từng loại khoản thu.  &  Must (M)  &  3  &  \textbf{AC-14.1--14.6:} Tính theo m$^2$ ($70 \times 7.000 = 490.000\text{ đ}$; $85 \times 5.000 = 425.000\text{ đ}$ --- \textbf{14.1, 14.3}); đúng ngày hiệu lực trước/từ \texttt{01/01} (\textbf{14.2, 14.4}); cố định/hộ (\textbf{14.5}) \& đầu người thường trú không gộp tạm trú (\textbf{14.6}). (\texttt{D-14}: theo phương tiện gộp kỳ thu \texttt{US-37}; theo chỉ số áp dụng thu hộ điện/nước tách ngoài kỳ thu phí quản lý theo \texttt{AC-39.1}.) \\ \hline
+\textbf{US-15}  &  F-02.2 Cấu hình cách tính, đơn giá, chu kỳ  &  2.3.1  &  As a Kế toán, I want đặt chu kỳ thu (tháng/quý/năm) và hạn nộp cho từng khoản thu, so that lập kỳ thu đúng hạn và đánh dấu quá hạn chính xác.  &  Must (M)  &  2  &  \textbf{AC-15.1--15.2:} Khoản thu lưu đúng chu kỳ \& hạn nộp (vd ngày 10); khoản/hóa đơn qua hạn nộp (\texttt{due\_date}) còn nợ tự động đánh dấu \texttt{Quá hạn} (\texttt{OVERDUE}) kèm số ngày quá hạn (\texttt{D-09}). \\ \hline
+\textbf{US-16}  &  F-02.3 Miễn giảm  &  2.3.1  &  As a Kế toán và BQT, I want lập đề xuất, phê duyệt và thu hồi chính sách miễn giảm phí cho từng hộ kèm lý do bắt buộc, so that áp dụng ưu đãi đúng đối tượng và kiểm soát chéo minh bạch.  &  Could (C)  &  2  &  \textbf{AC-16.1--16.5:} Áp dụng miễn giảm đã duyệt khi tạo kỳ thu \& tổng miễn giảm (\textbf{16.1}); Kế toán lập đề xuất $\%$/tiền $\le$ phí gốc $\to$ \texttt{Chờ duyệt} (\textbf{16.2}); BQT duyệt (\textbf{16.3}) hoặc thu hồi kèm lý do + Audit Log (\textbf{16.4}); chặn trùng thời hạn (\texttt{409, 16.5}). \\ \hline
+\textbf{US-17} & F-03.1 Tạo kỳ thu \& tính phí tự động & 2.3.2 & As a Kế toán, I want tạo và đóng kỳ thu để tự động tính số phải nộp của từng hộ theo đơn giá, miễn giảm, nợ cũ và số dư có, so that loại bỏ tính toán thủ công và khóa số liệu kỳ đã chốt. & Must (M) & 8 & \textbf{AC-17.1--17.5:} $\text{Tổng phải nộp} = \textstyle\sum(\text{Phí kỳ} - \text{Miễn giảm}) + \text{Nợ cũ lũy kế} - \text{Số dư có}$ (\textbf{17.1}: \textit{Nợ cũ lũy kế} là tổng phí bắt buộc còn thiếu sau miễn giảm của mọi kỳ trước đã trừ phần gạch nợ hợp lệ, không cộng trùng nợ chuyển tiếp \& không gồm thu hộ/quỹ; \textit{Tỷ lệ hoàn thành thu} là tổng đã thu gạch nợ hợp lệ của kỳ $\div$ tổng phải thu kỳ $\times 100\%$, không tính giao dịch hủy/Số dư có chưa bù trừ, tối đa 100\% \& 0\% nếu phải thu = 0); chống trùng kỳ (\texttt{409, 17.2}); 1.000 hộ $\le 10$ giây (\textbf{17.3, D-01}); Số dư có vượt trả về 0 \& bảo lưu dư (\textbf{17.4, D-10}); Đóng kỳ thu khóa tính lại/sửa chỉ số (\textbf{17.5}). \\ \hline
+\textbf{US-47} & F-03.1 Tạo kỳ thu \& tính phí tự động & 2.3.2 & As a Kế toán, I want in giấy báo nộp phí cho từng hộ hiển thị rõ căn cứ tính, đơn giá, số tiền từng khoản, miễn giảm, nợ cũ, số dư có và tổng phải nộp, so that cư dân đối chiếu dễ dàng. & Should (S) & 3 & \textbf{AC-47.1:} Xuất/in giấy báo 1 hộ hoặc hàng loạt 1.000 hộ gồm căn cứ tính, đơn giá, thành tiền từng khoản, miễn giảm, nợ cũ, Số dư có, tổng phải nộp và hạn nộp (\texttt{D-04}). \\ \hline
+\textbf{US-18} & F-03.2 Ghi nhận nộp tiền & 2.3.3 & As a Thủ quỹ và Kế toán, I want tìm nhanh hộ theo mã căn hộ hoặc tên chủ hộ ngay tại màn hình ghi nhận nộp tiền, so that tra cứu tức thì khi thu tiền hoặc nhập giao dịch. & Must (M) & 2 & \textbf{AC-18.1--18.2:} Gợi ý hộ $\le 1$ giây (\textbf{18.1}); chọn hộ hiển thị ngay toàn bộ các khoản còn phải nộp trên cùng màn hình (\textbf{18.2, NFR-005}). \\ \hline
+\textbf{US-19} & F-03.2 Ghi nhận nộp tiền & 2.3.3 & As a Thủ quỹ và Kế toán, I want ghi nhận nộp tiền mặt tại quầy hoặc chuyển khoản kèm ngày, số tiền, hình thức và người thu theo đúng kênh phân quyền, so that gạch nợ chính xác ngay lập tức. & Must (M) & 8 & \textbf{AC-19.1--19.8:} Nộp đủ \texttt{Đã nộp đủ} (\textbf{19.1}), nộp một phần \& chọn khoản (\textbf{19.2}), chặn $\le 0$ (\texttt{400, 19.3}), quầy $\le 3$ bước / $\le 30\text{s}$ (\textbf{19.4}), thu vượt phải nộp xác nhận chuyển phần dư vào \texttt{Số dư có} (\textbf{19.5, D-10}), trừ nợ cũ nhất trước (\textbf{19.6}), Kế toán ghi nhận CK kèm ghi chú (\textbf{19.7, D-03}) \& chặn tiền mặt (\texttt{403, 19.8}). \\ \hline
+\textbf{US-20} & F-03.3 Biên lai điện tử & 2.3.4 & As a Thủ quỹ hoặc Kế toán, I want xuất và in biên lai điện tử có số duy nhất tăng dần sau khi ghi nhận nộp tiền, so that cung cấp chứng từ hợp lệ cho cư dân và đối chiếu sau này. & Must (M) & 5 & \textbf{AC-20.1--20.2:} Xuất PDF mẫu \texttt{DOC-02} có số duy nhất tăng dần \& chi tiết khoản đã gạch nợ (\textbf{20.1}); in lại đánh dấu \texttt{BẢN SAO} giữ nguyên số gốc (\textbf{20.2}). \textit{(Cư dân tải biên lai PDF nằm ở \texttt{AC-35.4}.)} \\ \hline
+\textbf{US-21} & F-03.4 Theo dõi công nợ & 2.3.5 & As a BQT và Kế toán, I want xem danh sách hộ chưa nộp hoặc còn nợ theo từng kỳ và từng khoản thu, so that nắm chính xác tình hình thu và có kế hoạch đôn đốc. & Must (M) & 3 & \textbf{AC-21.1--21.2:} Lọc hộ nợ theo kỳ thu, khoản thu, trạng thái (\texttt{Chưa nộp, Nộp một phần, Quá hạn}); đánh dấu \texttt{Quá hạn} kèm số ngày quá hạn (\texttt{D-09}). \\ \hline
+\textbf{US-22}  &  F-03.5 Hủy giao dịch thu nhầm  &  2.3.5  &  As a Kế toán, I want hủy giao dịch thu tiền ghi nhầm kèm lý do bắt buộc mà không sửa hay xóa chứng từ đã lập, so that khắc phục sai sót, bảo đảm minh bạch sổ sách và lưu Audit Log.  &  Should (S)  &  3  &  \textbf{AC-22.1--22.3:} Chuyển \texttt{Đã hủy}, giữ chứng từ gốc, vô hiệu biên lai, hoàn tác công nợ \& Số dư có đồng bộ ACID + Audit Log (\textbf{22.1}); Thủ quỹ/BQT bị chặn \texttt{403} + log bảo mật (\textbf{22.2}); bỏ trống lý do bị từ chối (\textbf{22.3}). \\ \hline
+\textbf{US-36} & F-06.1 Quản lý phương tiện & 2.3.7 & As a BQT, I want đăng ký phương tiện của từng hộ, so that có danh sách xe máy, ô tô, xe đạp đang để tại bãi gửi xe của chung cư. & Should (S) & 2 & \textbf{AC-36.1--36.4:} Đăng ký xe máy/ô tô kèm biển số chưa trùng (\textbf{36.1}); ngừng đăng ký không tính phí kỳ sau nhưng giữ lịch sử (\textbf{36.2}); xe đạp không cần biển số (\textbf{36.3}); chặn \texttt{409} trùng biển số đang hiệu lực (\textbf{36.4}). \\ \hline
+\textbf{US-37} & F-06.2 Tính phí gửi xe & 2.3.7 & As a Kế toán, I want tính phí gửi xe theo loại xe và tháng, so that thu phí gửi xe gộp cùng kỳ thu phí quản lý định kỳ. & Should (S) & 2 & \textbf{AC-37.1--37.2:} Khi tạo kỳ thu, tự động tính $\textstyle\sum(\text{đơn giá theo loại xe} \times \text{số xe đăng ký})$ vào bảng phải nộp của hộ (vd 1 xe máy 100k + 1 ô tô 500k = 600k). \\ \hline
+\textbf{US-38}  &  F-07.1 Biểu giá \& chỉ số tiện ích  &  2.3.8  &  As a Kế toán, I want cấu hình biểu giá đồng giá hoặc bậc thang cho điện, nước, gói cước cố định internet theo nhà cung cấp và nhập chỉ số tiêu thụ hằng tháng, so that đủ căn cứ tính tiền thu hộ chính xác.  &  Should (S)  &  2  &  \textbf{AC-38.1--38.4:} Nhập chỉ số đầu/cuối tính sản lượng \& tiền (\textbf{38.1}); chặn chỉ số cuối $<$ đầu (\textbf{38.2}); cấu hình biểu giá đồng giá/bậc thang điện nước (\textbf{38.3, D-15}); cấu hình cước gói cố định internet (\textbf{38.4}). \\ \hline
+\textbf{US-39}  &  F-07.2 Thu hộ \& đối soát  &  2.3.3, 2.3.8  &  As a Thủ quỹ và Kế toán, I want ghi nhận tiền thu hộ điện, nước, internet tách biệt với công nợ phí quản lý và lập báo cáo đối soát định kỳ theo từng nhà cung cấp, so that thuận tiện thu một đầu mối và minh bạch chuyển giao.  &  Should (S)  &  2  &  \textbf{AC-39.1--39.2:} Thủ quỹ tại quầy / Kế toán chuyển khoản thu hộ phân loại theo NCC \& hạch toán tách biệt hoàn toàn ngoài kỳ thu bắt buộc và công nợ phí quản lý (\textbf{39.1}); cuối tháng Kế toán lập \& xuất báo cáo đối soát NCC ra Excel/PDF khớp giao dịch chưa hủy (\textbf{39.2}). \textit{(Cư dân xem tiện ích ở \texttt{AC-35.5}.)} \\ \hline
+\textbf{US-40} & F-10.1 Đợt vận động \& ghi nhận đóng góp & 2.3.6 & As a Kế toán, I want tạo và đóng đợt vận động quỹ tự nguyện kèm tên quỹ và thời hạn thực hiện, so that quản lý tập trung nhiều quỹ ở các thời điểm khác nhau. & Should (S) & 2 & \textbf{AC-40.1--40.3:} Đợt mới trạng thái \texttt{Đang mở}, không cộng vào công nợ bắt buộc (\textbf{40.1, D-05}); quá hạn hoặc \texttt{Đã đóng} từ chối đóng góp mới (\textbf{40.2}); Kế toán đóng đợt $\to$ \texttt{Đã đóng} (\textbf{40.3}). \\ \hline
+\textbf{US-41} & F-10.1 Đợt vận động \& ghi nhận đóng góp & 2.3.6 & As a Thủ quỹ và Kế toán, I want ghi nhận đóng góp quỹ tự nguyện của từng hộ theo đợt, in phiếu xác nhận và hủy phiếu sai kèm lý do bắt buộc trong khi giữ riêng tư mức đóng giữa các hộ, so that đóng góp tùy tâm và chứng từ chính xác. & Should (S) & 3 & \textbf{AC-41.1--41.6:} Thủ quỹ quầy / Kế toán CK ghi nhận đóng góp tách công nợ (\textbf{41.1}); in phiếu xác nhận (\textbf{41.2}); Cư dân chỉ xem tổng đợt \& đóng góp hộ mình (\textbf{41.3}); Kế toán hủy phiếu sai lý do bắt buộc giữ chứng từ gốc (\textbf{41.4}); Thủ quỹ bị chặn \texttt{403} hủy (\textbf{41.5}); Cư dân tải phiếu hộ mình (\textbf{41.6}). \\ \hline
+\textbf{US-42} & F-10.2 Quyết toán quỹ & 2.3.6 & As a Kế toán, I want tổng hợp và xuất báo cáo quyết toán đợt vận động theo mẫu của phường, so that nộp về phường nhanh và khớp số liệu, không phải cộng tay. & Could (C) & 2 & \textbf{AC-42.1:} Tổng hợp từng quỹ với số hộ đóng góp và tổng tiền khớp 100\% giao dịch chưa hủy, xuất Excel/PDF đúng biểu mẫu phường. \\ \hline
+\textbf{US-23}  &  F-04.1 Tìm kiếm đa tiêu chí  &  2.4.1  &  As a BQT và Kế toán, I want tìm kiếm hộ và nhân khẩu theo tên, CCCD hoặc mã căn hộ đối với BQT, giới hạn tìm hộ theo mã căn hộ hoặc tên chủ hộ đối với Kế toán, và tìm khoản thu theo tên, so that tra cứu thông tin nhanh chóng đúng phạm vi dữ liệu được phân quyền.  &  Must (M)  &  3  &  \textbf{AC-23.1--23.5:} Tìm không dấu, không phân biệt hoa thường đúng phạm vi vai trò (\textbf{23.1}); $\le 1$ giây với 1.000 hộ / 5.000 nhân khẩu (\textbf{23.2, NFR-005}); không khớp báo ``\texttt{Không tìm thấy kết quả}'' (\textbf{23.3}); tìm tên khoản thu (\textbf{23.4}); \textbf{23.5} giới hạn Kế toán chỉ tìm hộ theo mã căn/tên chủ hộ \& khoản thu, không trả về CCCD hay nhân khẩu cá nhân (\texttt{NFR-011}). \\ \hline
+\textbf{US-24} & F-04.2 Báo cáo \& thống kê thu phí & 2.4.2 & As a BQT và Kế toán, I want xem báo cáo tổng thu theo tháng và theo từng khoản thu tách riêng phí quản lý dịch vụ với thu hộ tiện ích và quỹ tự nguyện, so that nắm đúng tình hình tài chính. & Must (M) & 3 & \textbf{AC-24.1:} Tổng thu từng khoản và tổng chung chỉ tính giao dịch chưa hủy, tách biệt phí quản lý dịch vụ với tiền thu hộ tiện ích và quỹ tự nguyện. \\ \hline
+\textbf{US-25} & F-04.2 Báo cáo \& thống kê thu phí & 2.4.2 & As a BQT và Kế toán, I want xem thống kê số hộ đã nộp đủ, nộp một phần, chưa nộp và tổng nợ từng kỳ, so that đánh giá mức độ hoàn thành chỉ tiêu thu phí. & Should (S) & 2 & \textbf{AC-25.1:} Hiển thị số hộ đã nộp đủ, nộp một phần, chưa nộp, tổng tiền đã thu, tổng tiền còn nợ và tỷ lệ hoàn thành thu (\%, theo quy ước \texttt{AC-17.1}). \\ \hline
+\textbf{US-26}  &  F-04.3 Xuất báo cáo  &  2.4.2  &  As a BQT và Kế toán, I want xuất báo cáo ra tệp Excel hoặc PDF, so that dùng trong các cuộc họp và lưu trữ theo quy định kế toán.  &  Should (S)  &  3  &  \textbf{AC-26.1:} Tệp tải về trùng khớp số liệu màn hình, hiển thị tiếng Việt có dấu chính xác, đầy đủ tiêu đề, kỳ báo cáo và ngày xuất. \\ \hline
+\textbf{US-27} & F-04.4 Thống kê nhân khẩu & 2.4.3 & As a BQT, I want thống kê nhân khẩu theo độ tuổi và giới tính, so that nắm cơ cấu dân số phục vụ các hoạt động cộng đồng và tặng quà dịp lễ. & Could (C) & 3 & \textbf{AC-27.1:} Thống kê nhóm tuổi (\texttt{0}--\texttt{5}, \texttt{6}--\texttt{17}, \texttt{18}--\texttt{59}, \texttt{60+}) và giới tính khớp chính xác số nhân khẩu thường trú hiện tại, không gộp khách tạm trú (\texttt{Kế toán} bị chặn \texttt{403}). \\ \hline
+\textbf{US-43}  &  F-04.5 Trang chủ điều hành  &  2.4.3  &  As a BQT và Kế toán, I want xem Trang chủ điều hành hiển thị chỉ số thu phí, công nợ và tổng quan cư trú theo đúng thẩm quyền vai trò, so that nắm nhanh vận hành tòa nhà.  &  Should (S)  &  3  &  \textbf{AC-43.1--43.3:} Trong $\le 2$ giây theo kỳ thu: tổng thu, tỷ lệ hoàn thành (\%), biểu đồ thu theo tháng \& tổng nợ khớp \texttt{US-25} (\textbf{43.1}); BQT xem thêm tổng hộ, nhân khẩu, đề nghị chờ duyệt \& cảnh báo \texttt{AC-09.1/09.2} (\textbf{43.2}); Kế toán bị ẩn hoàn toàn thông tin/cảnh báo cư trú (\textbf{43.3, NFR-011}). \\ \hline
+\end{longtable}
+}
+
+\subsection{4. Kế hoạch phân bổ 4 Sprints}
+Khung phát triển phần mềm (Hạng mục \textbf{2.0} trên WBS) diễn ra từ \textbf{13/10/2026} đến \textbf{04/12/2026} (39 ngày làm việc liên tiếp: 14 + 10 + 10 + 5), chia thành \textbf{4 Sprints nối tiếp nhau} (tổng cộng \textbf{47 User Stories --- 150 Story Points}), tiếp nối bằng giai đoạn Kiểm thử hệ thống \& Nghiệm thu (\textbf{3.0}: 30/11 -- 18/12/2026) và Triển khai \& Đóng dự án (\textbf{4.0 \& 1.3}: đến 25/12/2026):
+
+\begin{itemize}
+    \item \textbf{Sprint 1 (Tuần 3 -- Tuần 5 | 13/10/2026 -- 30/10/2026 | 14 ngày):} Kiến trúc CSDL, Bảo mật, Đăng nhập, 5 Vai trò RBAC \& Hồ sơ Căn hộ/Hộ
+    \begin{itemize}
+        \item \textit{Mục tiêu:} Khởi tạo CSDL \& Docker, sao lưu tự động/chủ động (\texttt{US-45}), bảo mật HTTPS/bcrypt/403 \& ACID (\texttt{2.1.1}), Đăng nhập/Đăng xuất/Đổi mật khẩu (\texttt{2.1.2}), Quản lý tài khoản nhân sự (\texttt{4} vai trò) \& Phân quyền 5 vai trò độc lập (\texttt{2.1.3}, tự sinh tài khoản \texttt{Cư dân} theo \texttt{D-12}), Hồ sơ Căn hộ/Hộ/Đổi chủ nội bộ/Chuyển nhượng (\texttt{2.2.1}), và Danh mục khoản thu (\texttt{2.3.1}).
+        \item \textit{Hạng mục WBS:} \texttt{2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.3.1}.
+        \item \textit{User Stories (12 US --- 40 SP):} \texttt{US-44} (5), \texttt{US-45} (3), \texttt{US-46} (5), \texttt{US-28} (3), \texttt{US-29} (2), \texttt{US-30} (3), \texttt{US-31} (3), \texttt{US-01} (5), \texttt{US-02} (3), \texttt{US-03} (3), \texttt{US-12} (3), \texttt{US-13} (2).
+    \end{itemize}
+    \item \textbf{Sprint 2 (Tuần 6 -- Tuần 7 | 02/11/2026 -- 13/11/2026 | 10 ngày):} Audit Log, Nhân khẩu, Import Excel, Phương tiện, Tiện ích \& Động cơ tính phí tự động
+    \begin{itemize}
+        \item \textit{Mục tiêu:} Hoàn tất Nhật ký thao tác Audit Log (\texttt{2.1.4}), Nhân khẩu trong hộ (\texttt{2.2.3}), Import Excel có Preview \& ACID (\texttt{2.2.2}), Đơn giá \& 5 phương thức tính tách thu hộ khỏi kỳ thu (\texttt{D-14}), Chu kỳ/Hạn nộp/Quá hạn \& Chính sách miễn giảm (\texttt{2.3.1}), Quản lý phương tiện \& tính phí gửi xe (\texttt{2.3.7}), Biểu giá \& chỉ số tiện ích (\texttt{2.3.8}), Động cơ tạo kỳ thu theo quy ước \texttt{AC-17.1} \& In giấy báo (\texttt{2.3.2}), Tìm kiếm đa tiêu chí Omnibox $\le 1$ giây đúng phạm vi \texttt{NFR-011} kể cả tên khoản thu (\texttt{2.4.1}).
+        \item \textit{Hạng mục WBS:} \texttt{2.1.4, 2.2.2, 2.2.3, 2.3.1, 2.3.2, 2.3.7, 2.3.8, 2.4.1}.
+        \item \textit{User Stories (13 US --- 42 SP):} \texttt{US-14} (3), \texttt{US-15} (2), \texttt{US-16} (2), \texttt{US-32} (3), \texttt{US-05} (5), \texttt{US-06} (2), \texttt{US-04} (5), \texttt{US-36} (2), \texttt{US-37} (2), \texttt{US-38} (2), \texttt{US-17} (8), \texttt{US-47} (3), \texttt{US-23} (3).
+    \end{itemize}
+    \item \textbf{Sprint 3 (Tuần 8 -- Tuần 9 | 16/11/2026 -- 27/11/2026 | 10 ngày):} Biến động cư trú, Quầy thu ngân, Thu hộ NCC, Quỹ tự nguyện, Biên lai \& Cổng cư dân đợt 1
+    \begin{itemize}
+        \item \textit{Mục tiêu:} Hoàn thiện Biến động cư trú, Tạm trú/Tạm vắng, Cảnh báo 15 ngày \& Lịch sử (\texttt{2.2.4}), Báo cáo Công an theo quy định \texttt{DOC-03} (\texttt{2.2.5}), Cổng cư dân tra cứu hộ \& đề nghị sửa (\texttt{2.2.6}), Quầy thu tiền \& Gạch nợ + Số dư có kể cả thu hộ (\texttt{2.3.3}), Đối soát nhà cung cấp (\texttt{2.3.8}), Tạo/đóng đợt \& ghi nhận Quỹ tự nguyện (\texttt{2.3.6}), Công nợ quá hạn \& Hủy giao dịch (\texttt{2.3.5}), Biên lai điện tử \texttt{DOC-02} (\texttt{2.3.4}), chuyển giao kiểm thử \textbf{First UAT (3.3: 30/11 -- 02/12/2026)}.
+        \item \textit{Hạng mục WBS:} \texttt{2.2.4, 2.2.5, 2.2.6, 2.3.3, 2.3.4, 2.3.5, 2.3.6, 2.3.8} (+ chuyển giao \texttt{3.3}).
+        \item \textit{User Stories (15 US --- 49 SP):} \texttt{US-07} (3), \texttt{US-08} (5), \texttt{US-09} (2), \texttt{US-10} (2), \texttt{US-11} (3), \texttt{US-33} (3), \texttt{US-34} (3), \texttt{US-18} (2), \texttt{US-19} (8), \texttt{US-39} (2), \texttt{US-20} (5), \texttt{US-21} (3), \texttt{US-22} (3), \texttt{US-40} (2), \texttt{US-41} (3).
+    \end{itemize}
+    \item \textbf{Sprint 4 (Tuần 10 | 30/11/2026 -- 04/12/2026 | 5 ngày) \& Kiểm thử/Triển khai (30/11/2026 -- 25/12/2026):} Báo cáo, Quyết toán quỹ, Trang chủ điều hành, Cổng công nợ, SIT, ACID \& UAT
+    \begin{itemize}
+        \item \textit{Mục tiêu phát triển (Hoàn tất 04/12):} Báo cáo tổng thu tách riêng phí/thu hộ/quỹ, thống kê tỷ lệ thu/nợ \& xuất Excel/PDF (\texttt{2.4.2}), Quyết toán quỹ tự nguyện mẫu Phường (\texttt{2.3.6}), Thống kê nhân khẩu BQT \& Trang chủ điều hành BQT/Kế toán phân tách theo \texttt{NFR-011} (\texttt{2.4.3}), Cổng cư dân tra cứu công nợ, giấy báo, biên lai PDF, tiện ích \& lịch sử nộp (\texttt{2.4.4}).
+        \item \textit{Mục tiêu Kiểm thử \& Bàn giao (30/11 -- 25/12):} Nghiệm thu First UAT của Sprint 1--3 (\texttt{3.3}: 30/11--02/12); Kiểm thử tích hợp SIT (\texttt{3.1}: 07/12--09/12); Kiểm thử hiệu năng \& ACID (\texttt{3.2}: 10/12--15/12); Second UAT (\texttt{3.4}: 16/12--18/12); Đóng gói Docker, 5 bộ HDSD, Đào tạo, Chuyển đổi dữ liệu \& Nghiệm thu đóng dự án (\texttt{4.1..4.4, 1.3.1..1.3.2}: 25/12/2026, sớm hơn hạn chót 30/12/2026 ba ngày làm việc dự phòng).
+        \item \textit{Hạng mục WBS:} \texttt{2.3.6} (quyết toán), \texttt{2.4.2}, \texttt{2.4.3}, \texttt{2.4.4} (+ Kiểm thử \& Đóng gói \texttt{3.1--3.4}, \texttt{4.1--4.4}, \texttt{1.3.1}, \texttt{1.3.2}).
+        \item \textit{User Stories (7 US --- 19 SP):} \texttt{US-24} (3), \texttt{US-25} (2), \texttt{US-26} (3), \texttt{US-42} (2), \texttt{US-27} (3), \texttt{US-43} (3), \texttt{US-35} (3).
+    \end{itemize}
+\end{itemize}
+
+% ==============================================================================
+\section{III. Kế hoạch Quản lý rủi ro}
+% ==============================================================================
+
+\subsection{1. Thang chấm điểm (\texorpdfstring{Xác suất $P$ và Tác động $I$}{Xác suất P và Tác động I})}
+Xác suất ($P$) và Tác động ($I$) chấm từ 1 đến 3 ($1 = \text{Thấp}$, $2 = \text{Vừa}$, $3 = \text{Cao}$). Mức độ ưu tiên từ Mức 1 (thấp nhất) đến Mức 5 (cao nhất, xác định theo $P + I - 1$):
+
+\begin{tabular}{|L{4.5cm}|C{3.8cm}|C{3.8cm}|C{3.8cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Xác suất $\backslash$ Tác động} & \color{white}\textbf{Thấp (1)} & \color{white}\textbf{Vừa (2)} & \color{white}\textbf{Cao (3)} \\ \hline
+\textbf{Cao (3)} & Mức 3 & Mức 4 & Mức 5 \\ \hline
+\textbf{Vừa (2)} & Mức 2 & Mức 3 & Mức 4 \\ \hline
+\textbf{Thấp (1)} & Mức 1 & Mức 2 & Mức 3 \\ \hline
+\end{tabular}
+
+\subsection{2. Danh sách rủi ro và phương án kiểm soát}
+\begin{tabular}{|C{1.0cm}|L{6.2cm}|C{0.8cm}|C{0.8cm}|C{1.1cm}|L{6.8cm}|}
+\hline
+\rowcolor{navy}\color{white}\textbf{Mã} & \color{white}\textbf{Mô tả rủi ro} & \color{white}\textbf{P} & \color{white}\textbf{I} & \color{white}\textbf{Mức} & \color{white}\textbf{Biện pháp giảm thiểu \& Ứng phó} \\ \hline
+R-01 & Phát sinh thay đổi nghiệp vụ hoặc điều chỉnh quy chuẩn trong quá trình nghiệm thu UAT các quyết định (\texttt{D-01..D-17}). & 2 & 3 & \textbf{4} & Đóng băng baseline \texttt{D-01..D-17} ở tài liệu bậc 0 trước lập trình; mọi thay đổi sau Sprint Review xử lý qua quy trình Change Request chính thức. \\ \hline
+R-02 & File Excel cư dân trùng mã căn hộ, thiếu CCCD hoặc sai định dạng khi import hàng loạt (\texttt{US-04}). & 3 & 2 & \textbf{4} & Cung cấp file mẫu \texttt{DOC-01}, bắt buộc bước Xem trước (\texttt{Preview}) báo lỗi từng dòng và chạy 1 transaction ACID rollback sạch khi có lỗi. \\ \hline
+R-03 & Hệ thống chậm hoặc trùng/nhảy số biên lai khi nhiều người truy cập đầu tháng (\texttt{NFR-008, NFR-010}). & 2 & 3 & \textbf{4} & Tối ưu chỉ mục CSDL (trigram/B-tree), dùng khóa bi quan/chuỗi biên lai ACID (\texttt{SELECT FOR UPDATE}) và thử tải 20+ người dùng đồng thời. \\ \hline
+R-04 & Thủ quỹ (lớn tuổi) hoặc BQT bỡ ngỡ với phần mềm mới (\texttt{RAW-050, NFR-007}). & 2 & 3 & \textbf{4} & Thiết kế quy trình thu tiền tại quầy $\le 3$ bước, chữ rõ ràng tiếng Việt, kèm 5 bộ tài liệu HDSD (cho 5 vai trò) và đào tạo trực tiếp (\texttt{4.2, 4.3}). \\ \hline
+R-05 & Công nợ hoặc Số dư có tồn khi chuyển nhượng căn hộ gây tranh chấp giữa chủ cũ và chủ mới (\texttt{D-06}). & 2 & 2 & \textbf{3} & Chốt cứng quy tắc \texttt{D-06}: chỉ cho phép chuyển nhượng căn hộ khi hết công nợ và tất toán xong Số dư có (chặn \texttt{409}); đổi chủ hộ nội bộ giữ nguyên công nợ \& Số dư có của hộ. \\ \hline
+R-06 & Tính phí, miễn giảm, quá hạn, nợ cũ hoặc bù trừ số dư có / thu vượt phải nộp sai số (\texttt{D-09, D-10, US-19}). & 1 & 3 & \textbf{3} & Sử dụng \texttt{NUMERIC} chính xác tuyệt đối, sổ cái kép \texttt{credit\_ledger}, kiểm thử đơn vị và tích hợp chặt chẽ mọi ca biên. \\ \hline
+R-07 & Bên liên quan chậm cung cấp biểu mẫu (\texttt{DOC-02, DOC-04}, mẫu phường, quy định \texttt{DOC-03}) hoặc nghiệm thu muộn. & 2 & 2 & \textbf{3} & Phối hợp Kế toán và Công an khu vực chốt mẫu từ Sprint 1; tổ chức hai đợt UAT tách biệt (First UAT sau Sprint 3, Second UAT sau Sprint 4). \\ \hline
+R-08 & Lộ thông tin cá nhân cư dân (CCCD) hoặc truy cập chéo hộ trái phép trên Portal (\texttt{NFR-001, NFR-011}). & 1 & 3 & \textbf{3} & Bắt buộc HTTPS, băm mật khẩu, kiểm tra \texttt{household\_id} theo JWT, trả \texttt{403} và ghi nhật ký bảo mật cho mọi truy cập trái quyền. \\ \hline
+R-09 & Ước lượng công việc chưa sát hoặc thành viên bận lịch thi cuối kỳ. & 2 & 2 & \textbf{3} & Lập 3 ngày làm việc dự phòng trước hạn chót 30/12/2026; hỗ trợ chéo giữa hai nhánh BE/FE và rà soát chéo CSDL/OpenAPI với TV5 theo cơ chế Peer-to-Peer. \\ \hline
+R-10 & Chi phí hạ tầng hoặc công cụ phát triển vượt dự kiến. & 1 & 1 & \textbf{1} & Sử dụng mã nguồn mở (FastAPI, PostgreSQL, React, Docker) và giữ 10\% ngân sách dự phòng (10.000.000 VNĐ). \\ \hline
+\end{tabular}
+
+\end{document}

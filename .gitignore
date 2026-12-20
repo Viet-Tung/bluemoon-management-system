@@ -1,0 +1,77 @@
+# Ignore all temporary & drafting files
+AGENT.md
+AGENTS.md
+.agents/
+archived/
+*.pdf
+!docs/Plan.pdf
+!Plan.pdf
+~$*
+*.tmp
+*.log
+*.orig
+*.rej
+
+# Course submission folder & archive exports
+Nhom_18/
+*.zip
+*.rar
+*.7z
+
+# Personal drafts & analysis documents (Giang - TV1)
+*PRE_CODING_BASELINE*
+*API_CONTRACT_REVIEW*
+*CSDL.puml
+*CSDL.drawio
+*openapi_summary*
+scratch/
+docs/btl_framework/
+start.bat
+start.ps1
+
+# Test coverage caches
+.coverage
+htmlcov/
+
+# Python & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+
+# Node & dependencies
+node_modules/
+dist/
+build/
+.npm/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# AI Task Prompts
+AI_TASK*
+
+
+# Local debug database, backups & helper scripts
+*.db
+*.dump
+*.sql.gz
+backups/
+backend/backups/
+uploads/
+backend/uploads/
+backend/scripts/
+
+# Environment files
+.env
+.env.*
+!.env.example
+*.env
+backend/.env
+backend/.env.*
+!backend/.env.example
