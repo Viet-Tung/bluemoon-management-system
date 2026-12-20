@@ -508,7 +508,7 @@ def delete_resident(
                 message=f"Không thể xóa nhân khẩu '{resident.full_name}' vì đang là Chủ hộ của một hộ gia đình đang hoạt động. Vui lòng chỉ định Chủ hộ mới trước khi xóa.",
             )
 
-    clean_reason = reason.strip() if reason is not None else "Xóa logic bởi quản trị viên"
+    clean_reason = reason.strip() if reason is not None else "Xóa logic bởi Ban Quản Trị"
 
     # Xóa logic (Soft delete)
     resident.is_deleted = True
