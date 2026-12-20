@@ -63,8 +63,8 @@ docker compose up -d postgres # Khởi tạo PostgreSQL từ database/01_schema.
 
 | Vai trò | Tên đăng nhập | Mật khẩu mặc định | Thẩm quyền chính |
 | :--- | :--- | :--- | :--- |
-| **Quản trị kỹ thuật (`ADMIN`)** | `admin_bqt` | `BlueMoon@2026` | Tài khoản nhân sự, phân quyền, nhật ký, sao lưu & phục hồi |
+| **Quản trị kỹ thuật (`ADMIN`)** | `admin_01` | `BlueMoon@2026` | Tài khoản nhân sự, phân quyền, nhật ký, sao lưu & phục hồi |
 | **Ban Quản Trị (`BQT`)** | `bqt_01` | `BlueMoon@2026` | Căn hộ, hộ, nhân khẩu, cư trú, xe, duyệt đề nghị/miễn giảm, báo cáo |
 | **Kế toán (`ACCOUNTANT`)** | `ketoan_01` | `BlueMoon@2026` | Khoản thu, đơn giá, kỳ thu, thu CK, hủy chứng từ, đối soát & báo cáo |
 | **Thủ quỹ (`TREASURER`)** | `thuquy_01` | `BlueMoon@2026` | Thu tiền mặt/CK tại quầy, in biên lai, thu hộ tiện ích & quỹ tự nguyện |
-| **Cư dân (`RESIDENT`)** | `cudan_B1204` | `BlueMoon@2026` | Cổng cư dân xem thông tin, công nợ, tải biên lai & gửi đề nghị của hộ |
+| **Cư dân (`RESIDENT`)** | `cudan_b1204` | `BlueMoon@2026` | Cổng cư dân xem thông tin, công nợ, tải biên lai & gửi đề nghị của hộ |

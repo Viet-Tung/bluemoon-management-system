@@ -221,6 +221,7 @@ Trước phục hồi, dừng cấp số và lưu kết quả `sync_document_cou
 
 #### 16. `service_providers` (Đơn vị cung cấp dịch vụ thu hộ)
 * Quản lý công ty Điện lực, Cấp nước, Viễn thông (`US-39`).
+* Index duy nhất `uq_service_providers_name_lower` trên `lower(btrim(name))` áp dụng cả cho nhà cung cấp ngừng hoạt động, không phụ thuộc loại dịch vụ.
 * **Cột chính:** `id` (bigint, PK), `name`, `service_type` (`ELECTRIC`, `WATER`, `INTERNET`, `OTHER`), `is_active`.
 
 #### 17. `fee_types` (Danh mục khoản thu)
@@ -330,6 +331,7 @@ Khóa chính ghép `(utility_payment_id, utility_bill_id)`, `amount > 0`. Tạo 
 
 #### 33. `donations` (Phiếu xác nhận đóng góp tự nguyện)
 * Ghi nhận số tiền đóng góp tùy tâm của từng hộ.
+* `idempotency_key` (text, UNIQUE) giữ khóa của yêu cầu tạo phiếu, kể cả sau khi hủy. Phiếu cũ thiếu khóa có thể lưu NULL. Backend cần ghi khóa khi tạo phiếu và so sánh nội dung khi nhận lại cùng khóa.
 * **Cột chính:** `id` (bigint, PK), `campaign_id` (FK), `household_id` (FK), `voucher_no` (text, UNIQUE, tự sinh dạng `QT00000001`), `amount` ($> 0$), `donated_at`, `method` (`CASH`, `BANK_TRANSFER`), `status` (`VALID`, `CANCELLED`), `reference_no`, `cancel_reason`, `cancelled_by` (FK users), `cancelled_at timestamptz`, `print_count integer NOT NULL DEFAULT 0` (không âm).
 * **Ràng buộc riêng tư (`WL-026`):** Khoản này tuyệt đối không gộp vào công nợ bắt buộc của hộ. Khi cư dân vào xem Portal, API chỉ trả về tổng tiền cả tòa nhà quyên góp được, không hiển thị số tiền chi tiết của hộ khác.
 
