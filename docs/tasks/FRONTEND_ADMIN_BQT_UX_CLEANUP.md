@@ -3,6 +3,7 @@
 > **Lưu tạm thời (giao việc FE):** tài liệu trung chuyển gửi thành viên Frontend triển khai; lưu trữ vào `archived/` sau khi PR hoàn tất.
 
 - **Phạm vi:** `frontend/**` (người thực hiện: Frontend Developers).
+- **Liên kết lỗi liên quan:** [BUG_SPRINT_4_ROUND_4.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_4.md) (`BUG_FE_*_01..04`).
 - **Mục tiêu:** Loại bỏ các tàn dư giao diện/thư mục của mô hình vai trò cũ (`ADMIN/BQT` gộp, `BQL`), giúp phân tách trực quan giữa **`ADMIN` (Quản trị hệ thống)** và **`BQT` (Ban Quản Trị)** theo đúng ma trận 5 vai trò trong [USER_RBAC.md](../specs/sprint_1/USER_RBAC.md) và [openapi.yaml](../openapi.yaml).
 - **Đồng bộ phía Backend (đã xử lý trên nhánh `fix/cleanup-admin-bqt-role-remnants`):**
   - Đổi lý do xóa mềm mặc định trong `DELETE /residents/{id}` ([residents.py](../../backend/app/routers/residents.py#L511)) → `"Xóa logic bởi Ban Quản Trị"`.

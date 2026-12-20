@@ -18,7 +18,7 @@ Tham chiếu [BUG_SPRINT_4_ROUND_2.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_2.md)
 
 ---
 
-## Phần 2. Dọn dữ liệu "giả / chỉ có vỏ / lệch chuẩn" trong `seed_demo_data.sql`
+## Phần 2. Đề nghị cải thiện dữ liệu thử nghiệm trong `seed_demo_data.sql` *(không xếp vào lỗi phần mềm)*
 
 Kết quả kiểm toán trực tiếp trên `bluemoon_db` sau khi nạp `01_schema.sql` + `seed_demo_data.sql`:
 
