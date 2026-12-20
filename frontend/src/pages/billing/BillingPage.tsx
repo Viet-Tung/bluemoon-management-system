@@ -23,12 +23,12 @@ import {
   Invoice,
   InvoiceDetail,
 } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { computeInvoiceCurrentRemaining, triggerBlobDownload } from '../../utils/format';
 
 const PAGE_SIZE = 20;
@@ -70,35 +70,34 @@ export const BillingPage: React.FC = () => {
   const [periodCycleFilter, setPeriodCycleFilter] = useState('ALL');
   const [periodYearFilter, setPeriodYearFilter] = useState('');
   const [debouncedPeriodYear, setDebouncedPeriodYear] = useState<number | undefined>(undefined);
-  const [periodYearError, setPeriodYearError] = useState<string | null>(null);
   const [loadingPeriods, setLoadingPeriods] = useState(false);
+
+  const periodYearError = useMemo(() => {
+    const trimmed = periodYearFilter.trim();
+    if (!trimmed) return null;
+    if (!/^\d+$/.test(trimmed)) return 'Năm lọc chỉ được chứa chữ số (2000–2100).';
+    if (trimmed.length < 4) return null;
+    const parsed = Number(trimmed);
+    if (!/^\d{4}$/.test(trimmed) || parsed < 2000 || parsed > 2100) {
+      return 'Năm hợp lệ phải từ 2000 đến 2100.';
+    }
+    return null;
+  }, [periodYearFilter]);
 
   useEffect(() => {
     const trimmed = periodYearFilter.trim();
     if (!trimmed) {
-      setPeriodYearError(null);
-      setPeriodsPage(1);
-      setDebouncedPeriodYear(undefined);
-      return;
+      const timer = setTimeout(() => {
+        setPeriodsPage(1);
+        setDebouncedPeriodYear(undefined);
+      }, 0);
+      return () => clearTimeout(timer);
     }
 
-    if (!/^\d+$/.test(trimmed)) {
-      setPeriodYearError('Năm lọc chỉ được chứa chữ số (2000–2100).');
-      return;
-    }
-
-    if (trimmed.length < 4) {
-      setPeriodYearError(null);
-      return;
-    }
-
+    if (!/^\d{4}$/.test(trimmed)) return;
     const parsed = Number(trimmed);
-    if (!/^\d{4}$/.test(trimmed) || parsed < 2000 || parsed > 2100) {
-      setPeriodYearError('Năm hợp lệ phải từ 2000 đến 2100.');
-      return;
-    }
+    if (parsed < 2000 || parsed > 2100) return;
 
-    setPeriodYearError(null);
     const timer = setTimeout(() => {
       setPeriodsPage(1);
       setDebouncedPeriodYear(parsed);
@@ -230,15 +229,35 @@ export const BillingPage: React.FC = () => {
   }, [invoicesPage, invPeriodFilter, invHouseholdFilter, invStatusFilter, toastError]);
 
   useEffect(() => {
-    loadRefs();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadRefs();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadRefs]);
 
   useEffect(() => {
-    if (activeTab === 'periods') loadPeriods();
+    if (activeTab !== 'periods') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadPeriods();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadPeriods]);
 
   useEffect(() => {
-    if (activeTab === 'invoices') loadInvoices();
+    if (activeTab !== 'invoices') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadInvoices();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadInvoices]);
 
   const periodMap = useMemo(() => {

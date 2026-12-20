@@ -83,9 +83,14 @@ export class ApiError extends Error {
 export class ApiClient {
   private static token: string | null = localStorage.getItem('bluemoon_token');
   private static onUnauthorized: (() => void) | null = null;
+  private static onPasswordChangeRequired: (() => void) | null = null;
 
   static setOnUnauthorized(cb: (() => void) | null) {
     this.onUnauthorized = cb;
+  }
+
+  static setOnPasswordChangeRequired(cb: (() => void) | null) {
+    this.onPasswordChangeRequired = cb;
   }
 
   static async fetchAllPages<T>(
@@ -166,6 +171,14 @@ export class ApiClient {
         if (response.status === 401 && !endpoint.startsWith('/auth/login')) {
           this.setToken(null);
           this.onUnauthorized?.();
+        }
+
+        if (
+          response.status === 403 &&
+          errData.code === 'PASSWORD_CHANGE_REQUIRED' &&
+          !endpoint.startsWith('/auth/')
+        ) {
+          this.onPasswordChangeRequired?.();
         }
 
         throw new ApiError(

@@ -11,12 +11,12 @@ import {
 import { useSearchParams } from 'react-router-dom';
 import { ApiClient } from '../../api';
 import { Household, Vehicle, VehicleType } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 20;
 
@@ -67,11 +67,18 @@ export const VehiclesPage: React.FC = () => {
 
   useEffect(() => {
     const qParam = searchParams.get('q');
-    if (qParam !== null) {
-      setPlateSearch(qParam);
-      setDebouncedPlate(qParam);
-      setPage(1);
-    }
+    if (qParam === null) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        setPlateSearch(qParam);
+        setDebouncedPlate(qParam);
+        setPage(1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
   useEffect(() => {
@@ -117,11 +124,23 @@ export const VehiclesPage: React.FC = () => {
   }, [page, householdFilter, debouncedPlate, typeFilter, statusFilter, toastError]);
 
   useEffect(() => {
-    loadHouseholds();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadHouseholds();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadHouseholds]);
 
   useEffect(() => {
-    loadVehicles();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadVehicles();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadVehicles]);
 
   const householdMap = useMemo(() => {

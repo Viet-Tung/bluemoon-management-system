@@ -16,12 +16,12 @@ import {
   FeeType,
   Household,
 } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 20;
 
@@ -127,11 +127,23 @@ export const FeeExemptionsPage: React.FC = () => {
   }, [page, householdFilter, feeTypeFilter, billingPeriodFilter, statusFilter, toastError]);
 
   useEffect(() => {
-    loadRefs();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadRefs();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadRefs]);
 
   useEffect(() => {
-    loadExemptions();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadExemptions();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadExemptions]);
 
   const householdMap = useMemo(() => {
@@ -154,12 +166,16 @@ export const FeeExemptionsPage: React.FC = () => {
     }
 
     const val = Number(discountValue);
-    if (isNaN(val) || val <= 0) {
-      toastError('Giá trị miễn giảm phải lớn hơn 0.');
+    if (isNaN(val) || val < 0.01) {
+      toastError(
+        discountType === 'PERCENT'
+          ? 'Mức miễn giảm (%) phải từ 0.01 đến 100.'
+          : 'Số tiền miễn giảm (VNĐ) phải là số nguyên dương lớn hơn hoặc bằng 1.'
+      );
       return;
     }
-    if (discountType === 'AMOUNT' && !Number.isInteger(val)) {
-      toastError('Số tiền miễn giảm (VNĐ) phải là số nguyên, không được chứa phần thập phân.');
+    if (discountType === 'AMOUNT' && (!Number.isInteger(val) || val < 1)) {
+      toastError('Số tiền miễn giảm (VNĐ) phải là số nguyên lớn hơn hoặc bằng 1.');
       return;
     }
     if (discountType === 'PERCENT' && val > 100) {
@@ -676,6 +692,7 @@ export const FeeExemptionsPage: React.FC = () => {
           <Input
             label="Số quyết định / Văn bản"
             placeholder="Ví dụ: QĐ-01/2026-BQL"
+            maxLength={100}
             value={decisionNo}
             onChange={(e) => setDecisionNo(e.target.value)}
             required
@@ -684,6 +701,7 @@ export const FeeExemptionsPage: React.FC = () => {
           <Input
             label="Lý do miễn giảm"
             placeholder="Ví dụ: Gia đình chính sách, hộ có công..."
+            maxLength={1000}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             required

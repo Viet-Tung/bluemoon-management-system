@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import { ChangeRequest, ChangeRequestStatus, Household } from '../../types';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
@@ -68,7 +68,13 @@ export const ChangeRequestsReviewPage: React.FC = () => {
   }, [page, statusFilter, toastError]);
 
   useEffect(() => {
-    loadRequests();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadRequests();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadRequests]);
 
   useEffect(() => {

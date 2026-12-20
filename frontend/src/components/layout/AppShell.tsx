@@ -3,7 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { ChangePasswordModal } from '../../pages/auth/ChangePasswordModal';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 
 export const AppShell: React.FC = () => {
   const { user } = useAuth();

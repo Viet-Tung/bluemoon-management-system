@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
-import { useToast } from '../../context/ToastContext';
-import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/useToast';
+import { useAuth } from '../../context/useAuth';
 import { ApiClient } from '../../api';
 
 interface ChangePasswordModalProps {
@@ -22,28 +22,48 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [oldPasswordError, setOldPasswordError] = useState<string | undefined>(undefined);
+  const [newPasswordError, setNewPasswordError] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
+  const oldPasswordRef = useRef<HTMLInputElement>(null);
+  const newPasswordRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setOldPasswordError(undefined);
+    setNewPasswordError(undefined);
 
     if (!oldPassword) {
-      error(isFirstLogin ? 'Vui lòng nhập mật khẩu tạm thời đã cấp.' : 'Vui lòng nhập mật khẩu hiện tại.');
+      const msg = isFirstLogin
+        ? 'Vui lòng nhập mật khẩu tạm thời đã cấp.'
+        : 'Vui lòng nhập mật khẩu hiện tại.';
+      setOldPasswordError(msg);
+      error(msg);
+      oldPasswordRef.current?.focus();
       return;
     }
 
     if (newPassword.length < 8) {
-      error('Mật khẩu mới phải có tối thiểu 8 ký tự.');
+      const msg = 'Mật khẩu mới phải có tối thiểu 8 ký tự.';
+      setNewPasswordError(msg);
+      error(msg);
+      newPasswordRef.current?.focus();
       return;
     }
 
     if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
-      error('Mật khẩu mới phải chứa ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số.');
+      const msg = 'Mật khẩu mới phải chứa ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số.';
+      setNewPasswordError(msg);
+      error(msg);
+      newPasswordRef.current?.focus();
       return;
     }
 
     if (newPassword === oldPassword) {
-      error('Mật khẩu mới không được trùng với mật khẩu hiện tại.');
+      const msg = 'Mật khẩu mới không được trùng với mật khẩu hiện tại.';
+      setNewPasswordError(msg);
+      error(msg);
+      newPasswordRef.current?.focus();
       return;
     }
 
@@ -59,12 +79,26 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       setOldPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setOldPasswordError(undefined);
+      setNewPasswordError(undefined);
       if (isFirstLogin) {
         await refreshUser();
       }
       onClose();
     } catch (err: any) {
-      error(err.message || 'Không thể đổi mật khẩu.');
+      if (err?.code === 'WRONG_OLD_PASSWORD') {
+        const msg = err.message || 'Mật khẩu hiện tại không chính xác. Vui lòng kiểm tra lại.';
+        setOldPasswordError(msg);
+        error(msg);
+        oldPasswordRef.current?.focus();
+      } else if (err?.code === 'SAME_AS_OLD_PASSWORD') {
+        const msg = err.message || 'Mật khẩu mới không được trùng với mật khẩu hiện tại.';
+        setNewPasswordError(msg);
+        error(msg);
+        newPasswordRef.current?.focus();
+      } else {
+        error(err.message || 'Không thể đổi mật khẩu.');
+      }
     } finally {
       setLoading(false);
     }
@@ -100,6 +134,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
+          ref={oldPasswordRef}
           label={isFirstLogin ? 'Mật khẩu tạm thời đã cấp' : 'Mật khẩu hiện tại'}
           type="password"
           placeholder={
@@ -108,15 +143,24 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               : 'Nhập mật khẩu cũ...'
           }
           value={oldPassword}
-          onChange={(e) => setOldPassword(e.target.value)}
+          error={oldPasswordError}
+          onChange={(e) => {
+            setOldPassword(e.target.value);
+            if (oldPasswordError) setOldPasswordError(undefined);
+          }}
           required
         />
         <Input
+          ref={newPasswordRef}
           label="Mật khẩu mới"
           type="password"
           placeholder="Tối thiểu 8 ký tự, gồm chữ hoa, thường, số..."
           value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
+          error={newPasswordError}
+          onChange={(e) => {
+            setNewPassword(e.target.value);
+            if (newPasswordError) setNewPasswordError(undefined);
+          }}
           required
         />
         <Input

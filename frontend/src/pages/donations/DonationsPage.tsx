@@ -22,9 +22,9 @@ import {
   PaymentMethod,
   PaymentStatus,
 } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Link } from 'react-router-dom';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
@@ -235,15 +235,28 @@ export const DonationsPage: React.FC = () => {
   }, [canViewDonations, donationPage, filterCampaignId, filterHouseholdId, filterDonationStatus]);
 
   useEffect(() => {
-    loadReferenceData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadReferenceData();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadReferenceData]);
 
   useEffect(() => {
-    if (activeTab === 'campaigns') {
-      loadCampaigns();
-    } else if (canViewDonations) {
-      loadDonations();
-    }
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (activeTab === 'campaigns') {
+        void loadCampaigns();
+      } else if (canViewDonations) {
+        void loadDonations();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, canViewDonations, loadCampaigns, loadDonations]);
 
   const campaignMap = useMemo(() => {
@@ -472,7 +485,22 @@ export const DonationsPage: React.FC = () => {
       loadReferenceData();
       setPrintVoucher(created);
     } catch (err: any) {
-      toastError(err.message || 'Không thể ghi nhận phiếu thu đóng góp.');
+      if (err?.code === 'CAMPAIGN_CLOSED') {
+        toastError(
+          err.message ||
+            'Đợt vận động quỹ này đã đóng, không thể ghi nhận thêm phiếu thu mới.'
+        );
+        setDonCampaignId('');
+        loadReferenceData();
+      } else if (err?.code === 'IDEMPOTENCY_KEY_REUSED') {
+        setDonIdempotencyKey(generateIdempotencyKey());
+        toastError(
+          err.message ||
+            'Mã chống trùng giao dịch đã được sử dụng với dữ liệu khác. Hệ thống đã tạo mã mới — vui lòng kiểm tra lại thông tin và gửi lại.'
+        );
+      } else {
+        toastError(err.message || 'Không thể ghi nhận phiếu thu đóng góp.');
+      }
     } finally {
       setSubmittingDonation(false);
     }
@@ -1261,6 +1289,7 @@ export const DonationsPage: React.FC = () => {
             <Input
               label="Mã đợt vận động *"
               placeholder="VD: QUY_TINH_THUONG_2026"
+              maxLength={50}
               value={campCode}
               onChange={(e) => setCampCode(e.target.value)}
               required
@@ -1268,6 +1297,7 @@ export const DonationsPage: React.FC = () => {
             <Input
               label="Tên đợt vận động *"
               placeholder="VD: Quỹ Vì người nghèo 2026"
+              maxLength={255}
               value={campName}
               onChange={(e) => setCampName(e.target.value)}
               required
@@ -1298,6 +1328,7 @@ export const DonationsPage: React.FC = () => {
             </label>
             <textarea
               rows={3}
+              maxLength={2000}
               value={campDescription}
               onChange={(e) => setCampDescription(e.target.value)}
               placeholder="Mô tả ý nghĩa, đối tượng thụ hưởng của đợt vận động..."
@@ -1507,6 +1538,7 @@ export const DonationsPage: React.FC = () => {
             <Input
               label="Mã giao dịch ngân hàng *"
               placeholder="VD: FT26330123456"
+              maxLength={100}
               value={donReferenceNo}
               onChange={(e) => {
                 setDonReferenceNo(e.target.value);
@@ -1523,6 +1555,7 @@ export const DonationsPage: React.FC = () => {
                 : 'Ghi chú (tùy chọn)'
             }
             placeholder="VD: Gia đình anh Minh đóng góp trực tiếp"
+            maxLength={1000}
             value={donNote}
             onChange={(e) => {
               setDonNote(e.target.value);
@@ -1558,6 +1591,7 @@ export const DonationsPage: React.FC = () => {
           <Input
             label="Lý do hủy phiếu thu *"
             placeholder="VD: Nhập nhầm số tiền hoặc nhầm hộ đóng góp"
+            maxLength={1000}
             value={cancelReason}
             onChange={(e) => setCancelReason(e.target.value)}
             required

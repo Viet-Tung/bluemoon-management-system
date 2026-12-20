@@ -24,12 +24,12 @@ import {
   UtilityReading,
   UtilitySubscription,
 } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { formatVND, getTodayISO } from '../../utils/format';
 
 const PAGE_SIZE = 20;
@@ -226,19 +226,46 @@ export const UtilitiesPage: React.FC = () => {
   }, [billsPage, billingMonthParam, billProvFilter, billHhFilter, billStatusFilter, toastError]);
 
   useEffect(() => {
-    loadRefs();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadRefs();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadRefs]);
 
   useEffect(() => {
-    if (activeTab === 'readings') loadReadings();
+    if (activeTab !== 'readings') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadReadings();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadReadings]);
 
   useEffect(() => {
-    if (activeTab === 'subscriptions') loadSubs();
+    if (activeTab !== 'subscriptions') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadSubs();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadSubs]);
 
   useEffect(() => {
-    if (activeTab === 'bills') loadBills();
+    if (activeTab !== 'bills') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadBills();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadBills]);
 
   const activeHouseholds = useMemo(

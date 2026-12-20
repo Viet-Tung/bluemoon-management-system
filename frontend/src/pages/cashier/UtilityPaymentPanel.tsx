@@ -17,7 +17,7 @@ import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import {
   formatVND,
   generateIdempotencyKey,
@@ -187,7 +187,15 @@ export const UtilityPaymentPanel: React.FC<UtilityPaymentPanelProps> = ({
       setIdempotencyKey(generateIdempotencyKey());
       await onPaymentRecorded();
     } catch (err: any) {
-      toastError(err.message || 'Không thể ghi nhận thanh toán thu hộ tiện ích.');
+      if (err?.code === 'IDEMPOTENCY_KEY_REUSED') {
+        setIdempotencyKey(generateIdempotencyKey());
+        toastError(
+          err.message ||
+            'Mã chống trùng giao dịch thu hộ đã được sử dụng với nội dung khác. Hệ thống đã tạo mã mới — vui lòng kiểm tra và xác nhận lại.'
+        );
+      } else {
+        toastError(err.message || 'Không thể ghi nhận thanh toán thu hộ tiện ích.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -400,6 +408,7 @@ export const UtilityPaymentPanel: React.FC<UtilityPaymentPanelProps> = ({
             <Input
               label="Mã giao dịch ngân hàng"
               placeholder="VD: FT26330987654"
+              maxLength={100}
               value={referenceNo}
               onChange={(e) => {
                 setReferenceNo(e.target.value);
@@ -417,6 +426,7 @@ export const UtilityPaymentPanel: React.FC<UtilityPaymentPanelProps> = ({
               : 'Ghi chú thu hộ (Tùy chọn)'
           }
           placeholder="Nội dung chuyển khoản hoặc ghi chú thu hộ..."
+          maxLength={1000}
           value={note}
           onChange={(e) => {
             setNote(e.target.value);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   Building,
   Plus,
@@ -18,12 +18,12 @@ import {
   ServiceType,
   UtilityPayment,
 } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { formatVND, getTodayISO, triggerBlobDownload } from '../../utils/format';
 
 const PAGE_SIZE = 20;
@@ -68,9 +68,11 @@ export const ServiceProvidersPage: React.FC = () => {
   // Create provider modal (ACCOUNTANT only)
   const [addProvOpen, setAddProvOpen] = useState(false);
   const [provName, setProvName] = useState('');
+  const [provNameError, setProvNameError] = useState<string | undefined>(undefined);
   const [provType, setProvType] = useState<ServiceType>('ELECTRIC');
   const [provContact, setProvContact] = useState('');
   const [submittingProv, setSubmittingProv] = useState(false);
+  const provNameRef = useRef<HTMLInputElement>(null);
 
   // Utility Payments state (ACCOUNTANT & TREASURER only; NEVER called by BQT)
   const [utilPayments, setUtilPayments] = useState<UtilityPayment[]>([]);
@@ -185,17 +187,30 @@ export const ServiceProvidersPage: React.FC = () => {
   }, [canViewSettlements, settlePage, settleProvFilter, settleMonthFilter, settleStatusFilter]);
 
   useEffect(() => {
-    loadLookupData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadLookupData();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadLookupData]);
 
   useEffect(() => {
-    if (activeTab === 'providers' && canViewProviders) {
-      loadProviders();
-    } else if (activeTab === 'utility-payments' && canViewUtilityPayments) {
-      loadUtilityPayments();
-    } else if (activeTab === 'settlements' && canViewSettlements) {
-      loadSettlements();
-    }
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (activeTab === 'providers' && canViewProviders) {
+        void loadProviders();
+      } else if (activeTab === 'utility-payments' && canViewUtilityPayments) {
+        void loadUtilityPayments();
+      } else if (activeTab === 'settlements' && canViewSettlements) {
+        void loadSettlements();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [
     activeTab,
     canViewProviders,
@@ -208,8 +223,12 @@ export const ServiceProvidersPage: React.FC = () => {
 
   const handleCreateProvider = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProvNameError(undefined);
     if (!provName.trim()) {
-      toastError('Vui lòng nhập tên nhà cung cấp dịch vụ.');
+      const msg = 'Vui lòng nhập tên nhà cung cấp dịch vụ.';
+      setProvNameError(msg);
+      toastError(msg);
+      provNameRef.current?.focus();
       return;
     }
     setSubmittingProv(true);
@@ -222,12 +241,20 @@ export const ServiceProvidersPage: React.FC = () => {
       success(`Đã thêm nhà cung cấp "${provName.trim()}".`);
       setAddProvOpen(false);
       setProvName('');
+      setProvNameError(undefined);
       setProvType('ELECTRIC');
       setProvContact('');
       loadProviders();
       loadLookupData();
     } catch (err: any) {
-      toastError(err.message);
+      if (err?.code === 'DUPLICATE_PROVIDER') {
+        const msg = err.message || 'Nhà cung cấp với tên và loại dịch vụ này đã tồn tại.';
+        setProvNameError(msg);
+        toastError(msg);
+        provNameRef.current?.focus();
+      } else {
+        toastError(err.message);
+      }
     } finally {
       setSubmittingProv(false);
     }
@@ -990,16 +1017,25 @@ export const ServiceProvidersPage: React.FC = () => {
       {/* Modal: Thêm nhà cung cấp (ACCOUNTANT only) */}
       <Modal
         isOpen={addProvOpen}
-        onClose={() => setAddProvOpen(false)}
+        onClose={() => {
+          setAddProvOpen(false);
+          setProvNameError(undefined);
+        }}
         title="Thêm nhà cung cấp dịch vụ"
         description="Khai báo đơn vị điện lực, cấp nước hoặc viễn thông phục vụ đối soát thu hộ."
       >
         <form onSubmit={handleCreateProvider} className="space-y-4">
           <Input
+            ref={provNameRef}
             label="Tên nhà cung cấp"
             placeholder="Ví dụ: Công ty Điện lực Hà Nội (EVN)"
+            maxLength={255}
             value={provName}
-            onChange={(e) => setProvName(e.target.value)}
+            error={provNameError}
+            onChange={(e) => {
+              setProvName(e.target.value);
+              if (provNameError) setProvNameError(undefined);
+            }}
             required
           />
 
@@ -1009,7 +1045,10 @@ export const ServiceProvidersPage: React.FC = () => {
             </label>
             <select
               value={provType}
-              onChange={(e) => setProvType(e.target.value as ServiceType)}
+              onChange={(e) => {
+                setProvType(e.target.value as ServiceType);
+                if (provNameError) setProvNameError(undefined);
+              }}
               className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100"
             >
               <option value="ELECTRIC">Điện lực</option>
@@ -1022,12 +1061,20 @@ export const ServiceProvidersPage: React.FC = () => {
           <Input
             label="Thông tin liên hệ (Tùy chọn)"
             placeholder="Số điện thoại, email hoặc đầu mối thanh toán..."
+            maxLength={500}
             value={provContact}
             onChange={(e) => setProvContact(e.target.value)}
           />
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-            <Button variant="outline" type="button" onClick={() => setAddProvOpen(false)}>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => {
+                setAddProvOpen(false);
+                setProvNameError(undefined);
+              }}
+            >
               Hủy
             </Button>
             <Button variant="primary" type="submit" isLoading={submittingProv}>
@@ -1113,6 +1160,7 @@ export const ServiceProvidersPage: React.FC = () => {
             <Input
               label="Ghi chú đối soát (Tùy chọn)"
               placeholder="Số ủy nhiệm chi, mã giao dịch ngân hàng..."
+              maxLength={1000}
               value={reconcileNote}
               onChange={(e) => setReconcileNote(e.target.value)}
             />
@@ -1143,6 +1191,7 @@ export const ServiceProvidersPage: React.FC = () => {
             <Input
               label="Lý do hủy giao dịch thu hộ"
               placeholder="Ví dụ: Thu nhầm số tiền, sai hộ gia đình..."
+              maxLength={1000}
               value={cancelUpReason}
               onChange={(e) => setCancelUpReason(e.target.value)}
               required

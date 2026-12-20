@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Eye, FileDown, RefreshCw, Wallet } from 'lucide-react';
 import { ApiClient } from '../../api';
 import { Payment } from '../../types';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
@@ -39,7 +39,15 @@ export const PortalPaymentsTab: React.FC = () => {
   }, [page, toastError]);
 
   useEffect(() => {
-    loadPayments();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadPayments();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadPayments]);
 
   const handleDownloadReceipt = async (p: Payment) => {

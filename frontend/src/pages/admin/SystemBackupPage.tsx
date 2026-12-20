@@ -18,7 +18,7 @@ import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Input } from '../../components/common/Input';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 20;
 
@@ -96,11 +96,23 @@ export const SystemBackupPage: React.FC = () => {
   }, [page, statusFilter, toastError]);
 
   useEffect(() => {
-    loadPolicy();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadPolicy();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadPolicy]);
 
   useEffect(() => {
-    loadJobs();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadJobs();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadJobs]);
 
   // Poll job status until terminal (SUCCEEDED / FAILED)

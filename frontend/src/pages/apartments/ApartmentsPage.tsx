@@ -20,13 +20,13 @@ import {
   HouseholdCreated,
   Resident,
 } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ExcelImportModal } from '../../components/common/ExcelImportModal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 20;
 
@@ -164,20 +164,28 @@ export const ApartmentsPage: React.FC = () => {
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     const qParam = searchParams.get('q');
-    if (tabParam === 'households') {
-      setActiveTab('households');
-      if (qParam !== null) {
-        setHhSearch(qParam);
-        setDebouncedHhSearch(qParam);
-        setHhPage(1);
+    if (tabParam !== 'households' && tabParam !== 'apartments') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (tabParam === 'households') {
+        setActiveTab('households');
+        if (qParam !== null) {
+          setHhSearch(qParam);
+          setDebouncedHhSearch(qParam);
+          setHhPage(1);
+        }
+      } else {
+        setActiveTab('apartments');
+        if (qParam !== null) {
+          setAptSearch(qParam);
+          setAptPage(1);
+        }
       }
-    } else if (tabParam === 'apartments') {
-      setActiveTab('apartments');
-      if (qParam !== null) {
-        setAptSearch(qParam);
-        setAptPage(1);
-      }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
   useEffect(() => {
@@ -257,34 +265,61 @@ export const ApartmentsPage: React.FC = () => {
   }, [loadApartments, loadHouseholds, loadReferenceOptions]);
 
   useEffect(() => {
-    loadApartments();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadApartments();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadApartments]);
 
   useEffect(() => {
-    loadHouseholds();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadHouseholds();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadHouseholds]);
 
   useEffect(() => {
-    loadReferenceOptions();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadReferenceOptions();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadReferenceOptions]);
 
   // Handle Add Apartment
   const handleAddApartment = async (e: React.FormEvent) => {
     e.preventDefault();
+    const floor = Number(aptFloor);
     const area = parseFloat(aptArea);
+    if (!aptCode.trim() || aptCode.trim().length > 50) {
+      toastError('Mã căn hộ là bắt buộc và không được vượt quá 50 ký tự.');
+      return;
+    }
     if (!aptAddress.trim()) {
       toastError('Vui lòng nhập địa chỉ căn hộ.');
       return;
     }
-    if (isNaN(area) || area <= 0) {
-      toastError('Diện tích sàn phải lớn hơn 0.');
+    if (!Number.isInteger(floor) || floor < 0 || floor > 32767) {
+      toastError('Số tầng phải là số nguyên từ 0 đến 32767.');
+      return;
+    }
+    if (isNaN(area) || area < 0.01 || area > 999999.99) {
+      toastError('Diện tích sàn phải từ 0.01 đến 999999.99 m².');
       return;
     }
     try {
       await ApiClient.createApartment({
         code: aptCode.trim(),
         address: aptAddress.trim(),
-        floor: Number(aptFloor),
+        floor,
         area_m2: area,
         note: aptNote.trim() || undefined,
       });
@@ -305,19 +340,24 @@ export const ApartmentsPage: React.FC = () => {
   const handleUpdateApartment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApt) return;
+    const floor = Number(editFloor);
     const area = parseFloat(editArea);
     if (!editAddress.trim()) {
       toastError('Địa chỉ căn hộ không được để trống.');
       return;
     }
-    if (isNaN(area) || area <= 0) {
-      toastError('Diện tích sàn phải lớn hơn 0.');
+    if (!Number.isInteger(floor) || floor < 0 || floor > 32767) {
+      toastError('Số tầng phải là số nguyên từ 0 đến 32767.');
+      return;
+    }
+    if (isNaN(area) || area < 0.01 || area > 999999.99) {
+      toastError('Diện tích sàn phải từ 0.01 đến 999999.99 m².');
       return;
     }
     try {
       await ApiClient.updateApartment(selectedApt.id, {
         address: editAddress.trim(),
-        floor: Number(editFloor),
+        floor,
         area_m2: area,
         status: editStatus,
         note: editNote.trim(),
@@ -1069,6 +1109,7 @@ export const ApartmentsPage: React.FC = () => {
           <Input
             label="Mã căn hộ"
             placeholder="Ví dụ: P.1001, B.1204..."
+            maxLength={50}
             value={aptCode}
             onChange={(e) => setAptCode(e.target.value)}
             required
@@ -1077,6 +1118,7 @@ export const ApartmentsPage: React.FC = () => {
           <Input
             label="Địa chỉ căn hộ"
             placeholder="Ví dụ: Phòng 1001, Tầng 10, Tòa A, Chung cư BlueMoon"
+            maxLength={255}
             value={aptAddress}
             onChange={(e) => setAptAddress(e.target.value)}
             required
@@ -1087,6 +1129,7 @@ export const ApartmentsPage: React.FC = () => {
               label="Số tầng"
               type="number"
               min="0"
+              max="32767"
               value={aptFloor}
               onChange={(e) => setAptFloor(Number(e.target.value))}
               required
@@ -1095,7 +1138,8 @@ export const ApartmentsPage: React.FC = () => {
               label="Diện tích (m²)"
               type="number"
               step="any"
-              min="0.1"
+              min="0.01"
+              max="999999.99"
               value={aptArea}
               onChange={(e) => setAptArea(e.target.value)}
               required
@@ -1105,6 +1149,7 @@ export const ApartmentsPage: React.FC = () => {
           <Input
             label="Ghi chú căn hộ"
             placeholder="Ví dụ: Căn hộ góc, 2 phòng ngủ..."
+            maxLength={1000}
             value={aptNote}
             onChange={(e) => setAptNote(e.target.value)}
           />
@@ -1131,6 +1176,7 @@ export const ApartmentsPage: React.FC = () => {
           <Input
             label="Địa chỉ căn hộ"
             placeholder="Ví dụ: Phòng 1001, Tầng 10, Tòa A, Chung cư BlueMoon"
+            maxLength={255}
             value={editAddress}
             onChange={(e) => setEditAddress(e.target.value)}
             required
@@ -1141,6 +1187,7 @@ export const ApartmentsPage: React.FC = () => {
               label="Số tầng"
               type="number"
               min="0"
+              max="32767"
               value={editFloor}
               onChange={(e) => setEditFloor(Number(e.target.value))}
               required
@@ -1149,7 +1196,8 @@ export const ApartmentsPage: React.FC = () => {
               label="Diện tích (m²)"
               type="number"
               step="any"
-              min="0.1"
+              min="0.01"
+              max="999999.99"
               value={editArea}
               onChange={(e) => setEditArea(e.target.value)}
               required
@@ -1170,6 +1218,7 @@ export const ApartmentsPage: React.FC = () => {
 
           <Input
             label="Ghi chú"
+            maxLength={1000}
             value={editNote}
             onChange={(e) => setEditNote(e.target.value)}
           />
