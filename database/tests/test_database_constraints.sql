@@ -9,6 +9,7 @@ DECLARE
     before_debt numeric;
     counters jsonb;
     backup_id bigint;
+    campaign bigint;
     voluntary_id bigint;
     subscription bigint;
     reading bigint;
@@ -115,6 +116,26 @@ BEGIN
     ), 'Thiếu snapshot điện đồng giá';
 
     INSERT INTO service_providers(name, service_type) VALUES ('Internet thử nghiệm', 'INTERNET');
+    BEGIN
+        INSERT INTO service_providers(name, service_type, is_active)
+        VALUES ('  INTERNET thử nghiệm  ', 'OTHER', false);
+        RAISE EXCEPTION 'Cho phép trùng tên nhà cung cấp sau chuẩn hóa';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+
+    INSERT INTO donation_campaigns(code, name, start_date, end_date)
+    VALUES ('TEST-KEY', 'Thử khóa', current_date, current_date + 1) RETURNING id INTO campaign;
+    INSERT INTO donations(campaign_id, household_id, amount, method, collected_by, idempotency_key)
+    VALUES (campaign, h, 100, 'CASH', collector, NULL),
+           (campaign, h, 200, 'CASH', collector, NULL),
+           (campaign, h, 300, 'CASH', collector, 'test-donation-01');
+    BEGIN
+        INSERT INTO donations(campaign_id, household_id, amount, method, collected_by, idempotency_key)
+        VALUES (campaign, h, 400, 'CASH', collector, 'test-donation-01');
+        RAISE EXCEPTION 'Cho phép tạo hai phiếu cùng khóa';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+
     INSERT INTO fee_types(code, name, fee_group, calc_method, unit_label, is_pass_through, provider_id)
     SELECT 'TEST-NET', 'Internet', 'UTILITY', 'PER_HOUSEHOLD', 'hộ', true, id
     FROM service_providers WHERE name = 'Internet thử nghiệm';
