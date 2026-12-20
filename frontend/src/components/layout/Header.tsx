@@ -14,7 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { ApiClient } from '../../api';
 import { SearchHit, SearchEntityType } from '../../types';
 import { Badge } from '../common/Badge';
@@ -80,15 +80,26 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onChangePasswor
     if (!canSearch) return;
     const q = searchQuery.trim();
     if (!q) {
-      setSearchHits([]);
-      setSearchError(null);
-      setSearching(false);
-      return;
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          setSearchHits([]);
+          setSearchError(null);
+          setSearching(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     let cancelled = false;
-    setSearching(true);
-    setSearchError(null);
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        setSearching(true);
+        setSearchError(null);
+      }
+    });
 
     const timer = setTimeout(async () => {
       try {

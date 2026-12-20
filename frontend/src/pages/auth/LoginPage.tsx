@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Building2, Lock, User, AlertCircle, ArrowRight } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { getDefaultRouteForRole } from '../../utils/rbac';
 
 export const LoginPage: React.FC = () => {
@@ -46,7 +46,7 @@ export const LoginPage: React.FC = () => {
 
       if (err.code === 'ACCOUNT_LOCKED') {
         setLockState('locked');
-      } else if (err.code === 'ACCOUNT_DISABLED' || err.code === 'ADMIN_LOCKED') {
+      } else if (err.code === 'ADMIN_LOCKED') {
         setLockState('disabled');
       }
     } finally {

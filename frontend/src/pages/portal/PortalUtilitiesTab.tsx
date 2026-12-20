@@ -17,7 +17,7 @@ import {
   UtilityReading,
   UtilityTierBreakdown,
 } from '../../types';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { Button } from '../../components/common/Button';
 import { Badge, BadgeVariant } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
@@ -135,15 +135,36 @@ export const PortalUtilitiesTab: React.FC = () => {
   }, [paymentsPage, billingMonthParam, toastError]);
 
   useEffect(() => {
-    if (subTab === 'readings') loadReadings();
+    if (subTab !== 'readings') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadReadings();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [subTab, loadReadings]);
 
   useEffect(() => {
-    if (subTab === 'bills') loadBills();
+    if (subTab !== 'bills') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadBills();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [subTab, loadBills]);
 
   useEffect(() => {
-    if (subTab === 'payments') loadPayments();
+    if (subTab !== 'payments') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadPayments();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [subTab, loadPayments]);
 
   const handleDownloadUtilityReceipt = async (up: UtilityPayment) => {

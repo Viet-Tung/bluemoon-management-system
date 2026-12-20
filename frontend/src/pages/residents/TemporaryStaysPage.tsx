@@ -25,7 +25,7 @@ import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { EmptyState } from '../../components/common/EmptyState';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { getTodayISO } from '../../utils/format';
 
 const PAGE_SIZE = 20;
@@ -374,19 +374,32 @@ export const TemporaryStaysPage: React.FC = () => {
   ]);
 
   useEffect(() => {
-    loadHouseholds();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadHouseholds();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadHouseholds]);
 
   useEffect(() => {
-    if (activeTab === 'expiring') {
-      loadExpiring();
-    } else if (activeTab === 'stays') {
-      loadStays();
-    } else if (isMultiResidentHhMode) {
-      loadMergedHhAbsences();
-    } else {
-      loadServerAbsences();
-    }
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (activeTab === 'expiring') {
+        void loadExpiring();
+      } else if (activeTab === 'stays') {
+        void loadStays();
+      } else if (isMultiResidentHhMode) {
+        void loadMergedHhAbsences();
+      } else {
+        void loadServerAbsences();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [
     activeTab,
     loadExpiring,
@@ -398,42 +411,51 @@ export const TemporaryStaysPage: React.FC = () => {
 
   // Load residents when filtering absences by household
   useEffect(() => {
-    if (!absFilterHhId) {
-      setAbsFilterResidents([]);
-      setAbsFilterResidentsHhId('');
-      setAbsFilterResidentsError(null);
-      setAbsResidentFilter('');
-      setLoadingAbsFilterResidents(false);
-      return;
-    }
     let cancelled = false;
-    setLoadingAbsFilterResidents(true);
-    setAbsFilterResidentsError(null);
-    ApiClient.fetchAllPages((pageIdx, pageSize) =>
-      ApiClient.getHouseholdResidents(Number(absFilterHhId), {
-        page: pageIdx,
-        page_size: pageSize,
-      })
-    )
-      .then((items) => {
-        if (!cancelled) {
-          setAbsFilterResidents(items);
-          setAbsFilterResidentsHhId(absFilterHhId);
-          setAbsFilterResidentsError(null);
-        }
-      })
-      .catch((err: any) => {
+    if (!absFilterHhId) {
+      Promise.resolve().then(() => {
         if (!cancelled) {
           setAbsFilterResidents([]);
-          setAbsFilterResidentsHhId(absFilterHhId);
-          setAbsFilterResidentsError(
-            err?.message || 'Không thể tải danh sách nhân khẩu của hộ gia đình đã chọn.'
-          );
+          setAbsFilterResidentsHhId('');
+          setAbsFilterResidentsError(null);
+          setAbsResidentFilter('');
+          setLoadingAbsFilterResidents(false);
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingAbsFilterResidents(false);
       });
+      return () => {
+        cancelled = true;
+      };
+    }
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setLoadingAbsFilterResidents(true);
+      setAbsFilterResidentsError(null);
+      ApiClient.fetchAllPages((pageIdx, pageSize) =>
+        ApiClient.getHouseholdResidents(Number(absFilterHhId), {
+          page: pageIdx,
+          page_size: pageSize,
+        })
+      )
+        .then((items) => {
+          if (!cancelled) {
+            setAbsFilterResidents(items);
+            setAbsFilterResidentsHhId(absFilterHhId);
+            setAbsFilterResidentsError(null);
+          }
+        })
+        .catch((err: any) => {
+          if (!cancelled) {
+            setAbsFilterResidents([]);
+            setAbsFilterResidentsHhId(absFilterHhId);
+            setAbsFilterResidentsError(
+              err?.message || 'Không thể tải danh sách nhân khẩu của hộ gia đình đã chọn.'
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingAbsFilterResidents(false);
+        });
+    });
     return () => {
       cancelled = true;
     };
@@ -441,32 +463,41 @@ export const TemporaryStaysPage: React.FC = () => {
 
   // Load residents when picking household in Create Temporary Absence modal
   useEffect(() => {
-    if (!absModalHhId) {
-      setAbsModalResidents([]);
-      setAbsResidentId('');
-      return;
-    }
     let cancelled = false;
-    setLoadingModalResidents(true);
-    ApiClient.fetchAllPages((pageIdx, pageSize) =>
-      ApiClient.getHouseholdResidents(Number(absModalHhId), {
-        page: pageIdx,
-        page_size: pageSize,
-        residence_status: 'THUONG_TRU',
-      })
-    )
-      .then((items) => {
+    if (!absModalHhId) {
+      Promise.resolve().then(() => {
         if (!cancelled) {
-          setAbsModalResidents(items);
-          setAbsResidentId(items.length > 0 ? String(items[0].id) : '');
+          setAbsModalResidents([]);
+          setAbsResidentId('');
         }
-      })
-      .catch(() => {
-        if (!cancelled) setAbsModalResidents([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingModalResidents(false);
       });
+      return () => {
+        cancelled = true;
+      };
+    }
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setLoadingModalResidents(true);
+      ApiClient.fetchAllPages((pageIdx, pageSize) =>
+        ApiClient.getHouseholdResidents(Number(absModalHhId), {
+          page: pageIdx,
+          page_size: pageSize,
+          residence_status: 'THUONG_TRU',
+        })
+      )
+        .then((items) => {
+          if (!cancelled) {
+            setAbsModalResidents(items);
+            setAbsResidentId(items.length > 0 ? String(items[0].id) : '');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setAbsModalResidents([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingModalResidents(false);
+        });
+    });
     return () => {
       cancelled = true;
     };

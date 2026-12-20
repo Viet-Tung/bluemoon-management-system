@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ApiClient } from '../../api';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { BillingPeriod, Dashboard } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
@@ -77,11 +77,23 @@ export const DashboardPage: React.FC = () => {
   }, [mustChangePassword, canViewSummary, selectedPeriodId]);
 
   useEffect(() => {
-    loadPeriods();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadPeriods();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadPeriods]);
 
   useEffect(() => {
-    fetchDashboardData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchDashboardData();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchDashboardData]);
 
   const collectionRate = Math.min(100, Math.max(0, Number(dashboard?.collection_rate_pct ?? 0)));

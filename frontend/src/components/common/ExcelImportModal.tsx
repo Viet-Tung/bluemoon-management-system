@@ -13,7 +13,7 @@ import { ApiClient, ApiError } from '../../api';
 import { ApiErrorDetail, ImportPreviewResult, ImportResult } from '../../types';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 interface ExcelImportModalProps {
   isOpen: boolean;

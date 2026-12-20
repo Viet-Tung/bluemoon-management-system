@@ -5,7 +5,7 @@ import { AuditLog } from '../../types';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 20;
 
@@ -150,6 +150,10 @@ export const AuditLogsPage: React.FC = () => {
   ]);
 
   const loadLogs = useCallback(async () => {
+    if (fromDate && toDate && fromDate > toDate) {
+      setErrorMessage('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+      return;
+    }
     setLoading(true);
     setErrorMessage(null);
     try {
@@ -175,7 +179,15 @@ export const AuditLogsPage: React.FC = () => {
   }, [page, debouncedAction, debouncedEntityType, debouncedUserId, fromDate, toDate, toastError]);
 
   useEffect(() => {
-    loadLogs();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadLogs();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadLogs]);
 
   const handleResetFilters = () => {
@@ -299,6 +311,7 @@ export const AuditLogsPage: React.FC = () => {
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Từ ngày</label>
             <input
               type="date"
+              max={toDate || undefined}
               value={fromDate}
               onChange={(e) => {
                 setFromDate(e.target.value);
@@ -312,6 +325,7 @@ export const AuditLogsPage: React.FC = () => {
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Đến ngày</label>
             <input
               type="date"
+              min={fromDate || undefined}
               value={toDate}
               onChange={(e) => {
                 setToDate(e.target.value);

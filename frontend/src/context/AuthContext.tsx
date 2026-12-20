@@ -1,20 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { User, RoleCode } from '../types';
 import { ApiClient } from '../api';
-
-interface AuthContextType {
-  user: User | null;
-  role: RoleCode | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  login: (username: string, password: string) => Promise<User>;
-  logout: () => Promise<void>;
-  hasRole: (...roles: RoleCode[]) => boolean;
-  updateUser: (user: User) => void;
-  refreshUser: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+import { AuthContext } from './useAuth';
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -42,12 +29,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     ApiClient.setOnUnauthorized(() => {
       setUser(null);
     });
-    refreshUser();
+    ApiClient.setOnPasswordChangeRequired(() => {
+      setUser((prev) => (prev ? { ...prev, must_change_password: true } : prev));
+    });
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        void refreshUser();
+      }
+    });
     return () => {
+      cancelled = true;
       ApiClient.setOnUnauthorized(null);
+      ApiClient.setOnPasswordChangeRequired(null);
     };
   }, [refreshUser]);
 
@@ -101,10 +98,4 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
 };

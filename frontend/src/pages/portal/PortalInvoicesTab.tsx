@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import { Invoice, InvoiceDetail, InvoiceStatus } from '../../types';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { Button } from '../../components/common/Button';
 import { Badge, BadgeVariant } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
@@ -65,7 +65,15 @@ export const PortalInvoicesTab: React.FC = () => {
   }, [page, toastError]);
 
   useEffect(() => {
-    loadInvoices();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadInvoices();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadInvoices]);
 
   const handleOpenDetail = async (inv: Invoice) => {

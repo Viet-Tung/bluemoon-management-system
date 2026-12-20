@@ -20,12 +20,12 @@ import {
   FeeCycle,
   ServiceProvider,
 } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 50;
 
@@ -101,11 +101,18 @@ export const FeeCatalogPage: React.FC = () => {
 
   useEffect(() => {
     const qParam = searchParams.get('q');
-    if (qParam !== null) {
-      setSearchKw(qParam);
-      setDebouncedSearch(qParam.trim());
-      setPage(1);
-    }
+    if (qParam === null) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        setSearchKw(qParam);
+        setDebouncedSearch(qParam.trim());
+        setPage(1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
   useEffect(() => {
@@ -160,7 +167,13 @@ export const FeeCatalogPage: React.FC = () => {
   }, [page, statusFilter, groupFilter, debouncedSearch, toastError]);
 
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadData();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadData]);
 
   useEffect(() => {

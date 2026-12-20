@@ -14,12 +14,12 @@ import {
 } from 'lucide-react';
 import { ApiClient } from '../../api';
 import { User, Role } from '../../types';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 20;
 
@@ -113,11 +113,23 @@ export const UsersManagementPage: React.FC = () => {
   }, [page, debouncedSearch, roleFilter, activeFilter, toastError]);
 
   useEffect(() => {
-    loadRoles();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadRoles();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadRoles]);
 
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadData();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadData]);
 
   const handleCreateUser = async (e: React.FormEvent) => {

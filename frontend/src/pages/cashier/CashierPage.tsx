@@ -32,8 +32,8 @@ import {
   UtilityPayment,
 } from '../../types';
 import { UtilityPaymentPanel } from './UtilityPaymentPanel';
-import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/useAuth';
+import { useToast } from '../../context/useToast';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
@@ -337,12 +337,26 @@ export const CashierPage: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'counter' && debouncedSearch) {
       void searchTriggerSeq;
-      runCashierSearch(debouncedSearch);
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) void runCashierSearch(debouncedSearch);
+      });
+      return () => {
+        cancelled = true;
+      };
     } else if (!debouncedSearch) {
       searchSeqRef.current += 1;
-      setSearchResults([]);
-      setSearchError(null);
-      setSearching(false);
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          setSearchResults([]);
+          setSearchError(null);
+          setSearching(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [activeTab, debouncedSearch, searchTriggerSeq, runCashierSearch]);
 
@@ -550,6 +564,13 @@ export const CashierPage: React.FC = () => {
             detailMsg ||
             'Số tiền nộp vượt quá tổng công nợ hiện tại. Phần thừa sẽ được ghi nhận vào Số dư có của hộ gia đình.',
         });
+      } else if (err?.code === 'IDEMPOTENCY_KEY_REUSED') {
+        setOverpaymentPrompt(null);
+        resetIdempotency();
+        toastError(
+          err.message ||
+            'Mã chống trùng giao dịch đã được sử dụng với nội dung khác. Hệ thống đã tạo mã mới — vui lòng kiểm tra và xác nhận lại.'
+        );
       } else {
         setOverpaymentPrompt(null);
         toastError(err.message);
@@ -757,13 +778,19 @@ export const CashierPage: React.FC = () => {
   }, [canViewReceipts, upPage, upMonthFilter, upStatusFilter]);
 
   useEffect(() => {
-    if (activeTab === 'receipts' && canViewReceipts) {
+    if (activeTab !== 'receipts' || !canViewReceipts) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
       if (receiptSubTab === 'mandatory') {
-        loadPayments();
+        void loadPayments();
       } else {
-        loadUtilityPayments();
+        void loadUtilityPayments();
       }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, canViewReceipts, receiptSubTab, loadPayments, loadUtilityPayments]);
 
   const handleDownloadUtilityReceipt = async (up: UtilityPayment) => {
@@ -975,9 +1002,14 @@ export const CashierPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (activeTab === 'debts' && canViewDebts) {
-      loadDebts();
-    }
+    if (activeTab !== 'debts' || !canViewDebts) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadDebts();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, canViewDebts, loadDebts]);
 
   const filteredDebtRows = useMemo(() => {
@@ -1529,6 +1561,7 @@ export const CashierPage: React.FC = () => {
                           <Input
                             label="Mã giao dịch ngân hàng"
                             placeholder="VD: FT26330123456"
+                            maxLength={100}
                             value={referenceNo}
                             onChange={(e) => {
                               setReferenceNo(e.target.value);
@@ -1547,6 +1580,7 @@ export const CashierPage: React.FC = () => {
                           : 'Ghi chú thu tiền (Tùy chọn)'
                       }
                       placeholder="Ghi chú thêm trên biên lai..."
+                      maxLength={1000}
                       value={payNote}
                       onChange={(e) => {
                         setPayNote(e.target.value);
@@ -1801,6 +1835,7 @@ export const CashierPage: React.FC = () => {
 
               <input
                 type="date"
+                max={payToFilter || undefined}
                 value={payFromFilter}
                 onChange={(e) => {
                   setPayFromFilter(e.target.value);
@@ -1812,6 +1847,7 @@ export const CashierPage: React.FC = () => {
               <span className="text-xs text-slate-400">→</span>
               <input
                 type="date"
+                min={payFromFilter || undefined}
                 value={payToFilter}
                 onChange={(e) => {
                   setPayToFilter(e.target.value);
@@ -2619,6 +2655,7 @@ export const CashierPage: React.FC = () => {
             <Input
               label="Lý do hủy biên lai thu hộ"
               placeholder="Ví dụ: Thu nhầm số tiền, sai hộ gia đình..."
+              maxLength={1000}
               value={cancelUpReason}
               onChange={(e) => setCancelUpReason(e.target.value)}
               required
@@ -2651,6 +2688,7 @@ export const CashierPage: React.FC = () => {
             <Input
               label="Lý do hủy biên lai"
               placeholder="Ví dụ: Nhập nhầm số tiền, thu nhầm căn hộ..."
+              maxLength={1000}
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
               required

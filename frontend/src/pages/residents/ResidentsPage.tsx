@@ -26,13 +26,13 @@ import {
   Resident,
 } from '../../types';
 import { getTodayISO } from '../../utils/format';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ExcelImportModal } from '../../components/common/ExcelImportModal';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 
 const EVENT_TYPE_META: Record<
   ResidencyEventType,
@@ -156,14 +156,20 @@ export const ResidentsPage: React.FC = () => {
   // Sync URL parameter when household_id changes externally (e.g., from Omnibox)
   useEffect(() => {
     const paramId = searchParams.get('household_id');
-    if (paramId) {
-      const parsed = Number(paramId);
-      if (!isNaN(parsed)) {
+    if (!paramId) return;
+    const parsed = Number(paramId);
+    if (isNaN(parsed)) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
         setHasAutoSelected(true);
         setSelectedHouseholdId(parsed);
         setPage(1);
       }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
   useEffect(() => {
@@ -199,13 +205,27 @@ export const ResidentsPage: React.FC = () => {
       households.length > 0
     ) {
       const firstActive = households.find((h) => h.status === 'ACTIVE') || households[0];
-      setSelectedHouseholdId(firstActive.id);
-      setHasAutoSelected(true);
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          setSelectedHouseholdId(firstActive.id);
+          setHasAutoSelected(true);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [hasAutoSelected, selectedHouseholdId, searchParams, households]);
 
   useEffect(() => {
-    loadHouseholds();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadHouseholds();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadHouseholds]);
 
   const loadSelectedHouseholdInfo = useCallback(async () => {
@@ -227,7 +247,13 @@ export const ResidentsPage: React.FC = () => {
   }, [selectedHouseholdId, households]);
 
   useEffect(() => {
-    loadSelectedHouseholdInfo();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadSelectedHouseholdInfo();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadSelectedHouseholdInfo]);
 
   const loadResidents = useCallback(async () => {
@@ -275,11 +301,23 @@ export const ResidentsPage: React.FC = () => {
   }, [selectedHouseholdId, hhEventsOpen, hhEventsPage]);
 
   useEffect(() => {
-    loadHouseholdEvents();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadHouseholdEvents();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadHouseholdEvents]);
 
   useEffect(() => {
-    loadResidents();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadResidents();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadResidents]);
 
   const handleSelectHousehold = (idStr: string) => {

@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiClient } from '../../api';
-import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/useAuth';
+import { useToast } from '../../context/useToast';
 import {
   BillingPeriod,
   DebtReport,
@@ -91,20 +91,10 @@ export const ReportsPage: React.FC = () => {
     [isBqt]
   );
 
-  const [activeTab, setActiveTab] = useState<ReportTab>(() =>
-    resolveValidTab(searchParams.get('tab'))
-  );
-
-  useEffect(() => {
-    const paramTab = searchParams.get('tab');
-    if (paramTab) {
-      setActiveTab(resolveValidTab(paramTab));
-    }
-  }, [searchParams, resolveValidTab]);
+  const activeTab = resolveValidTab(searchParams.get('tab'));
 
   const handleSelectTab = (tab: ReportTab) => {
     if (tab === 'demographics' && !isBqt) return;
-    setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
 
@@ -135,7 +125,13 @@ export const ReportsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    loadRefs();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadRefs();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadRefs]);
 
   // ==========================================
@@ -202,9 +198,14 @@ export const ReportsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (activeTab === 'revenue') {
-      loadRevenue();
-    }
+    if (activeTab !== 'revenue') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadRevenue();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadRevenue]);
 
   // ==========================================
@@ -263,9 +264,14 @@ export const ReportsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (activeTab === 'debt') {
-      loadDebt();
-    }
+    if (activeTab !== 'debt') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadDebt();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadDebt]);
 
   // ==========================================
@@ -330,9 +336,14 @@ export const ReportsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (activeTab === 'donation-settlements') {
-      loadSettlements();
-    }
+    if (activeTab !== 'donation-settlements') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadSettlements();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadSettlements]);
 
   const displayedSettlementRows = useMemo(() => {
@@ -388,9 +399,14 @@ export const ReportsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (activeTab === 'demographics' && isBqt) {
-      loadDemographics();
-    }
+    if (activeTab !== 'demographics' || !isBqt) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadDemographics();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, isBqt, loadDemographics]);
 
   const debtOverdueCount = useMemo(
@@ -535,6 +551,7 @@ export const ReportsPage: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  max={revTo || undefined}
                   value={revFrom}
                   onChange={(e) => setRevFrom(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100"
@@ -547,6 +564,7 @@ export const ReportsPage: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  min={revFrom || undefined}
                   value={revTo}
                   onChange={(e) => setRevTo(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100"
@@ -1062,6 +1080,7 @@ export const ReportsPage: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  max={settleTo || undefined}
                   value={settleFrom}
                   onChange={(e) => setSettleFrom(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100"
@@ -1074,6 +1093,7 @@ export const ReportsPage: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  min={settleFrom || undefined}
                   value={settleTo}
                   onChange={(e) => setSettleTo(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100"

@@ -36,7 +36,7 @@ import {
   TemporaryAbsenceStatus,
   TemporaryStayStatus,
 } from '../../types';
-import { useToast } from '../../context/ToastContext';
+import { useToast } from '../../context/useToast';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Badge, BadgeVariant } from '../../components/common/Badge';
@@ -263,16 +263,29 @@ export const PortalPage: React.FC = () => {
   }, [myDonationsPage]);
 
   useEffect(() => {
-    loadHousehold();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadHousehold();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadHousehold]);
 
   useEffect(() => {
-    if (activeTab === 'requests') {
-      loadRequests();
-    } else if (activeTab === 'campaigns') {
-      loadCampaigns();
-      loadMyDonations();
-    }
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (activeTab === 'requests') {
+        void loadRequests();
+      } else if (activeTab === 'campaigns') {
+        void loadCampaigns();
+        void loadMyDonations();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, loadRequests, loadCampaigns, loadMyDonations]);
 
   const handleDownloadPortalDonationPdf = async (don: Donation) => {
