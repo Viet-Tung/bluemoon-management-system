@@ -691,7 +691,7 @@ export const FeeExemptionsPage: React.FC = () => {
 
           <Input
             label="Số quyết định / Văn bản"
-            placeholder="Ví dụ: QĐ-01/2026-BQL"
+            placeholder="Ví dụ: QĐ-01/2026-BQT"
             maxLength={100}
             value={decisionNo}
             onChange={(e) => setDecisionNo(e.target.value)}

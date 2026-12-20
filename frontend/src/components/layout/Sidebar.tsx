@@ -34,7 +34,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
 
   const navGroups: Array<{
     title: string;
-    items: Array<{ name: string; path: string; icon: React.ComponentType<{ className?: string }>; roles: RoleCode[] }>;
+    titleByRole?: Partial<Record<RoleCode, string>>;
+    items: Array<{
+      name: string;
+      nameByRole?: Partial<Record<RoleCode, string>>;
+      path: string;
+      icon: React.ComponentType<{ className?: string }>;
+      roles: RoleCode[];
+    }>;
   }> = [
     {
       title: 'Tổng quan',
@@ -102,6 +109,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
     },
     {
       title: 'Quản lý Khoản thu & Hóa đơn',
+      titleByRole: {
+        BQT: 'Giám sát Thu phí & Phê duyệt',
+      },
       items: [
         {
           name: 'Danh mục khoản thu',
@@ -135,6 +145,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
         },
         {
           name: 'Quầy thu ngân & Công nợ',
+          nameByRole: {
+            BQT: 'Theo dõi Công nợ',
+          },
           path: '/cashier',
           icon: Wallet,
           roles: ['TREASURER', 'ACCOUNTANT', 'BQT'],
@@ -199,15 +212,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
           );
           if (visibleItems.length === 0) return null;
 
+          const groupTitle = (role && group.titleByRole?.[role]) || group.title;
+
           return (
             <div key={gIdx} className="space-y-1">
               {!collapsed && (
                 <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  {group.title}
+                  {groupTitle}
                 </p>
               )}
               {visibleItems.map((item, iIdx) => {
                 const Icon = item.icon;
+                const itemName = (role && item.nameByRole?.[role]) || item.name;
                 return (
                   <NavLink
                     key={iIdx}
@@ -219,10 +235,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed }) => {
                           : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
                       }`
                     }
-                    title={collapsed ? item.name : undefined}
+                    title={collapsed ? itemName : undefined}
                   >
                     <Icon className="w-4 h-4 flex-shrink-0" />
-                    {!collapsed && <span className="truncate flex-1">{item.name}</span>}
+                    {!collapsed && <span className="truncate flex-1">{itemName}</span>}
                   </NavLink>
                 );
               })}
