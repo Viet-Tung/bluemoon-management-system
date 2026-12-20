@@ -20,7 +20,7 @@ import { ServiceProvidersPage } from './pages/billing/ServiceProvidersPage';
 import { CashierPage } from './pages/cashier/CashierPage';
 import { DonationsPage } from './pages/donations/DonationsPage';
 import { PortalPage } from './pages/portal/PortalPage';
-import { ChangeRequestsReviewPage } from './pages/admin/ChangeRequestsReviewPage';
+import { ChangeRequestsReviewPage } from './pages/residents/ChangeRequestsReviewPage';
 import { UsersManagementPage } from './pages/admin/UsersManagementPage';
 import { AuditLogsPage } from './pages/admin/AuditLogsPage';
 import { SystemBackupPage } from './pages/admin/SystemBackupPage';
@@ -203,7 +203,7 @@ export const AppContent: React.FC = () => {
           }
         />
 
-        {/* BQT Change Request Review (with legacy alias) */}
+        {/* BQT Change Request Review */}
         <Route
           path="change-requests"
           element={
@@ -212,7 +212,6 @@ export const AppContent: React.FC = () => {
             </RoleRoute>
           }
         />
-        <Route path="admin/change-requests" element={<Navigate to="/change-requests" replace />} />
 
         {/* System Admin Management (ADMIN only) */}
         <Route
