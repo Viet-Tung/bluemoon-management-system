@@ -9,6 +9,7 @@ DECLARE
     before_debt numeric;
     counters jsonb;
     backup_id bigint;
+    campaign bigint;
     voluntary_id bigint;
     subscription bigint;
     reading bigint;
@@ -19,7 +20,12 @@ BEGIN
     SELECT id INTO STRICT h FROM households WHERE household_code = 'H-A0502-01';
     SELECT id INTO STRICT collector FROM users WHERE username = 'thuquy_01';
     SELECT total_debt INTO STRICT before_debt FROM v_household_debt WHERE household_id = h;
-    ASSERT before_debt = 514000;
+    -- Sprint chỉ có kỳ 09. Demo có cả kỳ 10, không cộng lại previous_debt.
+    ASSERT before_debt = 514000 + coalesce((
+        SELECT i.fee_amount - i.discount_amount FROM invoices i
+        JOIN billing_periods b ON b.id = i.billing_period_id
+        WHERE i.household_id = h AND b.period_month = DATE '2026-10-01'
+    ), 0);
     INSERT INTO backup_jobs DEFAULT VALUES RETURNING id INTO backup_id;
     ASSERT (SELECT job_type = 'BACKUP' AND trigger_type = 'MANUAL' FROM backup_jobs WHERE id = backup_id);
     INSERT INTO backup_jobs(job_type, source_backup_id) VALUES ('RESTORE', backup_id);
@@ -115,6 +121,26 @@ BEGIN
     ), 'Thiếu snapshot điện đồng giá';
 
     INSERT INTO service_providers(name, service_type) VALUES ('Internet thử nghiệm', 'INTERNET');
+    BEGIN
+        INSERT INTO service_providers(name, service_type, is_active)
+        VALUES ('  INTERNET thử nghiệm  ', 'OTHER', false);
+        RAISE EXCEPTION 'Cho phép trùng tên nhà cung cấp sau chuẩn hóa';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+
+    INSERT INTO donation_campaigns(code, name, start_date, end_date)
+    VALUES ('TEST-KEY', 'Thử khóa', current_date, current_date + 1) RETURNING id INTO campaign;
+    INSERT INTO donations(campaign_id, household_id, amount, method, collected_by, idempotency_key)
+    VALUES (campaign, h, 100, 'CASH', collector, NULL),
+           (campaign, h, 200, 'CASH', collector, NULL),
+           (campaign, h, 300, 'CASH', collector, 'test-donation-01');
+    BEGIN
+        INSERT INTO donations(campaign_id, household_id, amount, method, collected_by, idempotency_key)
+        VALUES (campaign, h, 400, 'CASH', collector, 'test-donation-01');
+        RAISE EXCEPTION 'Cho phép tạo hai phiếu cùng khóa';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+
     INSERT INTO fee_types(code, name, fee_group, calc_method, unit_label, is_pass_through, provider_id)
     SELECT 'TEST-NET', 'Internet', 'UTILITY', 'PER_HOUSEHOLD', 'hộ', true, id
     FROM service_providers WHERE name = 'Internet thử nghiệm';
@@ -200,7 +226,8 @@ BEGIN
     END;
     ASSERT (SELECT total_debt FROM v_household_debt WHERE household_id = h) = before_debt;
     UPDATE invoice_items ii SET credit_applied = 1000 FROM invoices i, fee_types f
-    WHERE i.id = ii.invoice_id AND i.household_id = h AND f.id = ii.fee_type_id AND f.code = 'PHI_QUAN_LY';
+    WHERE i.id = ii.invoice_id AND i.household_id = h AND f.id = ii.fee_type_id AND f.code = 'PHI_QUAN_LY'
+      AND i.billing_period_id = (SELECT id FROM billing_periods WHERE period_month = DATE '2026-09-01');
     ASSERT (SELECT total_debt FROM v_household_debt WHERE household_id = h) = before_debt - 1000;
     BEGIN
         UPDATE invoice_items SET paid_amount = net_amount WHERE credit_applied > 0;

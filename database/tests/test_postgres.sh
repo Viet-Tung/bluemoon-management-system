@@ -21,8 +21,8 @@ SQL
 else
     echo "Bỏ qua kiểm thử migration vì thiếu lịch sử Git $legacy" >&2
 fi
-tar -cf - database/01_schema.sql database/migrations/002_align_ssot.sql database/scripts/backup_restore.sh \
-    database/tests/*.sql backend/sql/seed_demo_data.sql -C "$fixture" "${fixtures[@]}" |
+tar -cf - database/01_schema.sql database/migrations/*.sql database/scripts/backup_restore.sh \
+    database/tests/*.sql backend/sql/seed_*.sql -C "$fixture" "${fixtures[@]}" |
 docker run --rm -i --network none --user postgres --tmpfs /tmp:mode=1777 postgres:16 bash -ec '
     cd /tmp
     tar xf -
@@ -40,7 +40,7 @@ docker run --rm -i --network none --user postgres --tmpfs /tmp:mode=1777 postgre
         grep -q "billing_periods.due_date" migration.log
         psql -Xq -d legacy -v ON_ERROR_STOP=1 \
             -c "UPDATE billing_periods SET due_date = period_month + 19 WHERE due_date IS NULL" \
-            -f "$migration" -f database/tests/test_database_constraints.sql
+            -f "$migration" -f database/tests/test_migration_003.sql -f database/tests/test_database_constraints.sql
         test "$(psql -XAt -d legacy -c "SELECT count(*) FROM backup_jobs WHERE job_type = \$\$BACKUP\$\$ AND trigger_type = \$\$SCHEDULED\$\$ AND storage_location = \$\$legacy.dump\$\$")" = 1
     fi
     psql -Xq -v ON_ERROR_STOP=1 -f database/01_schema.sql -f load.sql -f load.sql -f database/tests/test_load_data.sql
@@ -54,6 +54,10 @@ docker run --rm -i --network none --user postgres --tmpfs /tmp:mode=1777 postgre
         if (NR != 1000 || bad) exit 1
     }" pgbench_log.*
 
+    createdb sprint
+    psql -Xq -d sprint -v ON_ERROR_STOP=1 -f database/01_schema.sql \
+        -f backend/sql/seed_sprint1_test.sql -f backend/sql/seed_sprint2_test.sql \
+        -f database/tests/test_database_constraints.sql -f backend/sql/seed_demo_data.sql
     createdb demo
     export PGDATABASE=demo
     psql -Xq -v ON_ERROR_STOP=1 -f database/tests/test_demo_seed.sql

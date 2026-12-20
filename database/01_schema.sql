@@ -303,6 +303,8 @@ CREATE TABLE service_providers (                  -- Nhà cung cấp điện/nư
     is_active     boolean NOT NULL DEFAULT true
 );
 
+CREATE UNIQUE INDEX uq_service_providers_name_lower ON service_providers (lower(btrim(name)));
+
 CREATE TABLE fee_types (                          -- Danh mục khoản thu (US-12/13). Ghi nhận đóng góp qua quỹ (US-40)
     id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     code             text NOT NULL UNIQUE,
@@ -771,6 +773,7 @@ CREATE TABLE donations (
     cancelled_by bigint REFERENCES users(id),
     cancelled_at timestamptz,
     print_count integer NOT NULL DEFAULT 0 CHECK (print_count >= 0),
+    idempotency_key text UNIQUE,                  -- US-41, chống lập trùng phiếu khi gửi lại yêu cầu
     CHECK (status = 'VALID' OR cancel_reason IS NOT NULL)
 );
 -- LƯU Ý riêng tư (US-41, WL-026): tầng API KHÔNG trả bảng này cho vai trò RESIDENT;

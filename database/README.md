@@ -25,13 +25,16 @@ Toàn bộ tài liệu giải thích chi tiết cấu trúc 33 bảng, quy tắc
 ```text
 database/
 ├── 01_schema.sql                    # Kịch bản DDL tạo toàn bộ 33 bảng, 5 view, triggers và seed metadata
-├── migrations/002_align_ssot.sql    # Nâng cấp từ schema cũ
+├── migrations/
+│   ├── 002_align_ssot.sql           # Nâng cấp từ 28 lên 33 bảng
+│   └── 003_unique_donation_provider.sql  # Khóa đóng góp và tên nhà cung cấp
 ├── scripts/
 │   ├── generate_load_data.py        # Sinh dữ liệu thử tải cho psql
 │   └── backup_restore.sh            # Tạo bản sao, lưu mốc và phục hồi
 ├── tests/
 │   ├── test_database_constraints.sql
 │   ├── test_demo_seed.sql
+│   ├── test_migration_003.sql       # Kiểm tra giữ khóa đóng góp cũ
 │   ├── test_load_data.sql           # Kiểm tra số liệu, tra cứu, lập giấy báo
 │   ├── pgbench_search.sql           # Tra cứu hộ từ nhiều kết nối
 │   └── test_postgres.sh             # Chạy tích hợp trong Docker tạm
@@ -94,9 +97,27 @@ psql -X -v ON_ERROR_STOP=1 -d "${TEST_DATABASE_URL:?Cần URL của DB demo tr�
   -f database/01_schema.sql -f backend/sql/seed_demo_data.sql
 ```
 
-Khi nạp trên DB trống, kết quả gồm 100 căn hộ, 94 hộ gia đình, 121 nhân khẩu và 10 tài khoản. Có thể chạy lại file demo hoặc nạp sau hai seed Sprint. Các bản ghi ngoài bộ mẫu vẫn được giữ nguyên.
+DB demo mới có 100 căn, 94 hộ, 121 nhân khẩu và 98 tài khoản. Bốn nhân viên dùng `admin_01`, `bqt_01`, `ketoan_01` và `thuquy_01`. Mỗi hộ có một tài khoản theo mã căn viết thường, ví dụ `cudan_a0502`.
 
-## 5. Nâng cấp từ 28 bảng
+- Kỳ 09/2026 giữ khoản nợ 514.000 đ của A0502. Kỳ 10/2026 có đủ 94 giấy báo, A0502 còn nợ tổng cộng 1.268.000 đ. C0401 đã trả đủ và nộp dư 25.000 đ. Kỳ 11/2026 để nháp, có gói Internet để thử phát hành hóa đơn thu hộ.
+- Đối soát tháng 10 gồm 915.000 đ tiền điện và 420.000 đ tiền nước. Lịch sử sao lưu ban đầu trống. Dùng tài khoản ADMIN để tạo bản sao thật trước khi thử phục hồi.
+- Có thể nạp lại cùng phiên bản seed hoặc nạp sau hai seed Sprint hiện tại. Nếu đã dùng bộ demo cũ, hãy tạo DB demo riêng để giữ nguyên biên lai, tài khoản và nhật ký cũ. Migration chỉ nâng cấp schema và khôi phục khóa đóng góp.
+
+## 5. Nâng cấp database hiện có
+
+DB mới chỉ dùng `01_schema.sql`. Với DB 28 bảng, chạy `002` rồi `003`. Với DB 33 bảng chưa có hai ràng buộc mới, chỉ chạy `003`. Sao lưu và tạm dừng ghi trước khi nâng cấp.
+
+### Migration 003 trên DB 33 bảng
+
+Chạy một lần cùng đợt triển khai Backend ghi `donations.idempotency_key`.
+
+```bash
+docker compose exec -T postgres sh -lc 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/migrations/003_unique_donation_provider.sql
+```
+
+Migration sao chép khóa từ nhật ký `CREATE_DONATION` liên kết đúng phiếu. Phiếu thiếu khóa giữ NULL. Nếu trùng tên theo `lower(btrim(name))`, một khóa ứng với nhiều phiếu hoặc một phiếu có nhiều khóa, toàn bộ giao dịch sẽ rollback. Đối soát dữ liệu trước khi thử lại. Không xóa nhật ký kiểm toán.
+
+### Migration 002 trên DB 28 bảng
 
 Chỉ chạy [002_align_ssot.sql](migrations/002_align_ssot.sql) một lần trên lược đồ **28 bảng**. Không chạy lại trên DB 33 bảng. Với DB mới, chỉ chạy `01_schema.sql`. Trước khi nâng cấp, sao lưu, thử trên bản sao và dừng các tiến trình ghi. Triển khai cùng phiên bản Backend đã chuyển sang 5 vai trò, ghi địa chỉ và credit từng dòng, truy vấn tiện ích theo tháng và tạo biên lai kèm phân bổ trong cùng transaction.
 
@@ -144,7 +165,7 @@ bash database/tests/test_postgres.sh
 
 Script khởi tạo PostgreSQL trong container tạm không có mạng, không gắn volume dự án và không dùng `.env`. Các file thử nghiệm được dọn khi container thoát.
 
-Nếu có commit `ae0f7537` trong lịch sử Git, script dựng DB 28 bảng với seed Sprint tại commit đó. Script kiểm tra `002` từ chối kỳ thiếu hạn nộp, bổ sung ngày thử nghiệm rồi chạy lại migration và kiểm tra các ràng buộc. Nếu thiếu commit này, script báo bỏ qua phần migration. Các bước sau luôn chạy.
+Nếu có commit `ae0f7537` trong lịch sử Git, script dựng DB 28 bảng với seed Sprint tại commit đó. Script kiểm tra `002` từ chối kỳ thiếu hạn nộp, bổ sung ngày thử nghiệm rồi chạy lại migration, kiểm tra khôi phục khóa từ nhật ký qua `003` và kiểm tra các ràng buộc. Nếu thiếu commit này, script báo bỏ qua phần migration. Các bước sau luôn chạy.
 
 1. Nạp hai lần bộ tải 1.000 căn, 1.000 hộ, 5.000 nhân khẩu. Mỗi hộ có một chủ hộ và bốn thành viên.
 2. Kiểm tra tên trên 5.000 nhân khẩu trong tối đa 1 giây và lập 1.000 giấy báo phí quản lý theo diện tích trong tối đa 10 giây. Kiểm tra công nợ rồi rollback phần giấy báo.
