@@ -1,7 +1,7 @@
 # BÁO CÁO KIỂM THỬ NGHIỆM THU (USER ACCEPTANCE TESTING — UAT)
 
 ## Phiên bản hiện tại
-`v1.1`
+`v1.3`
 
 ---
 
@@ -64,7 +64,7 @@
 | :---: | :--- | :-: | :-: | :-: |
 | **Round 1** | [BUG_SPRINT_4_ROUND_1.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md) | **`9`** *(gồm `BUG_API_ALL_MISSING_400_RESPONSE_06` đã đóng ở `fb53200`)* | `0` | `0` |
 | **Round 2** | [BUG_SPRINT_4_ROUND_2.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_2.md) | **`11`** *(P0/P1/P2 Backend & OpenAPI)* | **`2`** *(`donations.idempotency_key UNIQUE`, `service_providers.name UNIQUE` chờ DB)* | `0` |
-| **Round 3 (FE)** | [BUG_SPRINT_4_ROUND_3.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_3.md) | `0` | `0` | **`7`** *(`1` P1: thiếu FE unit/component test; `6` P2)* |
+| **Round 3 (FE)** | [BUG_SPRINT_4_ROUND_3.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_3.md) | **`6`** *(`BUG_FE_*_01..06`, PR #81: `b6767b0`, `27b4cbc`)* | `0` | `0` *(`1` hoãn sang `v1.1`: `TD-08`)* |
 
 #### 5.2. Ranh giới loại trừ `v1.0`
 - `8` hạng mục nợ kỹ thuật dài hạn **`TD-01..TD-08`** đã ghi nhận sang `v1.1` tại [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (nằm ngoài phạm vi chặn nghiệm thu `v1.0`).
@@ -73,14 +73,15 @@
 
 ### 6. Kết luận Nghiệm thu (UAT Verdict)
 
-- **Phán quyết UAT:** **ĐẠT CÓ ĐIỀU KIỆN (`Conditional Pass — Pending FE Unit Tests & 2 DB UNIQUE Constraints`)**.
-- **Cơ sở kết luận (tái xác minh trên Docker `postgres:16` tại `4997a15`):**
+- **Phán quyết UAT:** **ĐẠT CÓ ĐIỀU KIỆN (`Conditional Pass — Pending 2 DB UNIQUE Constraints`)**.
+- **Cơ sở kết luận (tái xác minh trên Docker `postgres:16` tại `4997a15` & Frontend PR #81 tại `9c8c30c`):**
   - `docs/openapi.yaml` (`104` paths / `133` ops) khớp `app.openapi()` (`0` lệch `operationId`, `0` lệch `{id}`, `0` lệch response fields); `33` bảng DB ↔ `33` model.
   - `pytest --pg -m "not system"`: `1.225/1.225` đạt (`C0 = 94.69%`, `backup_service = 95%`, `0` xfail, `0` skipped).
+  - Frontend (`PR #81`, `9c8c30c`): `tsc -b --noEmit` (`0` lỗi), `oxlint` (`0` cảnh báo / `0` lỗi trên `63` tệp), `vitest` **`13/13` tệp / `66/66` ca PASS** (coverage P0: `utils/format.ts` `100%/100%`, `utils/rbac.ts` `100%/100%`, `api/index.ts` `99.52%/93.39%`, `AuthContext.tsx` `98.00%/83.33%`, `LoginPage.tsx` `94.73%/89.28%`, `ChangePasswordModal.tsx` `98.64%/84.09%`).
   - Product IPC (`4` OS Uvicorn workers, `DEBUG=False`): `IPC-01/01b/02/04` đạt (`0` deadlock); `IPC-03` cần PG client tools native trên host để chạy trực tiếp qua CLI.
   - Locust (`30` user, `45s`, Docker PG16, `1` worker): `1.709` reqs, `0` lỗi (`0.0%`), `38.51` RPS, `p95 = 290ms` *(đạt `NFR-005 <= 2.000ms`)*.
   - Playwright E2E `5` vai trò (`FastAPI :8000 + Vite :3000 + PG16`): `5/5 PASS` (`71.87s`).
-- **Điều kiện đóng hoàn tất Release `v1.0`:** (1) FE bổ sung unit/component test (`BUG_FE_ALL_MISSING_UNIT_COMPONENT_TESTS_01`) và xử lý các mục `P2` Round 3; (2) DB bổ sung `UNIQUE` cho `service_providers.name` và `donations.idempotency_key`.
+- **Điều kiện đóng hoàn tất Release `v1.0`:** DB bổ sung `UNIQUE` cho `service_providers.name` và `donations.idempotency_key` (`2` mục `Partially Closed` tại `BUG_SPRINT_4_ROUND_2.md`).
 
 ---
 
@@ -98,3 +99,9 @@
 | :--- | :--- | :--- | :--- |
 | Phán quyết UAT | `Full Go-Live Pass` (`BUG_API_ALL_MISSING_400_RESPONSE_06` Open) | `Conditional Pass` (tổng hợp đủ Round 1–3, `TD-01..TD-08`, số đo Docker PG16 mới) | Kiểm định SSOT BE + FE & `4997a15` |
 | Liên kết chi tiết | Trỏ phẳng `docs/tests/*.md` | Trỏ `docs/tests/details/*.md`, `docs/bugs/sprint_4/BUG_SPRINT_4_ROUND_1..3.md` | Tái cấu trúc `docs/tests/` |
+
+### v1.3
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Trạng thái Round 3 (FE) & UAT Verdict | `7 Open` (`Pending FE Unit Tests & 2 DB UNIQUE Constraints`) | `6 Closed`, `1 Deferred (TD-08)`; chỉ còn chờ `2` ràng buộc `UNIQUE` phía DB | Nghiệm thu xanh PR #81 (`b6767b0`, `27b4cbc`, `9c8c30c`) |
