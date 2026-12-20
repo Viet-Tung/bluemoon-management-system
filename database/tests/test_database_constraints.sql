@@ -20,7 +20,12 @@ BEGIN
     SELECT id INTO STRICT h FROM households WHERE household_code = 'H-A0502-01';
     SELECT id INTO STRICT collector FROM users WHERE username = 'thuquy_01';
     SELECT total_debt INTO STRICT before_debt FROM v_household_debt WHERE household_id = h;
-    ASSERT before_debt = 514000;
+    -- Sprint chỉ có kỳ 09. Demo có cả kỳ 10, không cộng lại previous_debt.
+    ASSERT before_debt = 514000 + coalesce((
+        SELECT i.fee_amount - i.discount_amount FROM invoices i
+        JOIN billing_periods b ON b.id = i.billing_period_id
+        WHERE i.household_id = h AND b.period_month = DATE '2026-10-01'
+    ), 0);
     INSERT INTO backup_jobs DEFAULT VALUES RETURNING id INTO backup_id;
     ASSERT (SELECT job_type = 'BACKUP' AND trigger_type = 'MANUAL' FROM backup_jobs WHERE id = backup_id);
     INSERT INTO backup_jobs(job_type, source_backup_id) VALUES ('RESTORE', backup_id);
@@ -221,7 +226,8 @@ BEGIN
     END;
     ASSERT (SELECT total_debt FROM v_household_debt WHERE household_id = h) = before_debt;
     UPDATE invoice_items ii SET credit_applied = 1000 FROM invoices i, fee_types f
-    WHERE i.id = ii.invoice_id AND i.household_id = h AND f.id = ii.fee_type_id AND f.code = 'PHI_QUAN_LY';
+    WHERE i.id = ii.invoice_id AND i.household_id = h AND f.id = ii.fee_type_id AND f.code = 'PHI_QUAN_LY'
+      AND i.billing_period_id = (SELECT id FROM billing_periods WHERE period_month = DATE '2026-09-01');
     ASSERT (SELECT total_debt FROM v_household_debt WHERE household_id = h) = before_debt - 1000;
     BEGIN
         UPDATE invoice_items SET paid_amount = net_amount WHERE credit_applied > 0;

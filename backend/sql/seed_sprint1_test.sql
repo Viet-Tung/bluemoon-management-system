@@ -58,7 +58,7 @@ WHERE h.household_code = 'H-A0502-01'
 -- Password hash (Bcrypt rounds=12): BlueMoon@2026
 INSERT INTO users (username, password_hash, full_name, email, phone, role_id, household_id, is_active, must_change_password)
 SELECT
-    'admin_bqt',
+    'admin_01',
     '$2b$12$8ti3VaXTf/crPrvxdk27suXT.Kxj3IB5gqbyXNLbX8Mc.pfGslmSu',
     'Nguyễn Văn Quản Trị',
     'admin@bluemoon.local',
