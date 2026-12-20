@@ -5,9 +5,9 @@
 - **Phạm vi:** `frontend/**` (người thực hiện: Frontend Developers).
 - **Mục tiêu:** Loại bỏ các tàn dư giao diện/thư mục của mô hình vai trò cũ (`ADMIN/BQT` gộp, `BQL`), giúp phân tách trực quan giữa **`ADMIN` (Quản trị hệ thống)** và **`BQT` (Ban Quản Trị)** theo đúng ma trận 5 vai trò trong [USER_RBAC.md](../specs/sprint_1/USER_RBAC.md) và [openapi.yaml](../openapi.yaml).
 - **Đồng bộ phía Backend (đã xử lý trên nhánh `fix/cleanup-admin-bqt-role-remnants`):**
-  - Đổi lý do xóa mềm mặc định trong `DELETE /residents/{id}` ([residents.py](../../backend/app/routers/residents.py#L511)) từ `"Xóa logic bởi quản trị viên"` → `"Xóa logic bởi Ban Quản Trị"`.
-- **Ghi chú đề xuất cho Database Specialist (TV5):**
-  - Tài khoản `ADMIN` mẫu trong `backend/sql/seed_demo_data.sql` và `backend/sql/seed_sprint1_test.sql` hiện mang username `admin_bqt` (tàn dư tên vai trò gộp cũ). Nếu TV5 đổi sang `admin_01`, Backend sẽ đồng bộ lại `test_e2e_5_roles_playwright.py`, `test_ipc_multiworker.py` và `locustfile.py`.
+  - Đổi lý do xóa mềm mặc định trong `DELETE /residents/{id}` ([residents.py](../../backend/app/routers/residents.py#L511)) → `"Xóa logic bởi Ban Quản Trị"`.
+  - Đổi metadata PDF `author` từ `"Ban Quản Lý Chung Cư BlueMoon"` → `"Ban Quản Trị Chung Cư BlueMoon"` tại `debt_report.py`, `receipt_pdf.py`, `report_export.py`.
+- **Phiếu đề nghị phía Database (TV5):** xem riêng tại [DATABASE_SEED_AND_SCHEMA_CLEANUP.md](DATABASE_SEED_AND_SCHEMA_CLEANUP.md).
 
 ---
 
