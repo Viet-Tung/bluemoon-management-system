@@ -190,7 +190,7 @@ def build_tabular_pdf(
         topMargin=14 * mm,
         bottomMargin=14 * mm,
         title=doc_title,
-        author="Ban Quản Lý Chung Cư BlueMoon",
+        author="Ban Quản Trị Chung Cư BlueMoon",
         subject=subject_meta or doc_title,
     )
 

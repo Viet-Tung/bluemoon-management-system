@@ -229,7 +229,7 @@ def render_payment_receipt_pdf(
         topMargin=16 * mm,
         bottomMargin=16 * mm,
         title=pdf_title,
-        author="Ban Quản Lý Chung Cư BlueMoon",
+        author="Ban Quản Trị Chung Cư BlueMoon",
         subject=pdf_subject,
     )
 
@@ -833,7 +833,7 @@ def render_invoice_notice_pdf(invoices: Sequence[Any], period: Any) -> bytes:
         topMargin=16 * mm,
         bottomMargin=16 * mm,
         title=f"Giấy báo nộp phí {period_tag}",
-        author="Ban Quản Lý Chung Cư BlueMoon",
+        author="Ban Quản Trị Chung Cư BlueMoon",
     )
     story: List[Flowable] = []
     if not invoices:
@@ -873,7 +873,7 @@ def render_donation_receipt_pdf(donation: Any, print_count_override: Optional[in
         topMargin=16 * mm,
         bottomMargin=16 * mm,
         title=f"Phiếu xác nhận đóng góp {donation.voucher_no}",
-        author="Ban Quản Lý Chung Cư BlueMoon",
+        author="Ban Quản Trị Chung Cư BlueMoon",
     )
     copy_meta = f"<b>BẢN SAO</b> (Lần in thứ {print_count})" if is_copy else f"Bản gốc (Lần in thứ {print_count})"
     story: List[Flowable] = [
@@ -995,7 +995,7 @@ def render_utility_payment_receipt_pdf(utility_payment: Any, print_count_overrid
         topMargin=16 * mm,
         bottomMargin=16 * mm,
         title=f"Biên lai thu hộ {utility_payment.receipt_no}",
-        author="Ban Quản Lý Chung Cư BlueMoon",
+        author="Ban Quản Trị Chung Cư BlueMoon",
     )
     copy_meta = f"<b>BẢN SAO</b> (Lần in thứ {print_count})" if is_copy else f"Bản gốc (Lần in thứ {print_count})"
     story: List[Flowable] = [

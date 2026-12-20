@@ -329,7 +329,7 @@ def export_debt_report_pdf(
         topMargin=16 * mm,
         bottomMargin=16 * mm,
         title="Báo cáo danh sách hộ nợ đọng - BlueMoon",
-        author="Ban Quản Lý Chung Cư BlueMoon",
+        author="Ban Quản Trị Chung Cư BlueMoon",
         subject=f"DebtReport | rows={len(report.rows)} | total_debt={report.total_debt}",
     )
 
