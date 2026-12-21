@@ -431,42 +431,33 @@ def _resolve_idempotent_donation(
     payload: DonationCreate,
     response: Response,
 ) -> Optional[DonationSchema]:
-    """Kiểm tra Idempotency-Key cho phiếu đóng góp tự nguyện dựa trên AuditLog CREATE_DONATION."""
+    """Kiểm tra Idempotency-Key trực tiếp qua cột donations.idempotency_key UNIQUE (US-41)."""
     if not idempotency_key:
         return None
-    logs = db.scalars(
-        select(AuditLog)
-        .where(
-            AuditLog.entity_type == "DONATION",
-            AuditLog.action == "CREATE_DONATION",
+    existing_donation = db.scalar(
+        select(Donation)
+        .options(
+            joinedload(Donation.campaign),
+            joinedload(Donation.household).joinedload(Household.occupancies).joinedload(ApartmentOccupancy.apartment),
+            joinedload(Donation.collector),
+            joinedload(Donation.canceller),
         )
-        .order_by(AuditLog.id.desc())
-        .limit(500)
-    ).all()
-    matched_log = next(
-        (
-            lg for lg in logs
-            if isinstance(lg.new_value, dict) and lg.new_value.get("idempotency_key") == idempotency_key
-        ),
-        None,
+        .where(Donation.idempotency_key == idempotency_key)
     )
-    if matched_log is None:
+    if existing_donation is None:
         return None
 
-    nv = matched_log.new_value or {}
     same_payload = (
-        nv.get("campaign_id") == payload.campaign_id
-        and nv.get("household_id") == payload.household_id
-        and nv.get("amount") == payload.amount
-        and nv.get("method") == payload.method.value
-        and (nv.get("note") or None) == (payload.note or None)
-        and (nv.get("reference_no") or None) == (payload.reference_no or None)
+        existing_donation.campaign_id == payload.campaign_id
+        and existing_donation.household_id == payload.household_id
+        and Decimal(existing_donation.amount) == Decimal(payload.amount)
+        and existing_donation.method == payload.method.value
+        and (existing_donation.note or None) == (payload.note or None)
+        and (existing_donation.reference_no or None) == (payload.reference_no or None)
     )
     if same_payload:
-        existing_donation = _load_donation_with_relations(db, int(matched_log.entity_id))
-        if existing_donation is not None:
-            response.status_code = status.HTTP_200_OK
-            return DonationSchema.model_validate(existing_donation)
+        response.status_code = status.HTTP_200_OK
+        return DonationSchema.model_validate(existing_donation)
 
     raise AppAPIException(
         status_code=status.HTTP_409_CONFLICT,
@@ -592,6 +583,7 @@ def create_donation(
         status=DonationStatus.VALID.value,
         note=payload.note,
         print_count=0,
+        idempotency_key=normalized_idem_key,
         created_at=now,
     )
     db.add(donation)
@@ -621,6 +613,9 @@ def create_donation(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
+        replayed = _resolve_idempotent_donation(db, normalized_idem_key, payload, response)
+        if replayed is not None:
+            return replayed
         raise AppAPIException(
             status_code=status.HTTP_409_CONFLICT,
             code="CONFLICT",

@@ -330,7 +330,7 @@ def test_ipc_03_concurrent_backup_and_restore_pa_b_with_live_traffic(multiworker
     """Executes real pg_dump + PA B pg_restore concurrently with live API traffic across 4 workers."""
     base_url = multiworker_server["base_url"]
     backup_dir = multiworker_server["backup_dir"]
-    admin_headers = _login(base_url, "admin_bqt")
+    admin_headers = _login(base_url, "admin_01")
     acc_headers = _login(base_url, "ketoan_01")
     bqt_headers = _login(base_url, "bqt_01")
 

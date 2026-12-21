@@ -6,7 +6,7 @@ QA Agent (Kiểm định rà soát tàn dư vai trò `ADMIN` / `BQT` trên Front
 ## Người nhận
 Frontend Developer (`BUG_FE_*_01..04`), Backend Developer (`BUG_BE_*_05..06`)
 
-*(Lưu ý: Các vấn đề về dữ liệu thử nghiệm/demo trong `backend/sql/seed_demo_data.sql` không xếp vào lỗi phần mềm; xem phiếu đề nghị cải thiện riêng tại [DATABASE_SEED_AND_SCHEMA_CLEANUP.md](../../tasks/DATABASE_SEED_AND_SCHEMA_CLEANUP.md). Hai ràng buộc `UNIQUE` phía DB vẫn tiếp tục theo dõi tại [BUG_SPRINT_4_ROUND_2.md](BUG_SPRINT_4_ROUND_2.md).)*
+*(Lưu ý: Các đề xuất cải thiện dữ liệu thử nghiệm trong `backend/sql/seed_demo_data.sql` không xếp vào lỗi phần mềm — đã được hoàn tất bởi Database Specialist tại PR #85 `eb33306`, phiếu giao việc tạm đã lưu trữ vào `archived/`. Hai ràng buộc `UNIQUE` phía DB cũng đã được đóng tại [BUG_SPRINT_4_ROUND_2.md](BUG_SPRINT_4_ROUND_2.md).)*
 
 ## Danh sách lỗi
 
@@ -15,7 +15,7 @@ Frontend Developer (`BUG_FE_*_01..04`), Backend Developer (`BUG_BE_*_05..06`)
 #### Khái quát lỗi
 - **Phân loại:** Lệch nhãn điều hướng theo vai trò (`P2`).
 - **Nguồn gốc:** `US-31`, `AC-31.1` ([Sidebar.tsx](../../../frontend/src/components/layout/Sidebar.tsx#L104-L149)).
-- **Trạng thái:** **`Open`**.
+- **Trạng thái:** **`Closed`** (PR #86, commit `051503d` — đã bổ sung `titleByRole`/`nameByRole` cho `BQT` kèm unit test `Sidebar.test.tsx`).
 - **Mô tả:** Thanh điều hướng hiển thị mục `/cashier` với nhãn *"Quầy thu ngân & Công nợ"* và tiêu đề nhóm *"Quản lý Khoản thu & Hóa đơn"* cho cả vai trò `BQT`, trong khi `BQT` không có quyền thu ngân hay xem biên lai (chỉ có tab *Theo dõi Công nợ & Nợ quá hạn*, và `6/7` mục tài chính chỉ xem giám sát). Tại [DashboardPage.tsx](../../../frontend/src/pages/dashboard/DashboardPage.tsx#L195) đã phân biệt nhãn *"Theo dõi công nợ"* cho `BQT`, nhưng `Sidebar.tsx` chưa đồng bộ.
 
 #### Cách tái hiện
@@ -31,7 +31,7 @@ Frontend Developer (`BUG_FE_*_01..04`), Backend Developer (`BUG_BE_*_05..06`)
 #### Khái quát lỗi
 - **Phân loại:** Trải nghiệm phân biệt vai trò trên giao diện (`P2`).
 - **Nguồn gốc:** `US-30`, `US-31` ([UsersManagementPage.tsx](../../../frontend/src/pages/admin/UsersManagementPage.tsx#L386-L389)).
-- **Trạng thái:** **`Open`**.
+- **Trạng thái:** **`Closed`** (PR #86, commit `051503d` — đã ánh xạ màu badge riêng theo `u.role.code` kèm unit test `UsersManagementPage.test.tsx`).
 - **Mô tả:** Bảng danh sách tài khoản hệ thống dùng chung một màu `Badge variant="info"` cho cả `5` vai trò (`ADMIN`, `BQT`, `ACCOUNTANT`, `TREASURER`, `RESIDENT`), khiến `ADMIN` khó phân biệt trực quan giữa tài khoản quản trị kỹ thuật, nhân sự nghiệp vụ và cư dân.
 
 #### Cách tái hiện
@@ -45,8 +45,8 @@ Frontend Developer (`BUG_FE_*_01..04`), Backend Developer (`BUG_BE_*_05..06`)
 
 #### Khái quát lỗi
 - **Phân loại:** Tàn dư cấu trúc thư mục & route vai trò cũ (`P2`).
-- **Nguồn gốc:** `US-34` ([ChangeRequestsReviewPage.tsx](../../../frontend/src/pages/admin/ChangeRequestsReviewPage.tsx), [App.tsx](../../../frontend/src/App.tsx#L23), [App.tsx](../../../frontend/src/App.tsx#L206-L215)).
-- **Trạng thái:** **`Open`**.
+- **Nguồn gốc:** `US-34` ([ChangeRequestsReviewPage.tsx](../../../frontend/src/pages/residents/ChangeRequestsReviewPage.tsx), [App.tsx](../../../frontend/src/App.tsx#L23), [App.tsx](../../../frontend/src/App.tsx#L206-L215)).
+- **Trạng thái:** **`Closed`** (PR #86, commit `051503d` — đã chuyển sang `frontend/src/pages/residents/ChangeRequestsReviewPage.tsx` và gỡ route legacy `/admin/change-requests`).
 - **Mô tả:** Màn hình duyệt đề nghị chỉnh sửa hồ sơ cư dân chỉ thuộc thẩm quyền `BQT` (`ADMIN` bị chặn `403`), nhưng tệp nguồn vẫn nằm trong thư mục `frontend/src/pages/admin/` và `App.tsx:215` còn giữ route legacy `/admin/change-requests`.
 
 #### Cách tái hiện
@@ -61,7 +61,7 @@ Frontend Developer (`BUG_FE_*_01..04`), Backend Developer (`BUG_BE_*_05..06`)
 #### Khái quát lỗi
 - **Phân loại:** Tàn dư nhãn vai trò cũ `BQL` (`P2`).
 - **Nguồn gốc:** `US-16`, `US-47` ([BillingPage.tsx](../../../frontend/src/pages/billing/BillingPage.tsx#L1131), [FeeExemptionsPage.tsx](../../../frontend/src/pages/billing/FeeExemptionsPage.tsx#L694)).
-- **Trạng thái:** **`Open`**.
+- **Trạng thái:** **`Closed`** (PR #86, commit `051503d` — đã chuẩn hóa thành `"Ban Quản Trị Chung Cư BlueMoon"` và `"Ví dụ: QĐ-01/2026-BQT"`).
 - **Mô tả:** Mẫu giấy báo phí in trên trình duyệt vẫn ghi `"Ban Quản Lý Chung Cư BlueMoon"` và ô nhập số quyết định miễn giảm dùng placeholder `"Ví dụ: QĐ-01/2026-BQL"` thay vì thống nhất `"Ban Quản Trị Chung Cư BlueMoon"` / `BQT`.
 
 #### Cách tái hiện
