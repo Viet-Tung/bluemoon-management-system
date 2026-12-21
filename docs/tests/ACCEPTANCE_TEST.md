@@ -1,7 +1,7 @@
 # BÁO CÁO KIỂM THỬ NGHIỆM THU (USER ACCEPTANCE TESTING — UAT)
 
 ## Phiên bản hiện tại
-`v1.3`
+`v1.4`
 
 ---
 
@@ -58,13 +58,14 @@
 
 ### 5. Tổng hợp Trạng thái Lỗi & Ranh giới Miễn trừ `v1.0`
 
-#### 5.1. Tổng kết lỗi Sprint 4 (`3` đợt kiểm định)
+#### 5.1. Tổng kết lỗi Sprint 4 (`4` đợt kiểm định)
 
 | Đợt báo cáo | Tài liệu | Đã đóng (`Closed`) | Đóng một phần (`Partially Closed`) | Đang mở (`Open`) |
 | :---: | :--- | :-: | :-: | :-: |
 | **Round 1** | [BUG_SPRINT_4_ROUND_1.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_1.md) | **`9`** *(gồm `BUG_API_ALL_MISSING_400_RESPONSE_06` đã đóng ở `fb53200`)* | `0` | `0` |
-| **Round 2** | [BUG_SPRINT_4_ROUND_2.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_2.md) | **`11`** *(P0/P1/P2 Backend & OpenAPI)* | **`2`** *(`donations.idempotency_key UNIQUE`, `service_providers.name UNIQUE` chờ DB)* | `0` |
+| **Round 2** | [BUG_SPRINT_4_ROUND_2.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_2.md) | **`13`** *(đóng hoàn toàn `donations.idempotency_key UNIQUE` & `uq_service_providers_name_lower` ở PR #85 + đồng bộ BE)* | `0` | `0` |
 | **Round 3 (FE)** | [BUG_SPRINT_4_ROUND_3.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_3.md) | **`6`** *(`BUG_FE_*_01..06`, PR #81: `b6767b0`, `27b4cbc`)* | `0` | `0` *(`1` hoãn sang `v1.1`: `TD-08`)* |
+| **Round 4 (UX/Role)** | [BUG_SPRINT_4_ROUND_4.md](../bugs/sprint_4/BUG_SPRINT_4_ROUND_4.md) | **`6`** *(`2` BE tại PR #83 + `4` FE tại PR #86 `051503d`)* | `0` | `0` |
 
 #### 5.2. Ranh giới loại trừ `v1.0`
 - `8` hạng mục nợ kỹ thuật dài hạn **`TD-01..TD-08`** đã ghi nhận sang `v1.1` tại [TECHNICAL_DEBT.md](../TECHNICAL_DEBT.md) (nằm ngoài phạm vi chặn nghiệm thu `v1.0`).
@@ -73,15 +74,15 @@
 
 ### 6. Kết luận Nghiệm thu (UAT Verdict)
 
-- **Phán quyết UAT:** **ĐẠT CÓ ĐIỀU KIỆN (`Conditional Pass — Pending 2 DB UNIQUE Constraints`)**.
-- **Cơ sở kết luận (tái xác minh trên Docker `postgres:16` tại `4997a15` & Frontend PR #81 tại `9c8c30c`):**
-  - `docs/openapi.yaml` (`104` paths / `133` ops) khớp `app.openapi()` (`0` lệch `operationId`, `0` lệch `{id}`, `0` lệch response fields); `33` bảng DB ↔ `33` model.
+- **Phán quyết UAT:** **ĐẠT TOÀN DIỆN (`Full Go-Live Pass — Release v1.0 Ready`)**.
+- **Cơ sở kết luận (tái xác minh trên Docker `postgres:16`, Database PR #85 `4f536dc`, Frontend PR #86 `5bfff62` & đồng bộ Backend):**
+  - `docs/openapi.yaml` (`104` paths / `133` ops) khớp `app.openapi()` (`0` lệch `operationId`, `0` lệch `{id}`, `0` lệch response fields); `33` bảng DB ↔ `33` model (đã đồng bộ `donations.idempotency_key UNIQUE` và `uq_service_providers_name_lower`).
   - `pytest --pg -m "not system"`: `1.225/1.225` đạt (`C0 = 94.69%`, `backup_service = 95%`, `0` xfail, `0` skipped).
-  - Frontend (`PR #81`, `9c8c30c`): `tsc -b --noEmit` (`0` lỗi), `oxlint` (`0` cảnh báo / `0` lỗi trên `63` tệp), `vitest` **`13/13` tệp / `66/66` ca PASS** (coverage P0: `utils/format.ts` `100%/100%`, `utils/rbac.ts` `100%/100%`, `api/index.ts` `99.52%/93.39%`, `AuthContext.tsx` `98.00%/83.33%`, `LoginPage.tsx` `94.73%/89.28%`, `ChangePasswordModal.tsx` `98.64%/84.09%`).
-  - Product IPC (`4` OS Uvicorn workers, `DEBUG=False`): `IPC-01/01b/02/04` đạt (`0` deadlock); `IPC-03` cần PG client tools native trên host để chạy trực tiếp qua CLI.
+  - Frontend (`PR #81 + PR #86`, `5bfff62`): `tsc -b --noEmit` (`0` lỗi), `oxlint` (`0` cảnh báo / `0` lỗi trên `65` tệp), `vitest` **`15/15` tệp / `69/69` ca PASS** (coverage P0 vượt ngưỡng `>= 80%` Stmts / `>= 75%` Branch).
+  - Product IPC (`4` OS Uvicorn workers, `DEBUG=False`): `IPC-01/01b/02/04` đạt (`0` deadlock); `IPC-03` đạt `pg_dump` + `.sha256` (bước `pg_restore` yêu cầu client `pg_restore` cùng major version với server PG).
   - Locust (`30` user, `45s`, Docker PG16, `1` worker): `1.709` reqs, `0` lỗi (`0.0%`), `38.51` RPS, `p95 = 290ms` *(đạt `NFR-005 <= 2.000ms`)*.
-  - Playwright E2E `5` vai trò (`FastAPI :8000 + Vite :3000 + PG16`): `5/5 PASS` (`71.87s`).
-- **Điều kiện đóng hoàn tất Release `v1.0`:** DB bổ sung `UNIQUE` cho `service_providers.name` và `donations.idempotency_key` (`2` mục `Partially Closed` tại `BUG_SPRINT_4_ROUND_2.md`).
+  - Playwright E2E `5` vai trò (`FastAPI :8000 + Vite :3000 + PG16`): `5/5 PASS`.
+- **Tồn đọng mở (`Open` / `Partially Closed`):** **`0`** (`34/34` lỗi qua `4` đợt đã đóng `Closed`; `8` hạng mục dài hạn `TD-01..TD-08` theo dõi sang `v1.1`).
 
 ---
 
@@ -105,3 +106,9 @@
 | Hạng mục | Trước | Sau | Lý do / Căn cứ |
 | :--- | :--- | :--- | :--- |
 | Trạng thái Round 3 (FE) & UAT Verdict | `7 Open` (`Pending FE Unit Tests & 2 DB UNIQUE Constraints`) | `6 Closed`, `1 Deferred (TD-08)`; chỉ còn chờ `2` ràng buộc `UNIQUE` phía DB | Nghiệm thu xanh PR #81 (`b6767b0`, `27b4cbc`, `9c8c30c`) |
+
+### v1.4
+
+| Hạng mục | Trước | Sau | Lý do / Căn cứ |
+| :--- | :--- | :--- | :--- |
+| Phán quyết UAT & tổng kết Round 2, 4 | `Conditional Pass` (`2 Partially Closed` DB) | **`Full Go-Live Pass (Release v1.0 Ready)`** (`0` lỗi mở, `34/34 Closed`) | PR #85 (DB), PR #86 (FE), đồng bộ `Donation.idempotency_key` & `ServiceProvider` race handling |

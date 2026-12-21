@@ -1128,7 +1128,7 @@ export const BillingPage: React.FC = () => {
             <div className="flex items-start justify-between border-b border-slate-200 pb-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
-                  Ban Quản Lý Chung Cư BlueMoon
+                  Ban Quản Trị Chung Cư BlueMoon
                 </p>
                 <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
                   GIẤY BÁO NỘP PHÍ DỊCH VỤ

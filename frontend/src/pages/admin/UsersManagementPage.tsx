@@ -13,15 +13,23 @@ import {
   Pencil,
 } from 'lucide-react';
 import { ApiClient } from '../../api';
-import { User, Role } from '../../types';
+import { User, Role, RoleCode } from '../../types';
 import { useAuth } from '../../context/useAuth';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { Badge } from '../../components/common/Badge';
+import { Badge, BadgeVariant } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { useToast } from '../../context/useToast';
 
 const PAGE_SIZE = 20;
+
+const ROLE_BADGE_VARIANT: Record<RoleCode, BadgeVariant> = {
+  ADMIN: 'purple',
+  BQT: 'info',
+  ACCOUNTANT: 'success',
+  TREASURER: 'warning',
+  RESIDENT: 'neutral',
+};
 
 export const UsersManagementPage: React.FC = () => {
   const { user: currentUser } = useAuth();
@@ -383,7 +391,7 @@ export const UsersManagementPage: React.FC = () => {
                         {u.phone && <p className="text-[11px] text-slate-400 font-mono">{u.phone}</p>}
                       </td>
                       <td className="py-3.5 px-4">
-                        <Badge variant="info" size="sm">
+                        <Badge variant={ROLE_BADGE_VARIANT[u.role.code] || 'neutral'} size="sm">
                           {u.role.name}
                         </Badge>
                       </td>

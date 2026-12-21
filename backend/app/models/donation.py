@@ -143,6 +143,11 @@ class Donation(Base):
         server_default="0",
         nullable=False,
     )
+    idempotency_key: Mapped[Optional[str]] = mapped_column(
+        String(100),
+        unique=True,
+        nullable=True,
+    )
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

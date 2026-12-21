@@ -247,7 +247,7 @@ def create_service_provider(
 ) -> ServiceProviderSchema:
     normalized_name = req.name.strip()
     existing = db.scalar(
-        select(ServiceProvider).where(func.lower(ServiceProvider.name) == normalized_name.lower())
+        select(ServiceProvider).where(func.lower(func.trim(ServiceProvider.name)) == normalized_name.lower())
     )
     if existing is not None:
         raise AppAPIException(
@@ -264,26 +264,34 @@ def create_service_provider(
         is_active=True,
     )
     db.add(provider)
-    db.flush()
-
-    _write_audit_log(
-        db=db,
-        request=request,
-        user_id=current_user.id,
-        action="CREATE_SERVICE_PROVIDER",
-        entity_type="SERVICE_PROVIDER",
-        entity_id=provider.id,
-        old_value=None,
-        new_value={
-            "id": provider.id,
-            "name": provider.name,
-            "service_type": provider.service_type,
-            "contact": provider.contact,
-            "is_active": provider.is_active,
-        },
-        reason=f"Thêm nhà cung cấp dịch vụ '{provider.name}' ({provider.service_type}).",
-    )
-    db.commit()
+    try:
+        db.flush()
+        _write_audit_log(
+            db=db,
+            request=request,
+            user_id=current_user.id,
+            action="CREATE_SERVICE_PROVIDER",
+            entity_type="SERVICE_PROVIDER",
+            entity_id=provider.id,
+            old_value=None,
+            new_value={
+                "id": provider.id,
+                "name": provider.name,
+                "service_type": provider.service_type,
+                "contact": provider.contact,
+                "is_active": provider.is_active,
+            },
+            reason=f"Thêm nhà cung cấp dịch vụ '{provider.name}' ({provider.service_type}).",
+        )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppAPIException(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DUPLICATE_PROVIDER",
+            message=f"Nhà cung cấp '{normalized_name}' đã tồn tại trong hệ thống.",
+            details=[{"field": "name", "message": f"Tên nhà cung cấp '{normalized_name}' đã được sử dụng."}],
+        ) from exc
     db.refresh(provider)
     return ServiceProviderSchema.model_validate(provider)
 
