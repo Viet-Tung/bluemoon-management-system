@@ -28,7 +28,7 @@ Backend Developer, Database & OpenAPI Contract Specialist
 #### Khái quát lỗi
 - **Phân loại:** Vi phạm hợp đồng Idempotency & toàn vẹn DB (`P0`).
 - **Nguồn gốc:** `US-41` (`POST /api/v1/donations`).
-- **Trạng thái:** **`Partially Closed`** — đã bắt buộc header `Idempotency-Key` ở tầng app (commit `74b984a`); **còn mở phần DB:** chuyển từ quét `AuditLog.new_value` sang cột `donations.idempotency_key UNIQUE` tại `database/01_schema.sql`.
+- **Trạng thái:** **`Closed`** — đã bắt buộc header `Idempotency-Key` ở tầng app (commit `74b984a`), bổ sung cột `donations.idempotency_key text UNIQUE` & migration `003_unique_donation_provider.sql` (PR #85, commit `e8429ac`), và đồng bộ `Donation.idempotency_key` + tra cứu trực tiếp cột `UNIQUE` kèm bắt `IntegrityError` tại [donation.py](../../../backend/app/models/donation.py) & [donations.py](../../../backend/app/routers/donations.py).
 - **Mô tả:** [donations.py](../../../backend/app/routers/donations.py) khai báo `Idempotency-Key` là `Optional` (`default=None`), trái với [openapi.yaml](../../openapi.yaml) (`required: true`), và kiểm tra trùng bằng quét bảng `audit_logs` thay vì ràng buộc `UNIQUE` DB.
 
 #### Cách tái hiện
@@ -88,7 +88,7 @@ Backend Developer, Database & OpenAPI Contract Specialist
 #### Khái quát lỗi
 - **Phân loại:** Thiếu kiểm tra ràng buộc trùng lặp (`P1`).
 - **Nguồn gốc:** `US-39` (`POST /api/v1/service-providers`).
-- **Trạng thái:** **`Partially Closed`** — đã thêm check trùng không phân biệt hoa thường trả `409 DUPLICATE_PROVIDER` tại [service_providers.py](../../../backend/app/routers/service_providers.py) (commit `74b984a`); **còn mở phần DB:** bổ sung `UNIQUE(name)` tại `database/01_schema.sql` chống race đa worker.
+- **Trạng thái:** **`Closed`** — đã thêm check trùng không phân biệt hoa thường trả `409 DUPLICATE_PROVIDER` tại [service_providers.py](../../../backend/app/routers/service_providers.py) (commit `74b984a`), bổ sung unique index `uq_service_providers_name_lower` trên `lower(btrim(name))` & migration `003_unique_donation_provider.sql` (PR #85, commit `e8429ac`), và bắt `IntegrityError` chống race đa worker tại `create_service_provider`.
 
 #### Cách tái hiện
 1. Gọi `POST /api/v1/service-providers` hai lần với cùng `name` (khác hoa/thường hoặc khoảng trắng).

@@ -166,7 +166,7 @@ class AdminStaffUser(_BaseAuthenticatedUser):
     """Simulates technical administrators auditing logs, users, backups, and health."""
 
     weight = 1
-    username = "admin_bqt"
+    username = "admin_01"
 
     @task(2)
     def list_users(self) -> None:

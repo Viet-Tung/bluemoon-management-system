@@ -154,14 +154,14 @@ def test_e2e_01_login_validation_and_admin_role_screens(fullstack_servers, page)
 
     # Invalid password displays friendly error banner without crashing
     page.goto(f"{base_url}/login", wait_until="networkidle")
-    page.locator('input[autocomplete="username"]').fill("admin_bqt")
+    page.locator('input[autocomplete="username"]').fill("admin_01")
     page.locator('input[autocomplete="current-password"]').fill("WrongPass@999")
     page.locator('button[type="submit"]').click()
     page.wait_for_timeout(800)
     assert "/login" in page.url
 
     # Valid ADMIN login lands on /admin/users
-    _login_ui(page, base_url, "admin_bqt", "/admin/users")
+    _login_ui(page, base_url, "admin_01", "/admin/users")
     _maybe_screenshot(page, "01_admin_users")
 
     for allowed_path in ("/admin/users", "/admin/audit-logs", "/admin/backups"):
