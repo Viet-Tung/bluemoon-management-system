@@ -1,0 +1,86 @@
+@startuml BlueMoon_UseCase_Overview
+left to right direction
+skinparam shadowing false
+skinparam actorStyle stick
+skinparam defaultFontName "Segoe UI"
+skinparam usecase {
+  BackgroundColor #F8FAFC
+  BorderColor #2B6CB0
+}
+
+title Biểu đồ Use Case Tổng quan — Hệ thống Quản lý & Thu phí Chung cư BlueMoon
+
+actor "<i>Người dùng</i>" as User
+actor "Admin" as Admin
+actor "BQT" as BQT
+actor "Kế toán" as Accountant
+actor "Thủ quỹ" as Treasurer
+actor "Cư dân" as Resident
+
+Admin --|> User
+BQT --|> User
+Accountant --|> User
+Treasurer --|> User
+Resident --|> User
+
+rectangle "Hệ thống Quản lý & Thu phí Chung cư BlueMoon" {
+  usecase "Đăng nhập, đăng xuất\n& đổi mật khẩu" as AUTH
+
+  usecase "Quản lý tài khoản\n& phân quyền" as ACC_RBAC
+  usecase "Xem nhật ký thao tác,\nsao lưu & phục hồi CSDL" as AUDIT_BK
+
+  usecase "Quản lý căn hộ, hộ khẩu\n& nhân khẩu" as APT_HH
+  usecase "Quản lý biến động cư trú,\ndân số & BC Công an" as RESIDENCY
+  usecase "Quản lý phương tiện\ngửi xe" as VEHICLE
+
+  usecase "Theo dõi công nợ, báo cáo\n& trang chủ điều hành" as REPORT
+  usecase "Quản lý danh mục phí,\nbiểu giá & miễn giảm" as FEE_CFG
+
+  usecase "Quản lý kỳ thu, tính phí\n& in giấy báo" as BILLING
+  usecase "Quản lý chỉ số tiện ích\n& đối soát NCC" as UTILITY
+  usecase "Quản lý đợt vận động\n& quyết toán quỹ" as FUND_MGMT
+  usecase "Hủy giao dịch thu nhầm\n& phiếu đóng góp sai" as CANCEL
+
+  usecase "Gửi & duyệt đề nghị\nchỉnh sửa hồ sơ" as PORTAL_REQ
+  usecase "Xem hồ sơ hộ\n& phương tiện" as PORTAL_PROFILE
+  usecase "Xem công nợ, tiện ích,\nquỹ & tải biên lai" as PORTAL_FIN
+
+  usecase "Ghi nhận thu phí\n& thu hộ tiện ích" as COLLECT
+  usecase "Xuất & in biên lai /\nphiếu xác nhận" as RECEIPT
+  usecase "Ghi nhận đóng góp\nquỹ tự nguyện" as DONATION
+
+  COLLECT ..> RECEIPT : <<include>>
+  DONATION ..> RECEIPT : <<include>>
+}
+
+User -- AUTH
+
+Admin -- ACC_RBAC
+Admin -- AUDIT_BK
+
+BQT -- APT_HH
+BQT -- RESIDENCY
+BQT -- VEHICLE
+BQT -- REPORT
+BQT -- FEE_CFG
+BQT -- PORTAL_REQ
+
+Accountant -- REPORT
+Accountant -- FEE_CFG
+Accountant -- BILLING
+Accountant -- UTILITY
+Accountant -- FUND_MGMT
+Accountant -- CANCEL
+Accountant -- COLLECT
+Accountant -- RECEIPT
+Accountant -- DONATION
+
+Treasurer -- COLLECT
+Treasurer -- RECEIPT
+Treasurer -- DONATION
+
+Resident -- PORTAL_REQ
+Resident -- PORTAL_PROFILE
+Resident -- PORTAL_FIN
+
+@enduml

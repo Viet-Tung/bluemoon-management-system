@@ -1,0 +1,87 @@
+@startuml BlueMoon_Deployment_Overview
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam node {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+}
+skinparam artifact {
+  BackgroundColor #FFFFFF
+  BorderColor #334155
+}
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #2B6CB0
+}
+
+title Biểu đồ Triển khai Tổng thể — Hệ thống Quản lý & Thu phí Chung cư BlueMoon
+
+node "Thiết bị Người dùng" as ClientDevice <<device>> {
+  node "Trình duyệt Web" as Browser <<executionEnvironment>> {
+    artifact "BlueMoon Web SPA" as WebSPA {
+      component "Giao diện & Định tuyến RBAC" as UIRouter
+      component "HTTP API Client" as ApiClient
+      component "Phiên đăng nhập & Tải tệp" as LocalState
+    }
+  }
+}
+
+node "Máy chủ Web Frontend" as FrontendHost <<device>> {
+  node "Nginx (:443) / Vite 8 (:3000)" as ViteServer <<executionEnvironment>> {
+    component "Reverse Proxy (/api)" as ApiProxy
+    artifact "Gói tĩnh (frontend/dist)" as DistBundle
+  }
+}
+
+node "Máy chủ Ứng dụng Backend" as BackendHost <<device>> {
+  node "Python 3.13+ / Uvicorn (:8000)" as UvicornEnv <<executionEnvironment>> {
+    artifact "BlueMoon FastAPI App" as FastAPIApp {
+      component "Auth & RBAC Middleware" as AuthMW
+      component "REST API Routers" as Routers
+      component "Nghiệp vụ Cư dân & Căn hộ" as ResidentSvc
+      component "Nghiệp vụ Tài chính & Quỹ" as FinanceSvc
+      component "Xuất PDF & Excel" as DocEngine
+      component "ORM & Dịch vụ Sao lưu" as DataLayer
+    }
+  }
+
+  artifact "Kho Tệp Minh chứng\n(uploads/evidence)" as EvidenceDir
+
+  node "PostgreSQL CLI & Cron" as PgCliEnv <<executionEnvironment>> {
+    artifact "pg_dump · pg_restore · createdb · psql" as PgCliTools
+    artifact "backup_restore.sh" as BackupScript
+  }
+}
+
+node "Máy chủ Cơ sở Dữ liệu" as DBHost <<device>> {
+  node "Docker Engine" as DockerEnv <<executionEnvironment>> {
+    node "PostgreSQL 16 (:5432)" as PgContainer <<executionEnvironment>> {
+      artifact "CSDL bluemoon_db" as MainDB
+      artifact "pg_trgm & btree_gist" as PgExt
+      artifact "CSDL phục hồi độc lập" as RestoredDB
+    }
+  }
+
+  artifact "Volume postgres-data" as PgVolume
+  artifact "DDL 01_schema.sql" as InitSql
+}
+
+node "Kho Lưu trữ Sao lưu" as BackupStorage <<device>> {
+  artifact "Bản sao lưu (*.dump)" as DumpFiles
+  artifact "Mã kiểm định (*.sha256)" as ShaFiles
+}
+
+Browser -- ViteServer : <<HTTPS :443 / HTTP :3000>>
+ViteServer -- UvicornEnv : <<HTTP / REST>> (:8000)
+UvicornEnv -- PgContainer : <<TCP / PostgreSQL>> (:5432)
+PgCliEnv -- PgContainer : <<TCP / PostgreSQL>> (:5432)
+
+UvicornEnv ..> EvidenceDir : <<File I/O>>
+UvicornEnv ..> PgCliEnv : <<IPC / Subprocess>>
+PgCliEnv ..> BackupStorage : <<File I/O>>
+
+PgContainer ..> PgVolume : <<mount :rw>>
+PgContainer ..> InitSql : <<init :ro>>
+
+@enduml

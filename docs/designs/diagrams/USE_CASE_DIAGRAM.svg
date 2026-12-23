@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1820" height="1184" viewBox="0 0 1820 1184">
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif; }
+    </style>
+    <filter id="shadow" x="-6%" y="-12%" width="112%" height="128%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <!-- Hollow white triangle for UML 2.5 Generalization -->
+    <marker id="gen-arrow" viewBox="0 0 14 14" refX="13" refY="7" markerWidth="11" markerHeight="11" orient="auto">
+      <path d="M 1 1 L 13 7 L 1 13 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.7"/>
+    </marker>
+    <!-- Open arrowhead for UML 2.5 «include» -->
+    <marker id="inc-arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1 L 10 6 L 1 11" fill="none" stroke="#1D4ED8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Pure White Background -->
+  <rect x="0" y="0" width="1820" height="1184" fill="#FFFFFF"/>
+
+  <!-- Diagram Header -->
+  <text x="910.0" y="30" text-anchor="middle" font-size="20" font-weight="800" fill="#0F172A">Biểu đồ Use Case Tổng quan — Hệ thống Quản lý &amp; Thu phí Chung cư BlueMoon</text>
+
+  <!-- System Boundary Box (clean light textbook header for high line contrast) -->
+  <rect x="278" y="188" width="1264" height="964" rx="14" ry="14" fill="#FFFFFF" stroke="#334155" stroke-width="2.2"/>
+  <path d="M 292 188 L 1528 188 Q 1542 188 1542 202 L 1542 224 L 278 224 L 278 202 Q 278 188 292 188 Z" fill="#F1F5F9"/>
+  <line x1="278" y1="224" x2="1542" y2="224" stroke="#CBD5E1" stroke-width="1.4"/>
+  <rect x="278" y="188" width="1264" height="964" rx="14" ry="14" fill="none" stroke="#334155" stroke-width="2.2"/>
+  <text x="300" y="211.5" text-anchor="start" font-size="14.5" font-weight="700" fill="#0F172A">Hệ thống Quản lý &amp; Thu phí Chung cư BlueMoon</text>
+
+  <!-- Connections -->
+  <g class="connections">
+    <path data-edge="GEN_LEFT_SPINE" d="M 97.5 893.0 L 56.0 893.0 Q 42.0 893.0, 42.0 879.0 L 42.0 98.0 Q 42.0 84.0, 56.0 84.0 L 856.0 84.0" fill="none" stroke="#64748B" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#gen-arrow)"/>
+<path data-edge="GEN_BQT_BRANCH" d="M 97.5 493.0 L 42.0 493.0" fill="none" stroke="#64748B" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="GEN_RIGHT_SPINE" d="M 1722.5 954.0 L 1764.0 954.0 Q 1778.0 954.0, 1778.0 940.0 L 1778.0 98.0 Q 1778.0 84.0, 1764.0 84.0 L 964.0 84.0" fill="none" stroke="#64748B" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#gen-arrow)"/>
+<path data-edge="GEN_ADMIN_BRANCH" d="M 1722.5 384.0 L 1778.0 384.0" fill="none" stroke="#64748B" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="GEN_RES_BRANCH" d="M 1722.5 634.0 L 1778.0 634.0" fill="none" stroke="#64748B" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 910.0 152.0 L 910.0 237.0" fill="none" stroke="#FFFFFF" stroke-width="6.1" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>
+<path data-edge="User--AUTH" d="M 910.0 152.0 L 910.0 237.0" fill="none" stroke="#334155" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="BQT--APT_HH" d="M 172.5 471.9 L 367.9 352.3" fill="none" stroke="#0369A1" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="BQT--RESIDENCY" d="M 176.9 481.6 L 366.5 426.2" fill="none" stroke="#0369A1" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="BQT--VEHICLE" d="M 178.5 494.2 L 366.0 500.0" fill="none" stroke="#0369A1" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="BQT--PORTAL_REQ" d="M 176.8 504.6 L 326.7 549.4 Q 342.0 554.0, 358.0 554.0 L 1062.0 554.0" fill="none" stroke="#0369A1" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="BQT--FEE_CFG" d="M 175.4 508.5 L 319.2 567.9 Q 334.0 574.0, 350.0 574.0 L 788.0 574.0 Q 804.0 574.0, 804.0 590.0 L 804.0 694.0 Q 804.0 710.0, 788.0 710.0 L 758.0 710.0" fill="none" stroke="#0369A1" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="BQT--REPORT" d="M 173.6 512.4 L 375.6 622.4" fill="none" stroke="#0369A1" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--REPORT" d="M 166.2 864.0 L 380.3 643.6" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--FEE_CFG" d="M 169.9 868.0 L 367.1 713.2" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--COLLECT" d="M 172.5 871.7 L 336.4 770.4 Q 350.0 762.0, 366.0 762.0 L 966.0 762.0 Q 982.0 762.0, 982.0 778.0 L 982.0 816.0 Q 982.0 832.0, 998.0 832.0 L 1062.0 832.0" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--RECEIPT" d="M 173.3 873.1 L 328.1 785.9 Q 342.0 778.0, 358.0 778.0 L 934.0 778.0 Q 950.0 778.0, 950.0 794.0 L 950.0 940.0 Q 950.0 956.0, 966.0 956.0 L 1062.0 956.0" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--DONATION" d="M 174.2 874.7 L 319.7 801.2 Q 334.0 794.0, 350.0 794.0 L 902.0 794.0 Q 918.0 794.0, 918.0 810.0 L 918.0 1064.0 Q 918.0 1080.0, 934.0 1080.0 L 1062.0 1080.0" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--BILLING" d="M 177.7 884.8 L 366.0 846.0" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--UTILITY" d="M 178.1 898.5 L 366.0 924.0" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--FUND_MGMT" d="M 174.7 910.2 L 366.5 999.8" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Accountant--CANCEL" d="M 169.7 918.2 L 367.9 1075.7" fill="none" stroke="#047857" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Admin--ACC_RBAC" d="M 1641.9 378.3 L 1452.9 351.2" fill="none" stroke="#4338CA" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Admin--AUDIT_BK" d="M 1642.0 390.4 L 1452.9 420.8" fill="none" stroke="#4338CA" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Resident--PORTAL_REQ" d="M 1643.5 621.3 L 1452.1 558.3" fill="none" stroke="#6D28D9" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Resident--PORTAL_PROFILE" d="M 1641.5 634.4 L 1454.0 636.0" fill="none" stroke="#6D28D9" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Resident--PORTAL_FIN" d="M 1643.6 647.0 L 1452.1 711.7" fill="none" stroke="#6D28D9" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Treasurer--COLLECT" d="M 1645.8 935.7 L 1451.0 837.4" fill="none" stroke="#B45309" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Treasurer--RECEIPT" d="M 1641.5 954.4 L 1454.0 956.0" fill="none" stroke="#B45309" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="Treasurer--DONATION" d="M 1646.1 972.7 L 1451.0 1074.6" fill="none" stroke="#B45309" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-edge="COLLECT..&gt;RECEIPT" d="M 1258.0 863.0 L 1258.0 923.0" fill="none" stroke="#1D4ED8" stroke-width="2.0" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#inc-arrow)"/>
+<path data-edge="DONATION..&gt;RECEIPT" d="M 1258.0 1049.0 L 1258.0 989.0" fill="none" stroke="#1D4ED8" stroke-width="2.0" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#inc-arrow)"/>
+  </g>
+
+  <!-- Use Cases -->
+  <g class="usecases">
+    <g class="usecase" data-id="AUTH" filter="url(#shadow)">
+  <ellipse cx="910" cy="268" rx="204" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="910" y="264" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Đăng nhập, đăng xuất</text>
+  <text x="910" y="283" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; đổi mật khẩu</text>
+</g>
+<g class="usecase" data-id="APT_HH" filter="url(#shadow)">
+  <ellipse cx="562" cy="348" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="344" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý căn hộ, hộ khẩu</text>
+  <text x="562" y="363" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; nhân khẩu</text>
+</g>
+<g class="usecase" data-id="RESIDENCY" filter="url(#shadow)">
+  <ellipse cx="562" cy="424" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="420" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý biến động cư trú,</text>
+  <text x="562" y="439" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">dân số &amp; BC Công an</text>
+</g>
+<g class="usecase" data-id="VEHICLE" filter="url(#shadow)">
+  <ellipse cx="562" cy="500" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="496" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý phương tiện</text>
+  <text x="562" y="515" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">gửi xe</text>
+</g>
+<g class="usecase" data-id="REPORT" filter="url(#shadow)">
+  <ellipse cx="562" cy="632" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="628" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Theo dõi công nợ, báo cáo</text>
+  <text x="562" y="647" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; trang chủ điều hành</text>
+</g>
+<g class="usecase" data-id="FEE_CFG" filter="url(#shadow)">
+  <ellipse cx="562" cy="710" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="706" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý danh mục phí,</text>
+  <text x="562" y="725" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">biểu giá &amp; miễn giảm</text>
+</g>
+<g class="usecase" data-id="BILLING" filter="url(#shadow)">
+  <ellipse cx="562" cy="846" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="842" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý kỳ thu, tính phí</text>
+  <text x="562" y="861" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; in giấy báo</text>
+</g>
+<g class="usecase" data-id="UTILITY" filter="url(#shadow)">
+  <ellipse cx="562" cy="924" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="920" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý chỉ số tiện ích</text>
+  <text x="562" y="939" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; đối soát NCC</text>
+</g>
+<g class="usecase" data-id="FUND_MGMT" filter="url(#shadow)">
+  <ellipse cx="562" cy="1002" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="998" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý đợt vận động</text>
+  <text x="562" y="1017" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; quyết toán quỹ</text>
+</g>
+<g class="usecase" data-id="CANCEL" filter="url(#shadow)">
+  <ellipse cx="562" cy="1080" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="562" y="1076" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Hủy giao dịch thu nhầm</text>
+  <text x="562" y="1095" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; phiếu đóng góp sai</text>
+</g>
+<g class="usecase" data-id="ACC_RBAC" filter="url(#shadow)">
+  <ellipse cx="1258" cy="348" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="344" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Quản lý tài khoản</text>
+  <text x="1258" y="363" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; phân quyền</text>
+</g>
+<g class="usecase" data-id="AUDIT_BK" filter="url(#shadow)">
+  <ellipse cx="1258" cy="424" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="420" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Xem nhật ký thao tác,</text>
+  <text x="1258" y="439" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">sao lưu &amp; phục hồi CSDL</text>
+</g>
+<g class="usecase" data-id="PORTAL_REQ" filter="url(#shadow)">
+  <ellipse cx="1258" cy="554" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="550" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Gửi &amp; duyệt đề nghị</text>
+  <text x="1258" y="569" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">chỉnh sửa hồ sơ</text>
+</g>
+<g class="usecase" data-id="PORTAL_PROFILE" filter="url(#shadow)">
+  <ellipse cx="1258" cy="636" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="632" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Xem hồ sơ hộ</text>
+  <text x="1258" y="651" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; phương tiện</text>
+</g>
+<g class="usecase" data-id="PORTAL_FIN" filter="url(#shadow)">
+  <ellipse cx="1258" cy="716" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="712" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Xem công nợ, tiện ích,</text>
+  <text x="1258" y="731" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">quỹ &amp; tải biên lai</text>
+</g>
+<g class="usecase" data-id="COLLECT" filter="url(#shadow)">
+  <ellipse cx="1258" cy="832" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="828" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Ghi nhận thu phí</text>
+  <text x="1258" y="847" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">&amp; thu hộ tiện ích</text>
+</g>
+<g class="usecase" data-id="RECEIPT" filter="url(#shadow)">
+  <ellipse cx="1258" cy="956" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="952" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Xuất &amp; in biên lai /</text>
+  <text x="1258" y="971" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">phiếu xác nhận</text>
+</g>
+<g class="usecase" data-id="DONATION" filter="url(#shadow)">
+  <ellipse cx="1258" cy="1080" rx="196" ry="31" fill="#F8FAFC" stroke="#2B6CB0" stroke-width="1.9"/>
+  <text x="1258" y="1076" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">Ghi nhận đóng góp</text>
+  <text x="1258" y="1095" text-anchor="middle" font-size="14" font-weight="700" fill="#0F172A">quỹ tự nguyện</text>
+</g>
+  </g>
+
+  <!-- UML Stereotype Labels -->
+  <g class="stereotypes">
+    <g class="stereo-pill"><rect x="1215.7" y="883.5" width="84.6" height="21" rx="5" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.2"/><text x="1258.0" y="898.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1D4ED8">«include»</text></g>
+<g class="stereo-pill"><rect x="1215.7" y="1007.5" width="84.6" height="21" rx="5" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.2"/><text x="1258.0" y="1022.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1D4ED8">«include»</text></g>
+  </g>
+
+  <!-- Actors -->
+  <g class="actors">
+    <g class="actor" data-id="User">
+  <circle cx="910" cy="84" r="40" fill="#334155" fill-opacity="0.06" stroke="#334155" stroke-opacity="0.24" stroke-width="1.25"/>
+  <circle cx="910" cy="60" r="12" fill="#FFFFFF" stroke="#334155" stroke-width="2.4"/>
+  <line x1="910" y1="72.5" x2="910" y2="102" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="890" y1="83" x2="930" y2="83" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="910" y1="102" x2="895" y2="121" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="910" y1="102" x2="925" y2="121" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="910" y="142" text-anchor="middle" font-size="15" font-weight="700" fill="#334155" font-style="italic">Người dùng</text>
+</g>
+<g class="actor" data-id="BQT">
+  <circle cx="138" cy="493" r="40" fill="#0369A1" fill-opacity="0.06" stroke="#0369A1" stroke-opacity="0.24" stroke-width="1.25"/>
+  <circle cx="138" cy="469" r="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="2.4"/>
+  <line x1="138" y1="481.5" x2="138" y2="511" stroke="#0369A1" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="118" y1="492" x2="158" y2="492" stroke="#0369A1" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="138" y1="511" x2="123" y2="530" stroke="#0369A1" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="138" y1="511" x2="153" y2="530" stroke="#0369A1" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="138" y="551" text-anchor="middle" font-size="15" font-weight="700" fill="#0369A1" >BQT</text>
+</g>
+<g class="actor" data-id="Accountant">
+  <circle cx="138" cy="893" r="40" fill="#047857" fill-opacity="0.06" stroke="#047857" stroke-opacity="0.24" stroke-width="1.25"/>
+  <circle cx="138" cy="869" r="12" fill="#FFFFFF" stroke="#047857" stroke-width="2.4"/>
+  <line x1="138" y1="881.5" x2="138" y2="911" stroke="#047857" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="118" y1="892" x2="158" y2="892" stroke="#047857" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="138" y1="911" x2="123" y2="930" stroke="#047857" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="138" y1="911" x2="153" y2="930" stroke="#047857" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="138" y="951" text-anchor="middle" font-size="15" font-weight="700" fill="#047857" >Kế toán</text>
+</g>
+<g class="actor" data-id="Admin">
+  <circle cx="1682" cy="384" r="40" fill="#4338CA" fill-opacity="0.06" stroke="#4338CA" stroke-opacity="0.24" stroke-width="1.25"/>
+  <circle cx="1682" cy="360" r="12" fill="#FFFFFF" stroke="#4338CA" stroke-width="2.4"/>
+  <line x1="1682" y1="372.5" x2="1682" y2="402" stroke="#4338CA" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1662" y1="383" x2="1702" y2="383" stroke="#4338CA" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1682" y1="402" x2="1667" y2="421" stroke="#4338CA" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1682" y1="402" x2="1697" y2="421" stroke="#4338CA" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="1682" y="442" text-anchor="middle" font-size="15" font-weight="700" fill="#4338CA" >Admin</text>
+</g>
+<g class="actor" data-id="Resident">
+  <circle cx="1682" cy="634" r="40" fill="#6D28D9" fill-opacity="0.06" stroke="#6D28D9" stroke-opacity="0.24" stroke-width="1.25"/>
+  <circle cx="1682" cy="610" r="12" fill="#FFFFFF" stroke="#6D28D9" stroke-width="2.4"/>
+  <line x1="1682" y1="622.5" x2="1682" y2="652" stroke="#6D28D9" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1662" y1="633" x2="1702" y2="633" stroke="#6D28D9" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1682" y1="652" x2="1667" y2="671" stroke="#6D28D9" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1682" y1="652" x2="1697" y2="671" stroke="#6D28D9" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="1682" y="692" text-anchor="middle" font-size="15" font-weight="700" fill="#6D28D9" >Cư dân</text>
+</g>
+<g class="actor" data-id="Treasurer">
+  <circle cx="1682" cy="954" r="40" fill="#B45309" fill-opacity="0.06" stroke="#B45309" stroke-opacity="0.24" stroke-width="1.25"/>
+  <circle cx="1682" cy="930" r="12" fill="#FFFFFF" stroke="#B45309" stroke-width="2.4"/>
+  <line x1="1682" y1="942.5" x2="1682" y2="972" stroke="#B45309" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1662" y1="953" x2="1702" y2="953" stroke="#B45309" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1682" y1="972" x2="1667" y2="991" stroke="#B45309" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="1682" y1="972" x2="1697" y2="991" stroke="#B45309" stroke-width="2.4" stroke-linecap="round"/>
+  <text x="1682" y="1012" text-anchor="middle" font-size="15" font-weight="700" fill="#B45309" >Thủ quỹ</text>
+</g>
+  </g>
+</svg>
