@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2090" height="1076" viewBox="0 0 2090 1076">
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif; }
+    </style>
+    <filter id="cube-shadow" x="-4%" y="-4%" width="109%" height="110%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.2" flood-color="#0F172A" flood-opacity="0.07"/>
+    </filter>
+    <filter id="card-shadow" x="-5%" y="-8%" width="110%" height="120%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+    <!-- Standard UML 2.5 open arrowhead for Dependency -->
+    <marker id="arr-dep" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1 L 10 6 L 1 11" fill="none" stroke="#475569" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Pure White Background -->
+  <rect x="0" y="0" width="2090" height="1076" fill="#FFFFFF"/>
+
+  <!-- Diagram Header -->
+  <text x="1045.0" y="34" text-anchor="middle" font-size="20" font-weight="800" fill="#0F172A">Biểu đồ Triển khai Tổng thể — Hệ thống Quản lý &amp; Thu phí Chung cư BlueMoon</text>
+
+  <!-- UML Nodes (<<device>> & <<executionEnvironment>> 3D Cubes) -->
+  <g class="nodes">
+    <g class="uml-node" data-id="ClientDevice" filter="url(#cube-shadow)">
+  <polygon points="30,84 42,72 432,72 420,84" fill="#F1F5F9" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="420,84 432,72 432,548 420,560" fill="#E2E8F0" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="30" y="84" width="390" height="476" fill="#F8FAFC" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <line x1="30" y1="136" x2="420" y2="136" stroke="#334155" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="225.0" y="103" text-anchor="middle" font-size="12.5" font-weight="600" fill="#475569">«device»</text>
+  <text x="225.0" y="125" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Thiết bị Người dùng</text>
+</g>
+<g class="uml-node" data-id="Browser">
+  <polygon points="48,158 57,149 407,149 398,158" fill="#E4EFFA" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="398,158 407,149 407,533 398,542" fill="#D3E4F6" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <rect x="48" y="158" width="350" height="384" fill="#F2F7FC" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <line x1="48" y1="210" x2="398" y2="210" stroke="#2B6CB0" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="223.0" y="177" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E4E8C">«executionEnvironment»</text>
+  <text x="223.0" y="199" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Trình duyệt Web</text>
+</g>
+<g class="uml-node" data-id="FrontendHost" filter="url(#cube-shadow)">
+  <polygon points="30,680 42,668 432,668 420,680" fill="#F1F5F9" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="420,680 432,668 432,1022 420,1034" fill="#E2E8F0" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="30" y="680" width="390" height="354" fill="#F8FAFC" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <line x1="30" y1="732" x2="420" y2="732" stroke="#334155" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="225.0" y="699" text-anchor="middle" font-size="12.5" font-weight="600" fill="#475569">«device»</text>
+  <text x="225.0" y="721" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Máy chủ Web Frontend</text>
+</g>
+<g class="uml-node" data-id="ViteServer">
+  <polygon points="48,754 57,745 407,745 398,754" fill="#E4EFFA" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="398,754 407,745 407,1005 398,1014" fill="#D3E4F6" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <rect x="48" y="754" width="350" height="260" fill="#F2F7FC" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <line x1="48" y1="806" x2="398" y2="806" stroke="#2B6CB0" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="223.0" y="773" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E4E8C">«executionEnvironment»</text>
+  <text x="223.0" y="795" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Nginx (:443) / Vite 8 (:3000)</text>
+</g>
+<g class="uml-node" data-id="BackendHost" filter="url(#cube-shadow)">
+  <polygon points="610,84 622,72 1334,72 1322,84" fill="#F1F5F9" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="1322,84 1334,72 1334,1022 1322,1034" fill="#E2E8F0" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="610" y="84" width="712" height="950" fill="#F8FAFC" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <line x1="610" y1="136" x2="1322" y2="136" stroke="#334155" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="966.0" y="103" text-anchor="middle" font-size="12.5" font-weight="600" fill="#475569">«device»</text>
+  <text x="966.0" y="125" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Máy chủ Ứng dụng Backend</text>
+</g>
+<g class="uml-node" data-id="UvicornEnv">
+  <polygon points="630,158 640,148 1302,148 1292,158" fill="#E4EFFA" stroke="#2B6CB0" stroke-width="1.9" stroke-linejoin="round"/>
+  <polygon points="1292,158 1302,148 1302,680 1292,690" fill="#D3E4F6" stroke="#2B6CB0" stroke-width="1.9" stroke-linejoin="round"/>
+  <rect x="630" y="158" width="662" height="532" fill="#F2F7FC" stroke="#2B6CB0" stroke-width="1.9" stroke-linejoin="round"/>
+  <line x1="630" y1="210" x2="1292" y2="210" stroke="#2B6CB0" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="961.0" y="177" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E4E8C">«executionEnvironment»</text>
+  <text x="961.0" y="199" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Python 3.13+ / Uvicorn (:8000)</text>
+</g>
+<g class="uml-node" data-id="PgCliEnv">
+  <polygon points="930,804 940,794 1302,794 1292,804" fill="#E7EDF4" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="1292,804 1302,794 1302,1004 1292,1014" fill="#D8E1EC" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+  <rect x="930" y="804" width="362" height="210" fill="#F1F5F9" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+  <line x1="930" y1="856" x2="1292" y2="856" stroke="#475569" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="1111.0" y="823" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">«executionEnvironment»</text>
+  <text x="1111.0" y="845" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">PostgreSQL CLI &amp; Cron</text>
+</g>
+<g class="uml-node" data-id="DBHost" filter="url(#cube-shadow)">
+  <polygon points="1546,84 1558,72 2058,72 2046,84" fill="#F1F5F9" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="2046,84 2058,72 2058,752 2046,764" fill="#E2E8F0" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="1546" y="84" width="500" height="680" fill="#F8FAFC" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <line x1="1546" y1="136" x2="2046" y2="136" stroke="#334155" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="1796.0" y="103" text-anchor="middle" font-size="12.5" font-weight="600" fill="#475569">«device»</text>
+  <text x="1796.0" y="125" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Máy chủ Cơ sở Dữ liệu</text>
+</g>
+<g class="uml-node" data-id="DockerEnv">
+  <polygon points="1566,158 1576,148 2026,148 2016,158" fill="#E7EDF4" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="2016,158 2026,148 2026,560 2016,570" fill="#D8E1EC" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+  <rect x="1566" y="158" width="450" height="412" fill="#F1F5F9" stroke="#475569" stroke-width="1.8" stroke-linejoin="round"/>
+  <line x1="1566" y1="210" x2="2016" y2="210" stroke="#475569" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="1791.0" y="177" text-anchor="middle" font-size="12.5" font-weight="600" fill="#334155">«executionEnvironment»</text>
+  <text x="1791.0" y="199" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Docker Engine</text>
+</g>
+<g class="uml-node" data-id="PgContainer">
+  <polygon points="1584,224 1592,216 1998,216 1990,224" fill="#E4EFFA" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="1990,224 1998,216 1998,546 1990,554" fill="#D3E4F6" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <rect x="1584" y="224" width="406" height="330" fill="#F2F7FC" stroke="#2B6CB0" stroke-width="1.8" stroke-linejoin="round"/>
+  <line x1="1584" y1="276" x2="1990" y2="276" stroke="#2B6CB0" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="1787.0" y="243" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E4E8C">«executionEnvironment»</text>
+  <text x="1787.0" y="265" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">PostgreSQL 16 (:5432)</text>
+</g>
+<g class="uml-node" data-id="BackupStorage" filter="url(#cube-shadow)">
+  <polygon points="1546,824 1558,812 2058,812 2046,824" fill="#F1F5F9" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="2046,824 2058,812 2058,1022 2046,1034" fill="#E2E8F0" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="1546" y="824" width="500" height="210" fill="#F8FAFC" stroke="#334155" stroke-width="2.2" stroke-linejoin="round"/>
+  <line x1="1546" y1="876" x2="2046" y2="876" stroke="#334155" stroke-opacity="0.24" stroke-width="1.2"/>
+  <text x="1796.0" y="843" text-anchor="middle" font-size="12.5" font-weight="600" fill="#475569">«device»</text>
+  <text x="1796.0" y="865" text-anchor="middle" font-size="16" font-weight="800" fill="#0F172A">Kho Lưu trữ Sao lưu</text>
+</g>
+  </g>
+
+  <!-- Deployed Artifacts & Components -->
+  <g class="artifacts-components">
+    <g class="uml-artifact" data-id="WebSPA">
+  <rect x="66" y="224" width="314" height="302" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 358 232 L 367 232 L 372 237 L 372 250 L 358 250 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 367 232 L 367 237 L 372 237" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="223.0" y="243" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="223.0" y="264" text-anchor="middle" font-size="15.5" font-weight="800" fill="#0F172A">BlueMoon Web SPA</text>
+  <line x1="66" y1="274" x2="380" y2="274" stroke="#64748B" stroke-opacity="0.22" stroke-width="1.1"/>
+</g>
+<g class="uml-component" data-id="UIRouter" filter="url(#card-shadow)">
+  <rect x="82" y="290" width="282" height="68" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="342" y="299" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="338" y="302" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="338" y="308.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="223.0" y="318.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="223.0" y="339.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">Giao diện &amp; Định tuyến RBAC</text>
+</g>
+<g class="uml-component" data-id="ApiClient" filter="url(#card-shadow)">
+  <rect x="82" y="370" width="282" height="68" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="342" y="379" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="338" y="382" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="338" y="388.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="223.0" y="398.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="223.0" y="419.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">HTTP API Client</text>
+</g>
+<g class="uml-component" data-id="LocalState" filter="url(#card-shadow)">
+  <rect x="82" y="450" width="282" height="62" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="342" y="459" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="338" y="462" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="338" y="468.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="223.0" y="475.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="223.0" y="496.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">Phiên đăng nhập &amp; Tải tệp</text>
+</g>
+<g class="uml-component" data-id="ApiProxy" filter="url(#card-shadow)">
+  <rect x="66" y="822" width="314" height="80" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="358" y="831" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="354" y="834" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="354" y="840.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="223.0" y="856.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="223.0" y="877.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">Reverse Proxy (/api)</text>
+</g>
+<g class="uml-artifact" data-id="DistBundle">
+  <rect x="66" y="916" width="314" height="80" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 358 924 L 367 924 L 372 929 L 372 942 L 358 942 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 367 924 L 367 929 L 372 929" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="223.0" y="950.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="223.0" y="971.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">Gói tĩnh (frontend/dist)</text>
+</g>
+<g class="uml-artifact" data-id="FastAPIApp">
+  <rect x="646" y="224" width="630" height="450" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1254 232 L 1263 232 L 1268 237 L 1268 250 L 1254 250 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1263 232 L 1263 237 L 1268 237" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="961.0" y="243" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="961.0" y="264" text-anchor="middle" font-size="15.5" font-weight="800" fill="#0F172A">BlueMoon FastAPI App</text>
+  <line x1="646" y1="274" x2="1276" y2="274" stroke="#64748B" stroke-opacity="0.22" stroke-width="1.1"/>
+</g>
+<g class="uml-component" data-id="AuthMW" filter="url(#card-shadow)">
+  <rect x="662" y="294" width="292" height="108" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="932" y="303" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="928" y="306" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="928" y="312.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="808.0" y="342.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="808.0" y="363.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">Auth &amp; RBAC Middleware</text>
+</g>
+<g class="uml-component" data-id="Routers" filter="url(#card-shadow)">
+  <rect x="968" y="294" width="292" height="108" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="1238" y="303" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="1234" y="306" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="1234" y="312.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="1114.0" y="342.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="1114.0" y="363.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">REST API Routers</text>
+</g>
+<g class="uml-component" data-id="ResidentSvc" filter="url(#card-shadow)">
+  <rect x="662" y="420" width="292" height="108" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="932" y="429" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="928" y="432" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="928" y="438.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="808.0" y="468.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="808.0" y="489.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">Nghiệp vụ Cư dân &amp; Căn hộ</text>
+</g>
+<g class="uml-component" data-id="FinanceSvc" filter="url(#card-shadow)">
+  <rect x="968" y="420" width="292" height="108" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="1238" y="429" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="1234" y="432" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="1234" y="438.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="1114.0" y="468.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="1114.0" y="489.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">Nghiệp vụ Tài chính &amp; Quỹ</text>
+</g>
+<g class="uml-component" data-id="DocEngine" filter="url(#card-shadow)">
+  <rect x="662" y="546" width="292" height="108" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="932" y="555" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="928" y="558" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="928" y="564.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="808.0" y="594.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="808.0" y="615.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">Xuất PDF &amp; Excel</text>
+</g>
+<g class="uml-component" data-id="DataLayer" filter="url(#card-shadow)">
+  <rect x="968" y="546" width="292" height="108" rx="5" ry="5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.6"/>
+  <g class="uml-component-icon"><rect x="1238" y="555" width="14" height="16" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.35"/><rect x="1234" y="558" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/><rect x="1234" y="564.5" width="7" height="3.5" fill="#FFFFFF" stroke="#3B73B9" stroke-width="1.2"/></g>
+  <text x="1114.0" y="594.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1E4E8C">«component»</text>
+  <text x="1114.0" y="615.0" text-anchor="middle" font-size="15" font-weight="700" fill="#0F172A">ORM &amp; Dịch vụ Sao lưu</text>
+</g>
+<g class="uml-artifact" data-id="EvidenceDir">
+  <rect x="630" y="836" width="282" height="146" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 890 844 L 899 844 L 904 849 L 904 862 L 890 862 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 899 844 L 899 849 L 904 849" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="771.0" y="894.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="771.0" y="915.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">Kho Tệp Minh chứng</text>
+  <text x="771.0" y="934.0" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0F172A">(uploads/evidence)</text>
+</g>
+<g class="uml-artifact" data-id="PgCliTools">
+  <rect x="948" y="870" width="326" height="62" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1252 878 L 1261 878 L 1266 883 L 1266 896 L 1252 896 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1261 878 L 1261 883 L 1266 883" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1111.0" y="895.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1111.0" y="916.0" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0F172A">pg_dump · pg_restore · createdb · psql</text>
+</g>
+<g class="uml-artifact" data-id="BackupScript">
+  <rect x="948" y="942" width="326" height="58" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1252 950 L 1261 950 L 1266 955 L 1266 968 L 1252 968 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1261 950 L 1261 955 L 1266 955" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1111.0" y="965.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1111.0" y="986.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">backup_restore.sh</text>
+</g>
+<g class="uml-artifact" data-id="MainDB">
+  <rect x="1602" y="292" width="370" height="74" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1950 300 L 1959 300 L 1964 305 L 1964 318 L 1950 318 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1959 300 L 1959 305 L 1964 305" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1787.0" y="323.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1787.0" y="344.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">CSDL bluemoon_db</text>
+</g>
+<g class="uml-artifact" data-id="PgExt">
+  <rect x="1602" y="378" width="370" height="74" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1950 386 L 1959 386 L 1964 391 L 1964 404 L 1950 404 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1959 386 L 1959 391 L 1964 391" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1787.0" y="409.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1787.0" y="430.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">pg_trgm &amp; btree_gist</text>
+</g>
+<g class="uml-artifact" data-id="RestoredDB">
+  <rect x="1602" y="464" width="370" height="74" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1950 472 L 1959 472 L 1964 477 L 1964 490 L 1950 490 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1959 472 L 1959 477 L 1964 477" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1787.0" y="495.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1787.0" y="516.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">CSDL phục hồi độc lập</text>
+</g>
+<g class="uml-artifact" data-id="PgVolume">
+  <rect x="1566" y="656" width="220" height="88" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1764 664 L 1773 664 L 1778 669 L 1778 682 L 1764 682 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1773 664 L 1773 669 L 1778 669" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1676.0" y="694.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1676.0" y="715.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">Volume postgres-data</text>
+</g>
+<g class="uml-artifact" data-id="InitSql">
+  <rect x="1806" y="656" width="220" height="88" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 2004 664 L 2013 664 L 2018 669 L 2018 682 L 2004 682 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 2013 664 L 2013 669 L 2018 669" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1916.0" y="694.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1916.0" y="715.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">DDL 01_schema.sql</text>
+</g>
+<g class="uml-artifact" data-id="DumpFiles">
+  <rect x="1566" y="896" width="220" height="118" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 1764 904 L 1773 904 L 1778 909 L 1778 922 L 1764 922 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 1773 904 L 1773 909 L 1778 909" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1676.0" y="949.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1676.0" y="970.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">Bản sao lưu (*.dump)</text>
+</g>
+<g class="uml-artifact" data-id="ShaFiles">
+  <rect x="1806" y="896" width="220" height="118" rx="4" ry="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+  <g class="uml-artifact-icon"><path d="M 2004 904 L 2013 904 L 2018 909 L 2018 922 L 2004 922 Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.35" stroke-linejoin="round"/><path d="M 2013 904 L 2013 909 L 2018 909" fill="none" stroke="#64748B" stroke-width="1.25" stroke-linejoin="round"/></g>
+  <text x="1916.0" y="949.0" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">«artifact»</text>
+  <text x="1916.0" y="970.0" text-anchor="middle" font-size="15.0" font-weight="700" fill="#0F172A">Mã kiểm định (*.sha256)</text>
+</g>
+  </g>
+
+  <!-- Communication Paths & Dependencies -->
+  <g class="connections">
+    <g class="uml-conn" data-id="C1"><path d="M 225.0 542.0 L 225.0 628.0 Q 225.0 640.0, 213.0 640.0 L 94.0 640.0 Q 82.0 640.0, 82.0 652.0 L 82.0 745.0" fill="none" stroke="#FFFFFF" stroke-width="4.9" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 225.0 542.0 L 225.0 628.0 Q 225.0 640.0, 213.0 640.0 L 94.0 640.0 Q 82.0 640.0, 82.0 652.0 L 82.0 745.0" fill="none" stroke="#1E40AF" stroke-width="2.3" stroke-linecap="butt" stroke-linejoin="round"/></g>
+<g class="uml-conn" data-id="C2"><path d="M 407.0 862.0 L 504.0 862.0 Q 520.0 862.0, 520.0 846.0 L 520.0 372.0 Q 520.0 356.0, 536.0 356.0 L 630.0 356.0" fill="none" stroke="#FFFFFF" stroke-width="4.9" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 407.0 862.0 L 504.0 862.0 Q 520.0 862.0, 520.0 846.0 L 520.0 372.0 Q 520.0 356.0, 536.0 356.0 L 630.0 356.0" fill="none" stroke="#1E40AF" stroke-width="2.3" stroke-linecap="butt" stroke-linejoin="round"/></g>
+<g class="uml-conn" data-id="C3"><path d="M 1302.0 326.0 L 1584.0 326.0" fill="none" stroke="#FFFFFF" stroke-width="4.9" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 1302.0 326.0 L 1584.0 326.0" fill="none" stroke="#1E40AF" stroke-width="2.3" stroke-linecap="butt" stroke-linejoin="round"/></g>
+<g class="uml-conn" data-id="C4"><path d="M 1302.0 882.0 L 1424.0 882.0 Q 1440.0 882.0, 1440.0 866.0 L 1440.0 518.0 Q 1440.0 502.0, 1456.0 502.0 L 1584.0 502.0" fill="none" stroke="#FFFFFF" stroke-width="4.8" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 1302.0 882.0 L 1424.0 882.0 Q 1440.0 882.0, 1440.0 866.0 L 1440.0 518.0 Q 1440.0 502.0, 1456.0 502.0 L 1584.0 502.0" fill="none" stroke="#1E40AF" stroke-width="2.2" stroke-linecap="butt" stroke-linejoin="round"/></g>
+<g class="uml-conn" data-id="C5"><path d="M 771.0 690.0 L 771.0 835.0" fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 771.0 690.0 L 771.0 835.0" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="6,4" stroke-linecap="butt" stroke-linejoin="round" marker-end="url(#arr-dep)"/></g>
+<g class="uml-conn" data-id="C6"><path d="M 1111.0 690.0 L 1111.0 793.0" fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 1111.0 690.0 L 1111.0 793.0" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="6,4" stroke-linecap="butt" stroke-linejoin="round" marker-end="url(#arr-dep)"/></g>
+<g class="uml-conn" data-id="C7"><path d="M 1302.0 956.0 L 1545.0 956.0" fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 1302.0 956.0 L 1545.0 956.0" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="6,4" stroke-linecap="butt" stroke-linejoin="round" marker-end="url(#arr-dep)"/></g>
+<g class="uml-conn" data-id="C8a"><path d="M 1676.0 554.0 L 1676.0 655.0" fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 1676.0 554.0 L 1676.0 655.0" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="6,4" stroke-linecap="butt" stroke-linejoin="round" marker-end="url(#arr-dep)"/></g>
+<g class="uml-conn" data-id="C8b"><path d="M 1916.0 554.0 L 1916.0 655.0" fill="none" stroke="#FFFFFF" stroke-width="4.6" stroke-linecap="butt" stroke-linejoin="round" opacity="0.88"/><path d="M 1916.0 554.0 L 1916.0 655.0" fill="none" stroke="#475569" stroke-width="2.0" stroke-dasharray="6,4" stroke-linecap="butt" stroke-linejoin="round" marker-end="url(#arr-dep)"/></g>
+  </g>
+
+  <!-- Protocol & Stereotype Labels -->
+  <g class="connection-labels">
+    <g class="conn-label" data-id="C1"><rect x="124.0" y="588.0" width="202.0" height="24" rx="5" fill="#FFFFFF" stroke="#1E40AF" stroke-width="1.25"/><text x="225.0" y="604.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1E40AF">«HTTPS :443 / HTTP :3000»</text></g>
+<g class="conn-label" data-id="C2"><rect x="447.0" y="589.0" width="146.0" height="38" rx="6" fill="#FFFFFF" stroke="#1E40AF" stroke-width="1.25"/><text x="520.0" y="605.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1E40AF">«HTTP / REST»</text><text x="520.0" y="620.0" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">:8000</text></g>
+<g class="conn-label" data-id="C3"><rect x="1360.0" y="307.0" width="160.0" height="38" rx="6" fill="#FFFFFF" stroke="#1E40AF" stroke-width="1.25"/><text x="1440.0" y="323.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1E40AF">«TCP / PostgreSQL»</text><text x="1440.0" y="338.0" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">:5432</text></g>
+<g class="conn-label" data-id="C4"><rect x="1360.0" y="673.0" width="160.0" height="38" rx="6" fill="#FFFFFF" stroke="#1E40AF" stroke-width="1.25"/><text x="1440.0" y="689.0" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1E40AF">«TCP / PostgreSQL»</text><text x="1440.0" y="704.0" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">:5432</text></g>
+<g class="conn-label" data-id="C5"><rect x="724.0" y="744.0" width="94.0" height="24" rx="5" fill="#FFFFFF" stroke="#475569" stroke-width="1.25"/><text x="771.0" y="760.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">«File I/O»</text></g>
+<g class="conn-label" data-id="C6"><rect x="1035.2" y="726.0" width="151.6" height="24" rx="5" fill="#FFFFFF" stroke="#475569" stroke-width="1.25"/><text x="1111.0" y="742.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">«IPC / Subprocess»</text></g>
+<g class="conn-label" data-id="C7"><rect x="1381.0" y="944.0" width="118.0" height="24" rx="5" fill="#FFFFFF" stroke="#475569" stroke-width="1.25"/><text x="1440.0" y="960.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">«File I/O»</text></g>
+<g class="conn-label" data-id="C8a"><rect x="1625.4" y="590.0" width="101.2" height="24" rx="5" fill="#FFFFFF" stroke="#475569" stroke-width="1.25"/><text x="1676.0" y="606.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">«mount :rw»</text></g>
+<g class="conn-label" data-id="C8b"><rect x="1869.0" y="590.0" width="94.0" height="24" rx="5" fill="#FFFFFF" stroke="#475569" stroke-width="1.25"/><text x="1916.0" y="606.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">«init :ro»</text></g>
+  </g>
+</svg>
